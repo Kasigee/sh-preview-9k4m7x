@@ -74,7 +74,7 @@
       </div>
       <div style="display:flex;align-items:center;gap:10px">
         <img src="brand/app-icon-64.png" width="38" height="38" alt="Genesis App Icon" style="border-radius:9px;box-shadow:0 0 0 1px rgba(255,255,255,0.14)" />
-        <button type="button" class="btn" onclick="(function(){const r=document.documentElement;const d=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=d?'light':'dark';try{localStorage.setItem('gfl-hub-theme',r.dataset.theme);}catch(_){}})()">Light / Dark</button>
+        <button type="button" class="btn" data-action="toggle-theme">Light / Dark</button>
       </div>
     </div>
 
@@ -82,20 +82,33 @@
 
     <div class="notice">
       <span><strong>Shareable Base URL:</strong> <code style="font-family:var(--mono)">https://kasimirgregory.com/sh-preview-9k4m7x/</code></span>
-      <button type="button" class="btn" onclick="navigator.clipboard.writeText('https://kasimirgregory.com/sh-preview-9k4m7x/').then(()=>this.textContent='Copied Link!')">Copy Hub Link</button>
+      <button type="button" class="btn" data-copy-url="https://kasimirgregory.com/sh-preview-9k4m7x/" data-copy-label="Copied Link!">Copy Hub Link</button>
     </div>
 
     <div class="grid">
       <article class="card featured">
         <div>
+          <span class="tag">NEW · BLOOD TEST ANALYSIS MVP · 100% IN-BROWSER</span>
+          <h2>Genesis Blood Intelligence — Interactive Blood Test Analysis MVP</h2>
+          <p>Upload a CSV / JSON, paste an Australian pathology report, or enter results by hand: 30 sex-aware biomarkers across 8 body systems, SI &amp; US units, spectrum tracks, cross-marker patterns, HOMA-IR / TyG / TG:HDL / AST:ALT / CKD-EPI 2021 indices, critical-result guardrails, mined Reactome / Open Targets / ChEMBL evidence dossiers, and a one-page printable Doctor Brief. Runs locally; no data leaves the device.</p>
+          <div class="url-line">https://kasimirgregory.com/sh-preview-9k4m7x/labs/</div>
+        </div>
+        <div class="actions">
+          <a class="btn primary" href="v2/labs/">Launch Blood Intelligence &rarr;</a>
+          <button type="button" class="btn" data-copy-url="https://kasimirgregory.com/sh-preview-9k4m7x/labs/" data-copy-label="Copied Labs Link!">Copy Share URL</button>
+        </div>
+      </article>
+
+      <article class="card featured">
+        <div>
           <span class="tag">FREE MARKETING ENGINE · $0 vs A$339 ANATOBASE</span>
           <h2>Genesis Open Anatomy — Free 3D Muscle &amp; Movement Library</h2>
-          <p>Free-forever lead-gen tool built on authentic BodyParts3D 242-bone + 177-muscle 3D meshes: live bone articulation around real joint fulcrums, glowing Origin &rarr; Insertion pull vectors, animated 6 Synovial Joint &amp; Lever explainers, and 1-click branded PNG social cards.</p>
+          <p>Free-forever lead-gen tool built on unwarped BodyParts3D (242 skeletal parts including pelvis, sacrum &amp; 23 discs + 428 individual FMA muscle &amp; head meshes): mesh-fitted joints, harmonic DQS + Bone-SDF muscle wrapping, per-head Origin &rarr; Insertion landmarks, all 6 Synovial Joint demos, Bodyweight Squat, and CC BY-SA attributed PNG share cards.</p>
           <div class="url-line">https://kasimirgregory.com/sh-preview-9k4m7x/anatomy/</div>
         </div>
         <div class="actions">
           <a class="btn primary" href="v2/anatomy/">Launch Free 3D Muscle Library &rarr;</a>
-          <button type="button" class="btn" onclick="navigator.clipboard.writeText('https://kasimirgregory.com/sh-preview-9k4m7x/anatomy/').then(()=>this.textContent='Copied Anatomy Link!')">Copy Share URL</button>
+          <button type="button" class="btn" data-copy-url="https://kasimirgregory.com/sh-preview-9k4m7x/anatomy/" data-copy-label="Copied Anatomy Link!">Copy Share URL</button>
         </div>
       </article>
 
@@ -121,7 +134,7 @@
         </div>
         <div class="actions">
           <a class="btn primary" href="mobile/">Open Phone App &rarr;</a>
-          <button type="button" class="btn" onclick="navigator.clipboard.writeText('https://kasimirgregory.com/sh-preview-9k4m7x/mobile/').then(()=>this.textContent='Copied Phone Link!')">Copy Phone URL</button>
+          <button type="button" class="btn" data-copy-url="https://kasimirgregory.com/sh-preview-9k4m7x/mobile/" data-copy-label="Copied Phone Link!">Copy Phone URL</button>
         </div>
       </article>
 
@@ -134,7 +147,7 @@
         </div>
         <div class="actions">
           <a class="btn primary" href="nourish/">Launch Nourish Preview &rarr;</a>
-          <button type="button" class="btn" onclick="navigator.clipboard.writeText('https://kasimirgregory.com/sh-preview-9k4m7x/nourish/').then(()=>this.textContent='Copied Nourish Link!')">Copy Nourish URL</button>
+          <button type="button" class="btn" data-copy-url="https://kasimirgregory.com/sh-preview-9k4m7x/nourish/" data-copy-label="Copied Nourish Link!">Copy Nourish URL</button>
         </div>
       </article>
 
@@ -169,5 +182,24 @@
       <span>Temporary preview hosted via kasimirgregory.com</span>
     </footer>
   </div>
+  <script>
+    document.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-action="toggle-theme"]');
+      if (t) {
+        var r = document.documentElement;
+        var dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+        r.dataset.theme = dark ? 'light' : 'dark';
+        try { localStorage.setItem('gfl-hub-theme', r.dataset.theme); } catch (_) {}
+        return;
+      }
+      var c = e.target.closest('[data-copy-url]');
+      if (c) {
+        var label = c.getAttribute('data-copy-label') || 'Copied';
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(c.getAttribute('data-copy-url')).then(function () { c.textContent = label; }, function () { c.textContent = 'Copy failed'; });
+        }
+      }
+    });
+  </script>
 </body>
 </html>
