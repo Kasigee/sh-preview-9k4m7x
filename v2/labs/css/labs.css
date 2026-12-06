@@ -235,6 +235,11 @@ summary::-webkit-details-marker { display: none; }
 }
 .segmented button:hover { color: var(--ink); }
 .segmented button[aria-pressed="true"], .segmented button[aria-checked="true"] { background: var(--ink); color: var(--page); }
+.segmented-compact button { height: 26px; padding: 0 10px; font-size: 11.5px; }
+.btn-quiet-sm { height: 28px; padding: 0 10px; font-size: 12px; }
+.chip-lock-icon { width: 12px; height: 12px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.unlock-input { width: 100%; margin-top: 6px; }
+#unlock-form .status-line { margin-top: 10px; min-height: 18px; }
 .count { margin-left: 6px; font: 400 11px var(--mono); font-variant-numeric: tabular-nums; opacity: 0.75; }
 
 .chip {
@@ -346,6 +351,7 @@ button.marker-chip:hover { border-color: var(--ink); background: var(--surface);
 .synthesis { padding-block: 36px 0; }
 .persona-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
 .persona-switch { display: flex; flex-wrap: wrap; gap: 6px; }
+.persona-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
 .persona-context { display: flex; flex-wrap: wrap; color: var(--ink-3); font: 400 12px var(--mono); font-variant-numeric: tabular-nums; }
 .persona-context span + span::before { content: "·"; margin-inline: 8px; }
 
@@ -757,7 +763,8 @@ a.source-badge:hover { border-color: var(--ink); }
   .persona-switch { flex-wrap: nowrap; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); overflow-x: auto; scrollbar-width: none; }
   .persona-switch::-webkit-scrollbar { display: none; }
   .persona-bar { display: block; }
-  .persona-context { margin-top: 10px; }
+  .persona-meta { margin-top: 10px; }
+  .persona-context { margin-top: 0; }
   .chip { height: 36px; }
   .headline { margin-top: 26px; }
   .synthesis-line { flex-direction: column; font-size: 15px; }
@@ -809,6 +816,7 @@ a.source-badge:hover { border-color: var(--ink); }
   .modal > .tabs { padding-inline: 16px; gap: 18px; }
   .privacy-banner { padding-inline: 16px; }
   .modal-foot { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .modal-foot { flex-wrap: wrap; }
   .modal-foot .status-line { display: none; }
   .modal-foot .btn { flex: 1; height: 44px; }
   .profile-fields, .manual-grid { grid-template-columns: 1fr; }

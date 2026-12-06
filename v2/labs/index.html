@@ -47,13 +47,20 @@
   <section class="synthesis" id="synthesis" aria-labelledby="synthesis-headline">
     <div class="persona-bar">
       <div class="persona-switch" id="persona-switch" role="group" aria-label="Sample profiles">
-        <button type="button" class="chip" data-persona="ENDURANCE_ATHLETE" aria-pressed="true">Endurance athlete</button>
+        <button type="button" class="chip chip-own" data-persona="user" aria-pressed="true" data-loaded="true">Your Panel</button>
+        <button type="button" class="chip" data-persona="ENDURANCE_ATHLETE" aria-pressed="false">Endurance athlete</button>
         <button type="button" class="chip" data-persona="CARDIOMETABOLIC_DRIFT" aria-pressed="false">Cardiometabolic drift</button>
         <button type="button" class="chip" data-persona="OPTIMAL_BASELINE" aria-pressed="false">Balanced baseline</button>
         <button type="button" class="chip" data-persona="CLINICAL_SAFETY_DEMO" aria-pressed="false">Urgent review demo</button>
-        <button type="button" class="chip chip-own" data-persona="user" aria-pressed="false">Your Panel</button>
       </div>
-      <p class="persona-context" id="persona-context"><span>Loading</span></p>
+      <div class="persona-meta">
+        <div class="segmented segmented-compact" id="user-snapshot-switch" role="group" aria-label="Panel date" hidden>
+          <button type="button" data-snapshot="latest" aria-pressed="true">Aug 20 latest</button>
+          <button type="button" data-snapshot="aug05" aria-pressed="false">Aug 05 baseline</button>
+        </div>
+        <button type="button" class="btn btn-quiet-sm" id="lock-user-panel" hidden>Lock</button>
+        <p class="persona-context" id="persona-context"><span>Loading</span></p>
+      </div>
     </div>
 
     <h1 class="headline" id="synthesis-headline">Reading the sample panel.</h1>
@@ -219,6 +226,28 @@
   <div class="modal-body">
     <article class="brief" id="brief-sheet"></article>
   </div>
+</dialog>
+
+<!-- 8. Passphrase unlock dialog for encrypted preview deployments. Direct child of <body>. -->
+<dialog class="modal" id="unlock-modal" aria-labelledby="unlock-title">
+  <header class="modal-head">
+    <h2 id="unlock-title">Unlock founder panel</h2>
+    <button type="button" class="icon-btn" data-close aria-label="Close"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+  </header>
+  <p class="privacy-banner">
+    <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
+    <span><strong>Decrypted locally in your browser (AES-256-GCM).</strong> Your passphrase never leaves your device, and unlocked results clear when you close this tab.</span>
+  </p>
+  <form class="modal-body" id="unlock-form">
+    <label class="field-label" for="unlock-passphrase">Shared passphrase</label>
+    <input class="input unlock-input" id="unlock-passphrase" type="password" autocomplete="off" spellcheck="false" placeholder="Enter passphrase" required>
+    <p class="status-line" id="unlock-status" role="status"></p>
+  </form>
+  <footer class="modal-foot">
+    <button type="button" class="btn" id="unlock-own-labs">Enter own labs</button>
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-primary" id="unlock-submit" form="unlock-form">Unlock</button>
+  </footer>
 </dialog>
 
 <script type="module" src="./js/blood_app.js"></script>

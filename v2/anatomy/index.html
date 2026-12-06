@@ -13,7 +13,7 @@
   </script>
   <meta name="theme-color" content="#101418" />
   <title>Genesis Open Anatomy — Free Interactive 3D Muscle &amp; Movement Library | Genesis Foundation Labs</title>
-  <meta name="description" content="Where a muscle starts, where it attaches, and how it contracts — rotatable real-time 3D skeletal & muscular anatomy, free forever from Genesis Foundation Labs." />
+  <meta name="description" content="Where muscles start, where they attach, and how joints articulate — rotatable real-time 3D skeletal & muscular anatomy built on unwarped BodyParts3D geometry, free forever from Genesis Foundation Labs." />
   <link rel="icon" href="../assets/brand/favicon.ico" sizes="any" />
   <link rel="icon" type="image/png" sizes="32x32" href="../assets/brand/favicon-32.png" />
   <link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png" />
@@ -46,8 +46,8 @@
 
     <nav class="mode-tabs" role="tablist" aria-label="Open Anatomy Workspaces">
       <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="lab">1. 3D Muscle &amp; Movement Lab</button>
-      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="foundations">2. Bones, Levers &amp; 6 Joint Types</button>
-      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="directory">3. All 419 3D Bones &amp; Muscles</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="foundations">2. Bones, Levers &amp; 6 Synovial Joints</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="directory" id="tab-dir-btn">3. All 670 3D Skeletal &amp; Muscle Meshes</button>
     </nav>
 
     <div class="top-actions">
@@ -69,7 +69,7 @@
           <div>
             <div class="eyebrow">Interactive 3D Biomechanics</div>
             <h1 style="font-size:17px;margin-top:3px">Where muscles start, attach &amp; pull</h1>
-            <p style="font-size:12px;color:var(--ink-2);margin-top:4px">Pick any movement to watch authentic 3D bones rotate around the joint fulcrum while prime movers contract.</p>
+            <p style="font-size:12px;color:var(--ink-2);margin-top:4px">Unwarped BodyParts3D adult male anatomy with mesh-fitted joints, harmonic muscle skinning &amp; bone-surface wrapping.</p>
           </div>
           <div id="movement-rail-list"></div>
         </aside>
@@ -79,38 +79,41 @@
           <div class="viewport-wrap" id="anatomy-viewport">
             <div class="loading-overlay" id="viewport-loading">
               <div class="spinner" aria-hidden="true"></div>
-              <span id="viewport-loading-text">Loading BodyParts3D 242 Bones &amp; 177 Muscles...</span>
+              <span id="viewport-loading-text">Loading Unwarped BodyParts3D Skeleton (242 parts) &amp; 428 Muscle Heads...</span>
             </div>
 
             <div class="hud-top">
               <div class="hud-badge">
-                <span class="mono" id="mesh-stats-badge">BodyParts3D · Loading...</span>
-                <div style="font-size:11.3px;color:var(--ink-2);margin-top:2px" id="picked-readout">Drag to orbit · Scroll to zoom · Click any bone or muscle</div>
+                <span class="mono" id="mesh-stats-badge">BodyParts3D (Adult Male, Unwarped) · Loading...</span>
+                <div style="font-size:11.3px;color:var(--ink-2);margin-top:2px" id="picked-readout">Drag to orbit · Scroll to zoom · Click any bone or muscle head</div>
               </div>
               <div class="hud-badge hud-legend">
                 <span><i class="dot" style="background:#d6453a"></i>Agonist</span>
+                <span><i class="dot" style="background:#d98c14"></i>Stabilizer</span>
                 <span><i class="dot" style="background:#18a999"></i>Antagonist / Fulcrum</span>
-                <span><i class="dot" style="background:#e69f22"></i>Origin (O)</span>
-                <span><i class="dot" style="background:#e03e36"></i>Insertion (I)</span>
+                <span><i class="dot" style="background:#f5c542"></i>Origin (O)</span>
+                <span><i class="dot" style="background:#ff4d42"></i>Insertion (I)</span>
               </div>
             </div>
 
+            <div class="callout-layer" id="attachment-callouts" role="group" aria-label="3D muscle attachment labels"></div>
             <div class="hover-tip" id="viewport-hover-tip" hidden></div>
           </div>
 
           <div class="controls-bar">
             <div class="scrubber-row">
               <button type="button" class="btn btn-accent" id="play-pause-btn" aria-pressed="true" style="min-width:130px">Pause</button>
-              <label for="contraction-slider" class="mono" style="font-size:12px;white-space:nowrap">Contraction <strong id="contraction-pct">0%</strong></label>
-              <input id="contraction-slider" type="range" min="0" max="100" value="0" aria-label="Muscle contraction percentage" />
+              <label for="contraction-slider" class="mono" style="font-size:12px;white-space:nowrap">Motion <strong id="contraction-pct">0%</strong></label>
+              <input id="contraction-slider" type="range" min="0" max="100" value="0" aria-label="Movement phase percentage" />
               <button type="button" class="btn" id="reset-cam-btn">Reset View</button>
             </div>
             <div class="toggle-row">
+              <button type="button" class="pill-toggle" id="tog-stabilizers" aria-pressed="true">Stabilizers</button>
               <button type="button" class="pill-toggle" id="tog-antagonists" aria-pressed="true">Antagonists</button>
-              <button type="button" class="pill-toggle" id="tog-vectors" aria-pressed="true">Origin &rarr; Insertion Vectors</button>
-              <button type="button" class="pill-toggle" id="tog-unilateral" aria-pressed="true">Single-Side Focus</button>
+              <button type="button" class="pill-toggle" id="tog-vectors" aria-pressed="true">O &rarr; I Attachment Pins</button>
+              <button type="button" class="pill-toggle" id="tog-xray" aria-pressed="false">X-Ray Muscles</button>
               <button type="button" class="pill-toggle" id="tog-ghost" aria-pressed="false">Ghost Full Musculature</button>
-              <button type="button" class="btn" id="copy-move-link-btn" style="margin-left:auto">Copy Movement Link</button>
+              <button type="button" class="btn" id="copy-move-link-btn" style="margin-left:auto">Copy Link</button>
               <button type="button" class="btn btn-muscle" id="export-card-btn">Export Share Card (PNG)</button>
             </div>
           </div>
@@ -124,26 +127,53 @@
             <p id="ins-sub" style="font-size:12.6px;color:var(--ink-2);margin-top:3px"></p>
 
             <div class="kpi-strip">
-              <div class="kpi-box"><div class="k">Joint Angle</div><div class="v" id="kpi-angle">0°</div></div>
-              <div class="kpi-box"><div class="k">Est. Torque</div><div class="v" id="kpi-torque">0 N·m</div></div>
+              <div class="kpi-box"><div class="k">Joint Angle</div><div class="v" id="kpi-angle">16°</div></div>
+              <div class="kpi-box"><div class="k">Ref. Torque</div><div class="v" id="kpi-torque">0 N·m</div></div>
               <div class="kpi-box"><div class="k">Belly Bulge</div><div class="v" id="kpi-bulge" style="color:var(--muscle)">+0% Ø</div></div>
             </div>
             <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-top:7px;padding:6px 9px;border-radius:7px;background:var(--bg);border:1px solid var(--rule)" class="mono">
               <span style="color:var(--muscle)">Agonist ΔL: <strong id="kpi-ag-strain">0%</strong></span>
               <span style="color:var(--accent)">Antagonist ΔL: <strong id="kpi-ant-strain">0%</strong></span>
             </div>
+            <div class="torque-curve-box">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                <span class="mono" style="font-size:10px;color:var(--ink-3);text-transform:uppercase">Ref. Isometric Torque–Angle Curve</span>
+                <span class="mono" style="font-size:10px;color:var(--ink-2)" id="kpi-rom-note"></span>
+              </div>
+              <canvas id="torque-curve-canvas" width="300" height="62" aria-label="Reference isometric torque-angle curve"></canvas>
+            </div>
+
+            <div id="focused-muscle-card" class="focused-muscle-card" hidden>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                <strong id="fm-name" style="font-size:13px"></strong>
+                <button type="button" class="pill-toggle" id="fm-clear-btn" style="padding:2px 8px;font-size:11px">Show All</button>
+              </div>
+              <div class="fm-pins" id="fm-pins"></div>
+              <div class="fm-row"><small>Origin:</small> <span id="fm-origin"></span></div>
+              <div class="fm-row"><small>Insertion:</small> <span id="fm-insertion"></span></div>
+              <div class="fm-row"><small>Innervation:</small> <span id="fm-nerve"></span></div>
+              <div class="fm-row"><small>Action:</small> <span id="fm-action"></span></div>
+            </div>
+
+            <div class="oi-cards-section">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                <div class="eyebrow" style="color:var(--muscle)">Per-Muscle Origins &amp; Insertions</div>
+                <span class="mono" style="font-size:10px;color:var(--ink-3)">Click to highlight O&rarr;I</span>
+              </div>
+              <div class="oi-card-list" id="ins-attachment-cards"></div>
+            </div>
 
             <div class="attach-box">
               <div class="attach-item origin">
-                <small>Origin — Where the muscle starts (proximal anchor)</small>
+                <small>Origin — Proximal Anchor(s)</small>
                 <span id="ins-origin"></span>
               </div>
               <div class="attach-item insertion">
-                <small>Insertion — Where it attaches &amp; pulls (moving bone)</small>
+                <small>Insertion — Moving Attachment(s)</small>
                 <span id="ins-insertion"></span>
               </div>
               <div class="attach-item">
-                <small>Joint Type &amp; Lever Mechanics</small>
+                <small>Joint Geometry &amp; Lever Mechanics</small>
                 <div id="ins-joint" style="font-weight:600"></div>
                 <div id="ins-lever" class="mono" style="font-size:11.3px;color:var(--ink-2);margin-top:2px"></div>
               </div>
@@ -154,16 +184,25 @@
             </div>
 
             <div style="margin-top:12px">
-              <div class="eyebrow" style="color:var(--muscle)">Prime Movers (Agonists — click to isolate 3D mesh)</div>
+              <div class="eyebrow" style="color:var(--muscle)">Prime Movers (Agonists — click head to inspect O&rarr;I)</div>
               <div class="chip-list" id="ins-agonists"></div>
             </div>
+            <div style="margin-top:10px" id="ins-stab-wrap">
+              <div class="eyebrow" style="color:var(--amber)">Stabilizers &amp; Synergists</div>
+              <div class="chip-list" id="ins-stabilizers"></div>
+            </div>
             <div style="margin-top:10px">
-              <div class="eyebrow">Opposing Muscles (Antagonists)</div>
+              <div class="eyebrow">Opposing Muscles (Antagonists — passive elongation)</div>
               <div class="chip-list" id="ins-antagonists"></div>
             </div>
 
             <p id="ins-note" style="font-size:12.5px;color:var(--ink-2);margin-top:12px;padding-top:10px;border-top:1px solid var(--rule)"></p>
             <p style="font-size:12px;margin-top:8px;padding:8px 10px;border-radius:7px;background:var(--paper-2)"><strong>Coaching / Clinical Cue:</strong> <span id="ins-cue"></span></p>
+
+            <details class="sources-details">
+              <summary class="mono">Sources &amp; Biomechanical References</summary>
+              <ul id="ins-sources"></ul>
+            </details>
           </div>
 
           <div class="funnel-card">
@@ -180,23 +219,23 @@
     </section>
 
     <!-- =====================================================================
-         TAB 2: BONES, WHERE MOVEMENT BEGINS — LEVERS, FOOT ARCH & 6 JOINTS
+         TAB 2: BONES, WHERE MOVEMENT BEGINS — LEVERS, FOOT ARCH & 6 SYNOVIAL JOINTS
          ===================================================================== -->
     <section id="tab-panel-foundations" class="foundations-wrap" hidden>
       <div class="hero-explainer">
         <article class="panel">
           <div class="eyebrow">Foundations · Bones, Where Movement Begins</div>
           <h2 style="font-size:21px;margin-top:4px">Every movement starts with a bone lever &amp; a joint fulcrum</h2>
-          <p style="font-size:13px;color:var(--ink-2);margin-top:6px">Bones are not just scaffolding—they are rigid levers. Muscles can only <em>pull</em> (never push) across a joint fulcrum. Toggle the 3 human lever classes and drag contraction force below:</p>
+          <p style="font-size:13px;color:var(--ink-2);margin-top:6px">Bones act as rigid levers and muscles can only <em>pull</em> across a joint axis. Notice that human limb levers typically sacrifice mechanical advantage (MA &lt; 1) to amplify speed and range of motion:</p>
 
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">
-            <button type="button" class="pill-toggle" data-lever-class="1" aria-pressed="false">Class 1 (Triceps)</button>
-            <button type="button" class="pill-toggle" data-lever-class="2" aria-pressed="false">Class 2 (Calf / Arch)</button>
-            <button type="button" class="pill-toggle" data-lever-class="3" aria-pressed="true">Class 3 (Biceps)</button>
+            <button type="button" class="pill-toggle" data-lever-class="1" aria-pressed="false">Class 1 (Triceps / Neck)</button>
+            <button type="button" class="pill-toggle" data-lever-class="2" aria-pressed="false">Class 2 vs. Calf-Raise Reality</button>
+            <button type="button" class="pill-toggle" data-lever-class="3" aria-pressed="true">Class 3 (Biceps Curl)</button>
           </div>
 
           <div style="background:var(--bg);border:1px solid var(--rule);border-radius:8px;margin-top:12px;padding:8px">
-            <svg id="lever-svg" viewBox="0 0 370 205" width="100%" height="190" role="img" aria-label="Interactive biomechanical lever diagram"></svg>
+            <svg id="lever-svg" viewBox="0 0 370 212" width="100%" height="198" role="img" aria-label="Interactive biomechanical lever diagram"></svg>
           </div>
 
           <div class="scrubber-row" style="margin-top:10px">
@@ -207,12 +246,12 @@
         </article>
 
         <article class="panel">
-          <div class="eyebrow">Structural Geometry · Foot Arch as Shapes</div>
-          <h2 style="font-size:21px;margin-top:4px">The Foot Arch &amp; Windlass Truss</h2>
-          <p style="font-size:13px;color:var(--ink-2);margin-top:6px">Think of the foot as interlocking geometric blocks (Calcaneus, Talus, Navicular, 1st Metatarsal) tensioned from underneath by the plantar fascia. Extending the big toe winds the fascia tighter and locks the arch into a rigid propulsion lever:</p>
+          <div class="eyebrow">Structural Geometry · Medial Longitudinal Arch &amp; Windlass</div>
+          <h2 style="font-size:21px;margin-top:4px">The Foot Arch &amp; Plantar Fascia Windlass</h2>
+          <p style="font-size:13px;color:var(--ink-2);margin-top:6px">The medial longitudinal arch chains the <strong>Calcaneus &rarr; Talus &rarr; Navicular &rarr; Three Cuneiforms &rarr; Metatarsals 1–3</strong>. The plantar fascia runs from the calcaneus <em>underneath</em> the 1st metatarsal head onto the proximal phalanx of the big toe—so extending the hallux winds it around the metatarsal drum and tightens the arch:</p>
 
           <div style="background:var(--bg);border:1px solid var(--rule);border-radius:8px;margin-top:12px;padding:8px">
-            <svg id="arch-svg" viewBox="0 0 370 190" width="100%" height="190" role="img" aria-label="Interactive foot arch truss and windlass diagram"></svg>
+            <svg id="arch-svg" viewBox="0 0 370 198" width="100%" height="198" role="img" aria-label="Interactive foot arch truss and windlass diagram"></svg>
           </div>
 
           <div class="scrubber-row" style="margin-top:10px">
@@ -226,29 +265,42 @@
       </div>
 
       <div>
-        <div class="eyebrow">Synovial Mechanics · All 6 Human Joint Types</div>
-        <h2 style="font-size:22px;margin-top:3px;margin-bottom:12px">How Joint Geometry Dictates Every Possible Motion</h2>
+        <div class="eyebrow">Synovial Mechanics · All 6 Synovial Joint Types</div>
+        <h2 style="font-size:22px;margin-top:3px;margin-bottom:6px">How Synovial Joint Geometry Dictates Every Possible Motion</h2>
+        <p style="font-size:12.8px;color:var(--ink-2);margin-bottom:12px">Human joints divide structurally into <strong>fibrous</strong> (cranial sutures, distal tibiofibular syndesmosis), <strong>cartilaginous</strong> (intervertebral discs, pubic symphysis), and freely mobile <strong>synovial</strong> joints. Below are all 6 synovial subtypes—each linked directly to a matching 3D demonstration:</p>
         <div class="joints-grid" id="joints-gallery"></div>
       </div>
     </section>
 
     <!-- =====================================================================
-         TAB 3: ALL 419 REAL BODYPARTS3D BONES & MUSCLES DIRECTORY
+         TAB 3: COMPLETE UNWARPED BODYPARTS3D DIRECTORY
          ===================================================================== -->
     <section id="tab-panel-directory" hidden>
       <div class="panel">
-        <div class="eyebrow">Complete Authentic 3D Mesh Catalog (BodyParts3D · CC-BY-SA)</div>
-        <h2 style="font-size:21px;margin-top:4px">Explore Every Individual 3D Bone &amp; Skeletal Muscle</h2>
-        <p id="dir-count" style="font-size:12.6px;color:var(--ink-2);margin-top:4px;margin-bottom:12px">Loading catalog...</p>
+        <div class="eyebrow">Unwarped 3D Mesh Catalog (BodyParts3D v3.0 · Adult Male Reference)</div>
+        <h2 style="font-size:21px;margin-top:4px">Explore Every Individual 3D Bone, Disc &amp; Muscle Head</h2>
+        <p id="dir-count" style="font-size:12.6px;color:var(--ink-2);margin-top:4px;margin-bottom:6px">Loading catalog...</p>
+        <p style="font-size:11.8px;color:var(--ink-3);margin-bottom:12px">
+          Note: A typical adult human skeleton has 206 bones. This catalog contains <strong>242 skeletal parts</strong> (203 discrete bone meshes + 16 costal cartilage groups + 23 intervertebral discs; coccyx is not separately modeled in BodyParts3D v3.0) and <strong>428 individual FMA muscle &amp; head meshes</strong> across 177 muscle groups, derived from a single adult male MRI reference (TARO).
+        </p>
         <div class="dir-controls">
-          <input id="dir-search" class="search-box" type="search" placeholder="Search any muscle or bone (e.g., supraspinatus, patella, calcaneus, psoas, deltoid)..." aria-label="Search bones and muscles" />
-          <button type="button" class="pill-toggle" data-dir-filter="all" aria-pressed="true">All (419)</button>
-          <button type="button" class="pill-toggle" data-dir-filter="muscle" aria-pressed="false">Muscles (177)</button>
-          <button type="button" class="pill-toggle" data-dir-filter="bone" aria-pressed="false">Bones (242)</button>
+          <input id="dir-search" class="search-box" type="search" placeholder="Search any muscle head or bone (e.g., acromial, supraspinatus, patella, sacrum, intervertebral)..." aria-label="Search bones and muscles" />
+          <button type="button" class="pill-toggle" data-dir-filter="all" aria-pressed="true" id="dir-btn-all">All (670)</button>
+          <button type="button" class="pill-toggle" data-dir-filter="muscle" aria-pressed="false" id="dir-btn-muscle">Muscle Heads (428)</button>
+          <button type="button" class="pill-toggle" data-dir-filter="bone" aria-pressed="false" id="dir-btn-bone">Skeletal Parts (242)</button>
         </div>
         <div class="dir-grid" id="directory-grid"></div>
       </div>
     </section>
+
+    <footer class="license-footer">
+      <div>
+        <strong>3D Anatomical Model Attribution (CC BY-SA 2.1 JP):</strong>
+        3D meshes derived from <em>BodyParts3D v3.0</em>, &copy; The Database Center for Life Science (DBCLS), licensed under
+        <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en" target="_blank" rel="noopener">Creative Commons Attribution-ShareAlike 2.1 Japan</a>.
+        Modifications by Genesis Foundation Labs: rigidly centered to 1:1 meters (unwarped), split into individual FMA per-side/per-head meshes, adaptively edge-refined, and articulated with harmonic skinning. Single adult male MRI subject; educational reference only (not for clinical diagnosis).
+      </div>
+    </footer>
   </main>
 
   <!-- Native Light-Dismiss Modals (<dialog closedby="any"> + Safari fallback in JS) -->
@@ -277,7 +329,7 @@
       <h2 id="share-title" style="font-size:18px">Branded 3D Anatomy Card Ready</h2>
       <form method="dialog"><button type="submit" class="btn">Close</button></form>
     </div>
-    <p style="font-size:12.6px;color:var(--ink-2)">Generated directly from your live 3D camera angle. Download and post to X, LinkedIn, Instagram, or WhatsApp—every card links back to Genesis Foundation Labs.</p>
+    <p style="font-size:12.6px;color:var(--ink-2)">Generated directly from your live 3D camera angle, complete with BodyParts3D CC BY-SA 2.1 JP attribution. Derived share cards carry CC BY-SA 2.1 JP.</p>
     <img id="share-card-preview" class="share-preview-img" alt="Generated Genesis 3D Anatomy share card preview" />
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
       <a id="share-card-download" class="btn btn-accent" download="genesis-anatomy.png" href="#">Download PNG (1200×675)</a>

@@ -23,6 +23,7 @@ const LS_THEME = "thp-v2-theme";
 const LS_UNITS = "thp-labs-units";
 const SS_USER = "gbi-user-panel";
 const SS_PERSONA = "gbi-persona";
+const SS_UNLOCKED = "gbi-unlocked-snapshots";
 
 const SYSTEM_ORDER = [
   "cardiovascular_lipids",
@@ -71,6 +72,9 @@ const PERSONA_CONTEXT = {
   OPTIMAL_BASELINE: "Routine baseline",
   CLINICAL_SAFETY_DEMO: "Synthetic demo",
 };
+
+let PERSONAL_SNAPSHOTS = null;
+const ENCRYPTED_PERSONAL_SNAPSHOTS = {"v":1,"alg":"AES-256-GCM","kdf":"PBKDF2-SHA256","iter":600000,"salt":"pNvEzz4blKPghkF+JPIVhw==","iv":"RGRhD/j4ljYhCQ5C","ct":"94DCvVmozNWD078BqnKFdubjs3iXk7lUbtLkqW+HEwM+r+MMny83SlxvYLE7xRQmr5CNMACWco/hKDjued3lhBIFKy8oqCavfsopP8YphZZZUGWZPbahOFqhIMTLjQz2rCPU68VwIoJfp3WfaHDgEIlnxGu9XAV6OYONKNVtnLzM5H2lWQS1+03/m64rBCLKnc2ZQ0348FXDWiQ4KUJl9RxUpk4HZqC+ZIlvm5NG44lw6NfNTD14lQBmMS8gjaBcBLNIQI4qnzsJy3x/PurLDoVvSegaUitztgYJX4zj0IH1/vc5AtbTufmwl8npZoxcofT6VGWL47jZIUu7CDGx82gAv5Kd/iqxFQIFcn2FnNuHhHTWQoj/dhfp7lWm2CR6/wLK4DetfDSl1poBBd5R2dzMUJD6CeYQoraG5fVLWq9Jdz83YKb0KgYqsR4JLsSNcofB0nRJzycyD0mi1CVW/KGKihdC4TGBVg8HI0sKE/yYNy2KEoXm61suFigTrEddp5Hq61u49gGQKGiNO1+fDq+ADyam4HcO6EFzIiOEe+ndCg8qsAPKB+h+YEH/CWrG/CMEH4PHipqNZbCASMdfqDN8hXVYgDzlCox8X8/UXfmLDqKXlBxkvWVFoIl80zaW2AFdp1ymBMfyV/rQVM5RFxqjt0YOLAQb4uaaWkxp5a/uiT5WAIqjFDra2UvUYYwJVlYfzYz2Ul/eHYMlUaUYxeDdcqmgkxY5D7jzGnYM6+AbgOWTCZC1HrkZ9FNi+7BDnDvp4eE4czWsORB30FoREZGNmoUqRNSYdN6OYeCUBYrUsOSPWAPuV4S9Mof5KPImcb1objQbxEnBBXA6Pf8DinjLbAJxkoIvuTgNstpgkEvK3UQc9vnrVIYQ4n2VFjjS76r//IPxY5F4PbEFJoRvqCAOrfY/CsWkTEZ+N4V6k81Avb8sVlLyEevLzHAY3MDBwjOafNkWOH4M/PpalGBGIcGHNZXHTr8TLGAdxaetqs3ORaNtNKZbeTM6yFENTp1gLLfWwkJqjQ6y+DMwGRAfsGFprGze/8h6puhkyjeUzPoU3sgvxprMzAeSJQHkUzksz9239fhiVbLVDwZBlkRZaMrNFW6U+dSI0ikp3zJCa2QJ2y4/0njlElBMUD8="};
 
 const PATTERN_TITLES = {
   URGENT_CARDIORENAL_ANEMIA_SYNDROME: "Heart, kidney and blood results are in urgent ranges together",
@@ -287,6 +291,7 @@ const state = {
   byCode: {},
   units: "si",
   personaId: null,
+  userSnapshotId: null,
   userPanel: null,
   report: null,
   evalByCode: {},
@@ -351,7 +356,12 @@ function personaById(id) {
 
 function currentPanel() {
   if (state.personaId === "user" && state.userPanel) {
-    return { id: "user", values: state.userPanel.values, profile: state.userPanel.profile, context: "Your results" };
+    return {
+      id: "user",
+      values: state.userPanel.values,
+      profile: state.userPanel.profile,
+      context: state.userPanel.profile?.context || "Your results",
+    };
   }
   const p = personaById(state.personaId) || state.knowledge.sample_personas[0];
   return {
@@ -360,6 +370,72 @@ function currentPanel() {
     profile: p.profile || {},
     context: PERSONA_CONTEXT[p.id] || String(p.profile?.context || "Sample panel").split(/[(,·]/)[0].trim(),
   };
+}
+
+function hasEncryptedLocked() {
+  return !PERSONAL_SNAPSHOTS && !!ENCRYPTED_PERSONAL_SNAPSHOTS;
+}
+
+function b64ToBytes(b64) {
+  const bin = atob(String(b64 || ""));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function decryptPersonalSnapshots(passphrase) {
+  if (!ENCRYPTED_PERSONAL_SNAPSHOTS) throw new Error("No locked panel found.");
+  if (!globalThis.crypto?.subtle) throw new Error("Browser Web Crypto (HTTPS) is required to unlock.");
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey("raw", enc.encode(passphrase), "PBKDF2", false, ["deriveKey"]);
+  const aesKey = await crypto.subtle.deriveKey(
+    {
+      name: "PBKDF2",
+      salt: b64ToBytes(ENCRYPTED_PERSONAL_SNAPSHOTS.salt),
+      iterations: Number(ENCRYPTED_PERSONAL_SNAPSHOTS.iter) || 600000,
+      hash: "SHA-256",
+    },
+    keyMaterial,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["decrypt"]
+  );
+  const plainBuf = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: b64ToBytes(ENCRYPTED_PERSONAL_SNAPSHOTS.iv) },
+    aesKey,
+    b64ToBytes(ENCRYPTED_PERSONAL_SNAPSHOTS.ct)
+  );
+  const jsonStr = new TextDecoder().decode(plainBuf);
+  const parsed = JSON.parse(jsonStr);
+  if (!parsed?.latest?.values || !parsed?.aug05?.values) throw new Error("Decrypted payload invalid.");
+  PERSONAL_SNAPSHOTS = parsed;
+  store("session", SS_UNLOCKED, jsonStr);
+  return parsed;
+}
+
+function restoreUnlockedSnapshots() {
+  if (PERSONAL_SNAPSHOTS || !ENCRYPTED_PERSONAL_SNAPSHOTS) return;
+  try {
+    const raw = load("session", SS_UNLOCKED);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed?.latest?.values && parsed?.aug05?.values) PERSONAL_SNAPSHOTS = parsed;
+  } catch (_) { /* ignore corrupt session data */ }
+}
+
+function loadUserSnapshot(snapId) {
+  const snap = PERSONAL_SNAPSHOTS?.[snapId];
+  if (!snap) return;
+  state.userSnapshotId = snapId;
+  state.userPanel = {
+    values: { ...snap.values },
+    profile: { ...snap.profile },
+    snapshotId: snapId,
+  };
+  state.input.sex = snap.profile.sex === "male" ? "male" : "female";
+  state.input.age = isNum(snap.profile.age) ? String(snap.profile.age) : "";
+  state.input.manualCanon = { ...snap.values };
+  if ($("#manual-fields")?.children.length) refreshManualUnits();
 }
 
 function sexLabel(sex) {
@@ -399,9 +475,13 @@ function buildPersonaChips() {
     const label = PERSONA_LABELS[p.id] || String(p.title || p.id).split("·")[0].trim();
     return `<button type="button" class="chip" data-persona="${esc(p.id)}" aria-pressed="false" title="${esc(au(p.title || ""))}">${esc(label)}</button>`;
   });
-  chips.push(
-    `<button type="button" class="chip chip-own" data-persona="user" aria-pressed="false"${state.userPanel ? ' data-loaded="true"' : ""}>Your Panel</button>`
-  );
+  const locked = hasEncryptedLocked() && !state.userPanel;
+  const ownLabel = locked
+    ? `<svg class="chip-lock-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>Founder Panel`
+    : "Your Panel";
+  const ownChip = `<button type="button" class="chip chip-own" data-persona="user" aria-pressed="false"${state.userPanel ? ' data-loaded="true"' : ""}>${ownLabel}</button>`;
+  if (state.userPanel || locked) chips.unshift(ownChip);
+  else chips.push(ownChip);
   host.innerHTML = chips.join("");
 }
 
@@ -417,11 +497,26 @@ function syncPersonaChips() {
 
 function renderPersonaBar(panel) {
   syncPersonaChips();
+  const snapBar = $("#user-snapshot-switch");
+  if (snapBar) {
+    const showSnap = panel.id === "user" && !!(state.userSnapshotId && PERSONAL_SNAPSHOTS?.[state.userSnapshotId]);
+    snapBar.hidden = !showSnap;
+    if (showSnap) {
+      for (const b of $$("button[data-snapshot]", snapBar)) {
+        b.setAttribute("aria-pressed", String(b.dataset.snapshot === state.userSnapshotId));
+      }
+    }
+  }
+  const lockBtn = $("#lock-user-panel");
+  if (lockBtn) {
+    lockBtn.hidden = !(panel.id === "user" && !!ENCRYPTED_PERSONAL_SNAPSHOTS && !!PERSONAL_SNAPSHOTS);
+  }
   const p = panel.profile || {};
   const facts = [sexLabel(p.sex), isNum(p.age) ? `${Number(p.age)} y` : "Age not set"];
   if (panel.id === "user") {
     const n = Object.keys(panel.values || {}).length;
     facts.push(`${n} ${plural(n, "result")} entered`);
+    if (panel.context && panel.context !== "Your results") facts.push(panel.context);
   } else {
     facts.push(panel.context);
   }
@@ -1295,7 +1390,7 @@ function briefModel() {
   const flagged = sortFlagged(r.evaluatedMarkers);
   const date = new Date().toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
   const metaParts = [`Prepared ${date}`, `${sexLabel(p.sex)}${isNum(p.age) ? `, ${p.age} y` : ""}`, `${state.units === "us" ? "US" : "SI"} units`];
-  if (panel.context) metaParts.push(panel.id === "user" ? "patient-entered results" : `sample profile: ${panel.context.toLowerCase()}`);
+  if (panel.context) metaParts.push(panel.id === "user" && panel.context === "Your results" ? "patient-entered results" : panel.id === "user" ? panel.context : `sample profile: ${panel.context.toLowerCase()}`);
 
   const sentences = [];
   if (sc.critical) {
@@ -1607,6 +1702,9 @@ function openInput(tab) {
   } else {
     setSex(state.input.sex);
   }
+  if (!Object.keys(state.input.manualCanon).length && state.userPanel?.values) {
+    mergeIntoManual(state.userPanel.values);
+  }
   $("#profile-age").value = state.input.age;
   if (tab) state.input.tab = selectTab($("#input-tabs"), tab, false);
   updateApplyState();
@@ -1622,6 +1720,7 @@ function applyLabs() {
   }
   if (ageProblem()) return updateApplyState();
   const age = String(state.input.age || "").trim();
+  state.userSnapshotId = null;
   state.userPanel = {
     values: { ...vals },
     profile: { sex: state.input.sex, age: age ? Number(age) : null, context: "" },
@@ -1633,9 +1732,35 @@ function applyLabs() {
 
 // ─── Persona selection ──────────────────────────────────────────────────────
 
+function openUnlock() {
+  const dlg = $("#unlock-modal");
+  if (!dlg) return;
+  const input = $("#unlock-passphrase");
+  if (input) input.value = "";
+  const st = $("#unlock-status");
+  if (st) setStatus(st, "", null);
+  if (!dlg.open) dlg.showModal();
+  input?.focus();
+}
+
+function lockPersonalPanel() {
+  if (!ENCRYPTED_PERSONAL_SNAPSHOTS) return;
+  PERSONAL_SNAPSHOTS = null;
+  state.userPanel = null;
+  state.userSnapshotId = null;
+  state.input.manualCanon = {};
+  if ($("#manual-fields")?.children.length) refreshManualUnits();
+  store("session", SS_UNLOCKED, null);
+  store("session", SS_USER, null);
+  const firstSample = state.knowledge?.sample_personas?.[0]?.id || "ENDURANCE_ATHLETE";
+  buildPersonaChips();
+  selectPersona(firstSample);
+}
+
 function selectPersona(id) {
   if (id === "user" && !state.userPanel) {
-    openInput();
+    if (hasEncryptedLocked()) openUnlock();
+    else openInput();
     return;
   }
   if (id !== "user" && !personaById(id)) return;
@@ -1671,6 +1796,52 @@ function wire() {
   $("#persona-switch").addEventListener("click", (e) => {
     const c = e.target.closest(".chip[data-persona]");
     if (c) selectPersona(c.dataset.persona);
+  });
+
+  $("#user-snapshot-switch")?.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-snapshot]");
+    if (!b || !PERSONAL_SNAPSHOTS?.[b.dataset.snapshot]) return;
+    loadUserSnapshot(b.dataset.snapshot);
+    store("session", SS_USER, JSON.stringify(state.userPanel));
+    selectPersona("user");
+  });
+
+  $("#lock-user-panel")?.addEventListener("click", () => {
+    lockPersonalPanel();
+  });
+
+  $("#unlock-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = $("#unlock-passphrase");
+    const st = $("#unlock-status");
+    const btn = $("#unlock-submit");
+    const pass = String(input?.value || "");
+    if (!pass) {
+      if (st) setStatus(st, "Enter the passphrase to unlock.", "error");
+      return;
+    }
+    if (btn) btn.disabled = true;
+    if (st) setStatus(st, "Decrypting locally…", null);
+    try {
+      await decryptPersonalSnapshots(pass);
+      loadUserSnapshot("latest");
+      store("session", SS_USER, JSON.stringify(state.userPanel));
+      $("#unlock-modal")?.close();
+      if (input) input.value = "";
+      if (st) setStatus(st, "", null);
+      buildPersonaChips();
+      selectPersona("user");
+    } catch (_) {
+      if (st) setStatus(st, "Incorrect passphrase. Please try again.", "error");
+      input?.select();
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+
+  $("#unlock-own-labs")?.addEventListener("click", () => {
+    $("#unlock-modal")?.close();
+    openInput();
   });
 
   $("#systems-strip").addEventListener("click", (e) => {
@@ -1822,21 +1993,32 @@ function wire() {
 // ─── Boot ───────────────────────────────────────────────────────────────────
 
 function restoreUserPanel() {
+  restoreUnlockedSnapshots();
   try {
     const raw = load("session", SS_USER);
-    if (!raw) return;
-    const p = JSON.parse(raw);
-    if (p && p.values && typeof p.values === "object" && Object.keys(p.values).length) {
-      const values = {};
-      for (const [k, v] of Object.entries(p.values)) if (state.byCode[k] && isNum(v)) values[k] = Number(v);
-      if (Object.keys(values).length) {
-        state.userPanel = {
-          values,
-          profile: { sex: p.profile?.sex === "male" ? "male" : "female", age: isNum(p.profile?.age) ? Number(p.profile.age) : null, context: "" },
-        };
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (p && p.values && typeof p.values === "object" && Object.keys(p.values).length) {
+        const values = {};
+        for (const [k, v] of Object.entries(p.values)) if (state.byCode[k] && isNum(v)) values[k] = Number(v);
+        if (Object.keys(values).length) {
+          state.userSnapshotId = p.snapshotId && PERSONAL_SNAPSHOTS?.[p.snapshotId] ? p.snapshotId : null;
+          state.userPanel = {
+            values,
+            profile: {
+              sex: p.profile?.sex === "male" ? "male" : "female",
+              age: isNum(p.profile?.age) ? Number(p.profile.age) : null,
+              context: typeof p.profile?.context === "string" ? p.profile.context : "",
+            },
+            snapshotId: state.userSnapshotId,
+          };
+          state.input.manualCanon = { ...values };
+          return;
+        }
       }
     }
   } catch (_) { /* ignore corrupt session data */ }
+  if (PERSONAL_SNAPSHOTS?.latest) loadUserSnapshot("latest");
 }
 
 async function boot() {
@@ -1866,6 +2048,7 @@ async function boot() {
   const firstSample = state.knowledge.sample_personas[0]?.id || null;
   if (want === "user" && state.userPanel) state.personaId = "user";
   else if (want && personaById(want.toUpperCase())) state.personaId = want.toUpperCase();
+  else if (state.userPanel) state.personaId = "user";
   else state.personaId = firstSample;
   if (!state.personaId && !state.userPanel) {
     state.knowledge.sample_personas = [{ id: "EMPTY", title: "Empty", profile: {}, values: {} }];
@@ -1875,6 +2058,8 @@ async function boot() {
   buildPersonaChips();
   buildManualFields();
   render();
+
+  if (params.get("unlock") === "1" && hasEncryptedLocked()) openUnlock();
 
   const code = codeFromHash();
   if (code) openDrawer(code, rowFor(code));
