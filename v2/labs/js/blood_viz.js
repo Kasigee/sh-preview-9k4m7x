@@ -7,13 +7,14 @@
  *    so only <rect> and vertical <line> elements are emitted.
  *
  * Exports:
- *  - computeSpectrumGeometry(band, value, opts)   → bands, edges, marker x
- *  - renderSpectrumSVG(band, value, opts)          → <svg class="spectrum …">
- *  - renderSpectrumScaleHTML(geometry, fmt)        → <div class="spectrum-scale">
- *  - renderSpectrumFlagHTML(geometry, label)       → <span class="spectrum-flag">
- *  - renderSpectrumLegendHTML(geometry)            → <div class="spectrum-legend">
- *  - renderBalanceBarSVG(counts)                   → <svg class="balance-bar">
- *  - renderSystemsConstellationSVG(balances, opts) → the nine `.system-pill` cells of #systems-strip
+ *  - computeSpectrumGeometry(band, value, opts)                   → bands, edges, marker x, prev x, labRef
+ *  - renderSpectrumSVG(band, value, opts)                         → <svg class="spectrum …">
+ *  - renderSpectrumScaleHTML(geometry, fmt)                       → <div class="spectrum-scale">
+ *  - renderSpectrumFlagHTML(geometry, label)                      → <span class="spectrum-flag">
+ *  - renderSpectrumLegendHTML(geometry)                           → <div class="spectrum-legend">
+ *  - renderSpectrumRangeSummaryHTML(geom, displayBand, fmt, u, s) → <div class="spectrum-range-summary">
+ *  - renderBalanceBarSVG(counts)                                  → <svg class="balance-bar">
+ *  - renderSystemsConstellationSVG(balances, opts)                → the nine `.system-pill` cells of #systems-strip
  *  - statusToBandKind(status)
  */
 
@@ -46,6 +47,17 @@ const SEVERITY_ORDER = ["optimal", "watch", "attention", "critical"];
 const MIN_OUTER = 8; // outer bands at least 8 units wide
 const MIN_INNER = 6; // inner bands at least 6 units wide
 const MIN_TICK_GAP = 9;
+const MIN_DELTA_BAR = 1.5;
+
+const KIND_ZONE_ANCHOR = {
+  opt: "Inside optimal range",
+  watch_lo: "Below optimal, within standard lab range",
+  watch_hi: "Above optimal, within standard lab range",
+  attn_lo: "Below standard lab range — worth discussing with your GP",
+  attn_hi: "Above standard lab range — worth discussing with your GP",
+  crit_lo: "Critically below reference range — prompt medical review recommended",
+  crit_hi: "Critically above reference range — prompt medical review recommended",
+};
 
 function escapeHtml(s) {
   return String(s ?? "")
@@ -75,10 +87,40 @@ function classifyKind(v, b) {
   return "opt";
 }
 
+/** Map a numeric reading onto the piecewise-linear spectrum bands (clamped to 1.5..98.5). */
+function valueToTrackX(v, bands, thresholds, status = null) {
+  const kind = (status && STATUS_KIND[status]) || classifyKind(v, thresholds);
+  let idx = bands.findIndex((b) => b.kind === kind);
+  if (idx === -1) {
+    // Zone not drawn (degenerate range): fall back to position.
+    idx = bands.findIndex((b, i) => i === bands.length - 1 || v < bands[i + 1].from);
+  }
+  if (idx === -1) idx = bands.length - 1;
+  const b = bands[idx];
+  const t = b.to > b.from ? clamp((v - b.from) / (b.to - b.from), 0, 1) : 0.5;
+  return { idx, x: r2(clamp(b.x + t * b.w, 1.5, 98.5)) };
+}
+
+/** Locate the exact x coordinate of a band threshold on the piecewise-linear track (0..100). */
+function edgeXForValue(val, bands) {
+  for (const b of bands) {
+    if (Math.abs(b.from - val) <= 1e-9) return b.x;
+  }
+  for (let i = 0; i < bands.length; i++) {
+    const b = bands[i];
+    if (val <= b.to || i === bands.length - 1) {
+      const t = b.to > b.from ? clamp((val - b.from) / (b.to - b.from), 0, 1) : 0;
+      return r2(clamp(b.x + t * b.w, 0, 100));
+    }
+  }
+  return 0;
+}
+
 /**
  * Pure geometry for a spectrum track. `band` and `value` must be in the same unit system
  * (pass the display band and display value so the scale ticks read in active units).
  * opts.status: engine status (`low`, `borderline_high`, …) — preferred source of the active band.
+ * opts.previousValue / opts.previousStatus: optional baseline reading mapped on the same scale.
  */
 export function computeSpectrumGeometry(band, value, opts = {}) {
   if (!band) return null;
@@ -158,23 +200,47 @@ export function computeSpectrumGeometry(band, value, opts = {}) {
     return { kind: s.kind, severity: KIND_SEVERITY[s.kind], from: s.from, to: s.to, x, w };
   });
 
+  const thresholds = {
+    critical_low: critLo,
+    lab_min: labMin,
+    optimal_min: optMin,
+    optimal_max: optMax,
+    lab_max: labMax,
+    critical_high: critHi,
+  };
+
   let activeIndex = -1;
   let markerX = null;
   const hasValue = isNum(value);
   if (hasValue) {
-    const v = Number(value);
-    const kind =
-      (opts.status && STATUS_KIND[opts.status]) ||
-      classifyKind(v, { critical_low: critLo, lab_min: labMin, optimal_min: optMin, optimal_max: optMax, lab_max: labMax, critical_high: critHi });
-    activeIndex = bands.findIndex((b) => b.kind === kind);
-    if (activeIndex === -1) {
-      // Zone not drawn (degenerate range): fall back to position.
-      activeIndex = bands.findIndex((b, i) => i === bands.length - 1 || v < bands[i + 1].from);
-    }
-    const b = bands[activeIndex];
-    const t = b.to > b.from ? clamp((v - b.from) / (b.to - b.from), 0, 1) : 0.5;
-    markerX = r2(clamp(b.x + t * b.w, 1.5, 98.5));
+    const mapped = valueToTrackX(Number(value), bands, thresholds, opts.status || null);
+    activeIndex = mapped.idx;
+    markerX = mapped.x;
   }
+
+  let prevActiveIndex = -1;
+  let prevX = null;
+  const hasPrevious = isNum(opts.previousValue);
+  if (hasPrevious) {
+    const mappedPrev = valueToTrackX(Number(opts.previousValue), bands, thresholds, opts.previousStatus || null);
+    prevActiveIndex = mappedPrev.idx;
+    prevX = mappedPrev.x;
+  }
+
+  // Standard lab reference bracket geometry (used in size: "lg" to anchor lab bounds visually).
+  const hasMinEdge = labMin !== null && labMin > lo + 1e-9 && labMin < hi - 1e-9;
+  const hasMaxEdge = labMax !== null && labMax < hi - 1e-9 && labMax > lo + 1e-9;
+  const labMinX = hasMinEdge ? edgeXForValue(labMin, bands) : 0;
+  const labMaxX = hasMaxEdge ? edgeXForValue(labMax, bands) : 100;
+  const labRef = {
+    minVal: labMin,
+    maxVal: labMax,
+    minX: labMinX,
+    maxX: labMaxX,
+    hasMinEdge,
+    hasMaxEdge,
+    hasBracket: (hasMinEdge || hasMaxEdge) && labMaxX > labMinX,
+  };
 
   return {
     lo,
@@ -186,6 +252,11 @@ export function computeSpectrumGeometry(band, value, opts = {}) {
     activeSeverity: activeIndex >= 0 ? bands[activeIndex].severity : "unknown",
     markerX,
     hasValue,
+    hasPrevious,
+    prevX,
+    prevActiveIndex,
+    prevSeverity: prevActiveIndex >= 0 ? bands[prevActiveIndex].severity : null,
+    labRef,
   };
 }
 
@@ -223,8 +294,12 @@ function fitWidths(weights, mins) {
 
 /** Spectrum SVG. opts.size: "row" (default, 24 px) or "lg" (drawer, 44 px). */
 export function renderSpectrumSVG(band, value, opts = {}) {
-  const sz = SIZES[opts.size === "lg" ? "lg" : "row"];
-  const geom = opts.geometry || computeSpectrumGeometry(band, value, opts);
+  const isLg = opts.size === "lg";
+  const sz = SIZES[isLg ? "lg" : "row"];
+  const geom =
+    opts.geometry && (!isNum(opts.previousValue) || opts.geometry.hasPrevious)
+      ? opts.geometry
+      : computeSpectrumGeometry(band, value, opts);
   const open = `<svg class="${sz.cls}" viewBox="0 0 100 ${sz.h}" preserveAspectRatio="none" aria-hidden="true" focusable="false">`;
   const track = `<rect class="spx-track" x="0" y="${sz.bandY}" width="100" height="${sz.bandH}"/>`;
   if (!geom) return `${open}${track}</svg>`;
@@ -235,6 +310,29 @@ export function renderSpectrumSVG(band, value, opts = {}) {
   });
   for (const e of geom.edges) {
     parts.push(`<line class="spx-gap" x1="${e.x}" x2="${e.x}" y1="${sz.bandY}" y2="${sz.bandY + sz.bandH}"/>`);
+  }
+  if (isLg && geom.labRef && geom.labRef.hasBracket) {
+    const { minX, maxX, hasMinEdge, hasMaxEdge } = geom.labRef;
+    parts.push(`<line class="spx-ref" x1="${minX}" x2="${maxX}" y1="36" y2="36"/>`);
+    if (hasMinEdge) {
+      parts.push(`<line class="spx-ref spx-ref-tick" x1="${minX}" x2="${minX}" y1="34" y2="38"/>`);
+    }
+    if (hasMaxEdge) {
+      parts.push(`<line class="spx-ref spx-ref-tick" x1="${maxX}" x2="${maxX}" y1="34" y2="38"/>`);
+    }
+  }
+  if (geom.hasPrevious && geom.prevX !== null) {
+    const px = geom.prevX;
+    if (geom.hasValue && geom.markerX !== null && Math.abs(geom.markerX - px) >= MIN_DELTA_BAR) {
+      const dx = r2(Math.min(px, geom.markerX));
+      const dw = r2(Math.abs(geom.markerX - px));
+      const dy = r2(sz.bandY + sz.bandH / 2 - 1);
+      parts.push(`<rect class="spx-delta" x="${dx}" y="${dy}" width="${dw}" height="2"/>`);
+    }
+    const py1 = sz.markY1 + 2;
+    const py2 = sz.markY2 - 2;
+    parts.push(`<line class="spx-prev-halo" x1="${px}" x2="${px}" y1="${py1}" y2="${py2}"/>`);
+    parts.push(`<line class="spx-prev" x1="${px}" x2="${px}" y1="${py1}" y2="${py2}"/>`);
   }
   if (geom.hasValue && geom.markerX !== null) {
     const x = geom.markerX;
@@ -281,6 +379,69 @@ export function renderSpectrumLegendHTML(geom) {
     (s) => `<span class="legend-item" data-band="${s}">${label[s]}</span>`
   );
   return `<div class="spectrum-legend">${items.join("")}</div>`;
+}
+
+/**
+ * Calm Zikmund-Fisher anchor strip beneath the zoomed spectrum: always spells out
+ * the Optimal target, Standard lab range (when distinct), and a plain-English zone
+ * anchor so tight thresholds dropped from the scale axis (e.g. hs-CRP 1.0) stay explicit.
+ */
+export function renderSpectrumRangeSummaryHTML(geom, displayBand, fmt = (v) => String(v), unit = "", status = null) {
+  if (!displayBand && !geom) return "";
+  const b = displayBand || {};
+  const critLoNull = !isNum(b.critical_low);
+  const critHiNull = !isNum(b.critical_high);
+  const upperOpenBand =
+    critHiNull && isNum(b.scale_max) && isNum(b.lab_max) && Number(b.lab_max) >= Number(b.scale_max) - 1e-9;
+
+  const fmtBand = (minRaw, maxRaw) => {
+    const lo = isNum(minRaw) ? Number(minRaw) : null;
+    const hi = isNum(maxRaw) ? Number(maxRaw) : null;
+    if ((lo === null || (critLoNull && lo <= 0)) && hi !== null) return `< ${fmt(hi)}`;
+    if (lo !== null && (hi === null || upperOpenBand)) return `> ${fmt(lo)}`;
+    if (lo !== null && hi !== null) return `${fmt(lo)}–${fmt(hi)}`;
+    if (hi !== null) return `< ${fmt(hi)}`;
+    if (lo !== null) return `> ${fmt(lo)}`;
+    return "";
+  };
+
+  const unitSuffix = unit ? ` ${unit}` : "";
+  const optText = fmtBand(b.optimal_min, b.optimal_max);
+  const labText = fmtBand(b.lab_min, b.lab_max);
+  const labDistinct = Boolean(labText && labText !== optText);
+
+  const activeKind =
+    statusToBandKind(status) ||
+    (geom && geom.activeIndex >= 0 && geom.bands?.[geom.activeIndex]?.kind) ||
+    null;
+  const zoneText = activeKind ? KIND_ZONE_ANCHOR[activeKind] || "" : "";
+  const zoneSeverity = activeKind ? KIND_SEVERITY[activeKind] || "unknown" : "unknown";
+
+  const items = [];
+  if (optText) {
+    items.push(
+      `<span class="range-anchor range-anchor-opt">` +
+        `<span class="range-anchor-label">Optimal</span> ` +
+        `<span class="range-anchor-val">${escapeHtml(optText + unitSuffix)}</span>` +
+      `</span>`
+    );
+  }
+  if (labDistinct) {
+    items.push(
+      `<span class="range-anchor range-anchor-lab">` +
+        `<span class="range-anchor-label">Standard lab</span> ` +
+        `<span class="range-anchor-val">${escapeHtml(labText + unitSuffix)}</span>` +
+      `</span>`
+    );
+  }
+  if (zoneText) {
+    items.push(
+      `<span class="range-anchor range-anchor-zone" data-status="${escapeHtml(zoneSeverity)}">${escapeHtml(zoneText)}</span>`
+    );
+  }
+
+  if (!items.length) return "";
+  return `<div class="spectrum-range-summary">${items.join("")}</div>`;
 }
 
 /** System balance bar (§7.2). counts: { optimal, watch, attention, critical }. */

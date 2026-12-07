@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png">
   <link rel="preload" href="./fonts/geist-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <!-- before the stylesheet, so there is no theme flash. Same key as the 3D Atlas (js/main.js). -->
-  <script>try { const t = localStorage.getItem('thp-v2-theme'); if (t) document.documentElement.dataset.theme = t; const u = localStorage.getItem('thp-labs-units'); if (u === 'us' || u === 'si') document.documentElement.dataset.units = u; } catch (_) {}</script>
+  <script>try { const t = localStorage.getItem('thp-v2-theme'); if (t) document.documentElement.dataset.theme = t; const dark = t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', dark ? '#0e1317' : '#f6f7f5'); const u = localStorage.getItem('thp-labs-units'); if (u === 'us' || u === 'si') document.documentElement.dataset.units = u; } catch (_) {}</script>
   <link rel="stylesheet" href="./css/labs.css">
 </head>
 <body>
@@ -54,17 +54,17 @@
         <button type="button" class="chip" data-persona="CLINICAL_SAFETY_DEMO" aria-pressed="false">Urgent review demo</button>
       </div>
       <div class="persona-meta">
-        <div class="segmented segmented-compact" id="user-snapshot-switch" role="group" aria-label="Panel date" hidden>
-          <button type="button" data-snapshot="latest" aria-pressed="true">Aug 20 latest</button>
-          <button type="button" data-snapshot="aug05" aria-pressed="false">Aug 05 baseline</button>
-        </div>
+        <div class="segmented segmented-compact" id="user-snapshot-switch" role="group" aria-label="Panel date" hidden></div>
+        <button type="button" class="compare-pill" id="compare-toggle" aria-pressed="true" hidden>
+          <span class="compare-dot" aria-hidden="true"></span><span>Compare</span>
+        </button>
         <button type="button" class="btn btn-quiet-sm" id="lock-user-panel" hidden>Lock</button>
         <p class="persona-context" id="persona-context"><span>Loading</span></p>
       </div>
     </div>
 
     <h1 class="headline" id="synthesis-headline">Reading the sample panel.</h1>
-    <p class="synthesis-line" id="synthesis-line"></p>
+    <div class="synthesis-line" id="synthesis-line" role="group" aria-label="Filter results by status"></div>
 
     <div class="critical-alert-banner" id="critical-alert" role="alert" hidden>
       <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2 14.5 13.5h-13ZM8 6.5v3.5M8 11.8v.2"/></svg>
@@ -83,32 +83,54 @@
       </div>
     </details>
 
+    <section class="triage-strip" id="triage-strip" aria-label="Start here" hidden></section>
+
     <nav class="systems-strip" id="systems-strip" aria-label="Body systems"></nav>
   </section>
 
   <!-- 3. Patterns and derived indices -->
-  <section class="section" id="patterns" aria-labelledby="patterns-title">
-    <header class="section-head"><h2 id="patterns-title">Patterns across markers</h2><p class="section-meta" id="patterns-meta"></p></header>
-    <div class="pattern-grid" id="pattern-list"></div>
-    <dl class="indices" id="indices-ribbon"></dl>
+  <section class="section section-patterns" id="patterns" aria-labelledby="patterns-title">
+    <div id="patterns-block">
+      <header class="section-head"><h2 id="patterns-title">Patterns across markers</h2><p class="section-meta" id="patterns-meta"></p></header>
+      <div class="pattern-grid" id="pattern-list"></div>
+    </div>
+    <div class="indices-block" id="indices-block">
+      <header class="section-head section-head-compact" id="indices-head">
+        <h2 id="indices-title">Derived indices</h2>
+        <p class="section-meta" id="indices-meta">Select an index to inspect its formula and inputs</p>
+      </header>
+      <div class="indices" id="indices-ribbon" role="group" aria-label="Derived clinical indices"></div>
+      <div class="index-detail" id="index-detail" hidden></div>
+    </div>
   </section>
 
   <!-- 4. Marker rows -->
   <section class="section" id="markers" aria-labelledby="markers-title">
-    <header class="section-head"><h2 id="markers-title">Every marker</h2><p class="section-meta" id="markers-meta"></p></header>
+    <header class="section-head"><h2 id="markers-title">Every marker</h2><div class="section-meta markers-meta" id="markers-meta"></div></header>
     <div class="marker-toolbar" id="marker-toolbar">
-      <div class="segmented" id="marker-filter" role="group" aria-label="Filter markers">
-        <button type="button" data-filter="all" aria-pressed="true">All<span class="count">0</span></button>
-        <button type="button" data-filter="attention" aria-pressed="false">Needs attention<span class="count">0</span></button>
-        <button type="button" data-filter="optimal" aria-pressed="false">Optimal<span class="count">0</span></button>
+      <div class="toolbar-controls">
+        <div class="segmented" id="marker-filter" role="group" aria-label="Filter markers">
+          <button type="button" data-filter="all" aria-pressed="true">All<span class="count">0</span></button>
+          <button type="button" data-filter="attention" aria-pressed="false">Needs attention<span class="count">0</span></button>
+          <button type="button" data-filter="optimal" aria-pressed="false">Optimal<span class="count">0</span></button>
+        </div>
+        <div class="segmented segmented-compact" id="marker-sort" role="group" aria-label="Sort markers">
+          <button type="button" data-sort="system" aria-pressed="true">By system</button>
+          <button type="button" data-sort="priority" aria-pressed="false">Priority</button>
+          <button type="button" data-sort="changed" aria-pressed="false" hidden>Changed</button>
+        </div>
       </div>
-      <label class="search-field"><span class="sr-only">Search markers</span>
+      <label class="search-field" id="marker-search-wrap"><span class="sr-only">Search markers</span>
         <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></svg>
         <input type="search" id="marker-search" placeholder="Search markers" autocomplete="off">
+        <kbd class="search-kbd" aria-hidden="true">/</kbd>
       </label>
     </div>
     <div id="marker-groups"></div>
-    <p class="empty-state" id="marker-empty" hidden>No markers match that search.</p>
+    <div class="empty-state" id="marker-empty" hidden>
+      <p id="marker-empty-text">No markers match that search.</p>
+      <button type="button" class="btn btn-quiet-sm" id="empty-reset-filters">Reset filters</button>
+    </div>
   </section>
 
   <footer class="page-foot"><p>Genesis Blood Intelligence is an educational lab-literacy tool, not a medical device. It does not diagnose or replace your doctor. Reference ranges are typical adult values; your laboratory's own intervals take precedence. Runs entirely in your browser.</p></footer>
@@ -135,6 +157,7 @@
       </div>
       <span class="unit-equiv" id="drawer-equiv"></span>
       <div class="spectrum-zoom" id="drawer-spectrum"></div>
+      <div class="drawer-delta" id="drawer-delta" hidden></div>
     </header>
 
     <div class="tabs" role="tablist" id="drawer-tabs" aria-label="Dossier sections">
@@ -160,10 +183,24 @@
     <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
     <span><strong>Runs 100% locally in your browser.</strong> Your pathology data never leaves your device.</span>
   </p>
+  <fieldset class="profile-bar" aria-label="Profile used for reference ranges">
+    <div class="profile-bar-group">
+      <span class="profile-bar-label" id="sex-label">Sex</span>
+      <div class="segmented segmented-compact" id="profile-sex" role="radiogroup" aria-labelledby="sex-label">
+        <button type="button" role="radio" data-sex="female" aria-checked="true">Female</button>
+        <button type="button" role="radio" data-sex="male" aria-checked="false" tabindex="-1">Male</button>
+      </div>
+    </div>
+    <div class="profile-bar-group">
+      <label class="profile-bar-label" for="profile-age">Age</label>
+      <input class="input profile-age-input" id="profile-age" type="number" inputmode="numeric" min="18" max="110" placeholder="Years">
+    </div>
+    <span class="profile-bar-note">Applies sex-specific ranges and CKD-EPI eGFR across all tabs</span>
+  </fieldset>
   <div class="tabs" role="tablist" id="input-tabs" aria-label="Ways to add results">
     <button type="button" role="tab" id="input-tab-upload" data-tab="upload" aria-controls="input-panel-upload" aria-selected="true" autofocus>Upload CSV / JSON</button>
     <button type="button" role="tab" id="input-tab-paste"  data-tab="paste"  aria-controls="input-panel-paste"  aria-selected="false" tabindex="-1">Paste report text</button>
-    <button type="button" role="tab" id="input-tab-manual" data-tab="manual" aria-controls="input-panel-manual" aria-selected="false" tabindex="-1">Manual entry and profile</button>
+    <button type="button" role="tab" id="input-tab-manual" data-tab="manual" aria-controls="input-panel-manual" aria-selected="false" tabindex="-1">Manual entry</button>
   </div>
   <div class="modal-body">
     <section class="tab-panel" role="tabpanel" id="input-panel-upload" data-tab="upload" aria-labelledby="input-tab-upload">
@@ -183,30 +220,31 @@
       <label class="field-label" for="paste-text">Pathology report text</label>
       <textarea class="textarea" id="paste-text" spellcheck="false" placeholder="Paste the results section of your report"></textarea>
       <div class="panel-actions">
+        <button type="button" class="btn" id="paste-clipboard">Paste from clipboard</button>
         <button type="button" class="btn" id="load-au-example">Load AU example</button>
         <span class="status-line" id="paste-status" role="status"></span>
       </div>
       <div class="parse-preview" id="parse-preview" aria-live="polite">
         <h3 class="preview-title">Recognised markers<span class="count" id="parse-count">0</span></h3>
         <ul class="preview-list" id="preview-list"></ul>
+        <details class="preview-skipped disclosure" id="preview-skipped" hidden>
+          <summary id="preview-skipped-summary">Skipped headers and notes</summary>
+          <ul class="preview-skipped-list" id="preview-skipped-list"></ul>
+        </details>
         <p class="preview-empty" id="preview-empty">Nothing recognised yet.</p>
       </div>
     </section>
 
     <section class="tab-panel" role="tabpanel" id="input-panel-manual" data-tab="manual" aria-labelledby="input-tab-manual" hidden>
-      <fieldset class="profile-fields">
-        <legend>Profile</legend>
-        <div>
-          <span class="field-label" id="sex-label">Sex used for reference ranges</span>
-          <div class="segmented" id="profile-sex" role="radiogroup" aria-labelledby="sex-label">
-            <button type="button" role="radio" data-sex="female" aria-checked="true">Female</button>
-            <button type="button" role="radio" data-sex="male" aria-checked="false" tabindex="-1">Male</button>
-          </div>
-        </div>
-        <div><label class="field-label" for="profile-age">Age</label><input class="input" id="profile-age" type="number" inputmode="numeric" min="18" max="110"></div>
-      </fieldset>
+      <label class="search-field manual-search"><span class="sr-only">Filter manual markers</span>
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></svg>
+        <input type="search" id="manual-filter" placeholder="Filter 30 markers" autocomplete="off">
+      </label>
       <div id="manual-fields"></div>
     </section>
+  </div>
+  <div class="baseline-save-row" id="keep-baseline-wrap" hidden>
+    <label class="baseline-opt"><input type="checkbox" id="keep-baseline" checked><span>Keep current panel as baseline for comparison</span></label>
   </div>
   <footer class="modal-foot">
     <span class="status-line" id="input-status" role="status"></span>
@@ -224,6 +262,16 @@
     <button type="button" class="icon-btn" data-close aria-label="Close"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
   </header>
   <div class="modal-body">
+    <div class="brief-customise no-print" id="brief-customise">
+      <div class="brief-note-field">
+        <label class="brief-note-label" for="brief-gp-note">Context for my GP</label>
+        <input class="input" id="brief-gp-note" type="text" maxlength="200" autocomplete="off" placeholder="Optional: fasting window, recent heavy training, symptoms or current supplements">
+      </div>
+      <details class="brief-q-picker disclosure" id="brief-q-picker">
+        <summary id="brief-q-summary">Customise questions for this visit</summary>
+        <div class="brief-q-list" id="brief-q-list"></div>
+      </details>
+    </div>
     <article class="brief" id="brief-sheet"></article>
   </div>
 </dialog>

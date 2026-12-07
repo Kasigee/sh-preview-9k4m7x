@@ -7,13 +7,25 @@
  * same-origin sample CSV (on click) and links the user opens.
  */
 
-import { evaluatePanel, parseLabInputText, convertValue } from "./blood_engine.js";
+import {
+  evaluatePanel,
+  evaluateMarker,
+  getReferenceBand,
+  parseLabInputText,
+  convertValue,
+  comparePanels,
+  prioritizeMarkers,
+  getDerivedIndexDetail,
+  formatBandRange,
+  formatDerivedIndexValue,
+} from "./blood_engine.js";
 import {
   computeSpectrumGeometry,
   renderSpectrumSVG,
   renderSpectrumScaleHTML,
   renderSpectrumFlagHTML,
   renderSpectrumLegendHTML,
+  renderSpectrumRangeSummaryHTML,
   renderSystemsConstellationSVG,
 } from "./blood_viz.js";
 
@@ -22,8 +34,12 @@ import {
 const LS_THEME = "thp-v2-theme";
 const LS_UNITS = "thp-labs-units";
 const SS_USER = "gbi-user-panel";
+const SS_USER_BASELINE = "gbi-user-baseline";
 const SS_PERSONA = "gbi-persona";
 const SS_UNLOCKED = "gbi-unlocked-snapshots";
+const SS_PINS = "gbi-pinned-questions";
+const SS_EXCLUDED = "gbi-excluded-questions";
+const SS_GP_NOTE = "gbi-gp-note";
 
 const SYSTEM_ORDER = [
   "cardiovascular_lipids",
@@ -45,6 +61,18 @@ const SYSTEM_NAMES = {
   liver_hepatobiliary: "Liver",
   thyroid_stress: "Thyroid and stress",
   muscle_bone_micro: "Muscle, bone and micronutrients",
+};
+
+// Compact cell labels for the 9-column systems strip (prevents 3-line wrapping).
+const SYSTEM_STRIP_NAMES = {
+  cardiovascular_lipids: "Heart & lipids",
+  metabolic_glycemic: "Metabolic",
+  iron_hematology: "Iron & blood",
+  inflammation: "Inflammation",
+  kidney_renal: "Kidney",
+  liver_hepatobiliary: "Liver",
+  thyroid_stress: "Thyroid & stress",
+  muscle_bone_micro: "Muscle & vitamins",
 };
 
 // Shorter nouns for the generated headline (kept under ~60 characters).
@@ -74,7 +102,7 @@ const PERSONA_CONTEXT = {
 };
 
 let PERSONAL_SNAPSHOTS = null;
-const ENCRYPTED_PERSONAL_SNAPSHOTS = {"v":1,"alg":"AES-256-GCM","kdf":"PBKDF2-SHA256","iter":600000,"salt":"qVx2zQMBDbS1Khmiu0hWGg==","iv":"gg+yPgfs2kTl3L8Y","ct":"+zQO4OwODHWQo3vtzxb/zc/27YSRYCAfLrjyZitKRRd3v0Cn3UGupFVxteIJNbCNzvaeaa6cxk8i9XNVXabXzAxwAu386ZGjVFkS7deJ9wr4NRDV3PkS8bAXPZZrjnef3v87e1ZBxkEYKfHZx2hwc9LaBEkgksAY+qmKDHkMxMyMy0e9m1OhE4U17gg/eqMmGQf4Az+4J+oTNNGQxwH5CUGwwg8ES6jQ9Xuep9tj0x74YMOr9xC100wzfajFXwXCsKj3PVmRAO8rQ/yeaTfhrru8jYryJpU8ek29JQEgCN+g6jum3yTtTSHGnZjuUvBXkBPjm+yvVC3GjHbKTYolT6V56LpffcoSemXEPJHAujIxiLkgq8AoUZGYr7pLHtX8VWygQzY/15u21OyGPon6BpPienh+U9MOUVlHcfmMiYfOR7vrl6oMucL96frK4udJbrzRXY0L2ISOLgYtqPzXN1w+esnCF2vDLONLAF0ibt+Ao711Zw66hoUWuVyg7R6IhGTt2lp0O23MATbICBFFdU8DzbcwjmzXEC3XyWSYObFMbBdyYB4xly5F4WsGNHkELyvfOASVdCf88EShjU9Ff5bnQG+LLzVPyVPFfRxGGCmCxzVBshRklNrKOS+sn4sflT9BjU7w05BbKuhJ8YDA4ayJVkqvKPyh5IYj8xU/Y9Bv3C8B3W506BvsUNeZR8C755MT+EelBR1B4IUZMzCdfVsqJOgxUX5rVHYBNY0+rstzxjSPq7MpzHJET3eIWu6+nBHA4hVVCGqhiKmwObH/2ZCgYuBiRgGxGNpg3Z3lprhW4ipgVGb+/wOUvhujH2CMcP9Blim01/L2k/bVN0dEcONoe/ijwGmMrKYMVi9IwhDVkmdxlBU/d435ZPAQ2JwErIDbkIvdEWCLkxjvBaT9YH76y2cHyZgxFKs57Vqf12q89ukoJuNIz65nN0crh3wO0V+Phi4iwJi0hixmqo8uW1zK5HyYp8joQd5X9fA77fWH0BF5+Kv5WygcXxQhMK1PG+Fi9XMA2f4fgXYYJLp0hhX2UxB8eQ0tu7TtmZ6HZvBQJZgRTGhnSp1i2XfxrSmh6VdUaI8QrXMuaQLQ7Bg3dyyCI86OnzNz2YdkabOME59818bX7i47Y2lKTCU="};
+const ENCRYPTED_PERSONAL_SNAPSHOTS = {"v":1,"alg":"AES-256-GCM","kdf":"PBKDF2-SHA256","iter":600000,"salt":"OvAvp1IOtucaoO/csa5Whg==","iv":"ku0hGtQ1WFxY4+1y","ct":"WGQ84RhCubXV1n+XNldp7mjiriJxwNgMA/ZCoBBR4H2CCnlmEAZ0CZHrsr9EFJF6Buo+fhDYycKr1Y2rQN/hu1zAEedSIsYX6OMk7Cvm7XGSkG5PgfAFNr2JX8HFg+Mm9SMjx+c5yN4k83nMcAqnNRodxqctydOG2wifBVy/8ErPQGEZGwD4GpGnzBak95x5VXNu7khfRjgmS3e9uWkCHYR09/jQ8U5K9VAyd0Z2gqiauPHGdx4zl9/p6LpZujtAfwc8t7TijfOEkk4bAUeFa1EZtAiB7VlKuwsng5tYp8ADCGE/7NUfPT8i+rseZHvuk+xhEasaVLjUUh4Wyn1Bh5B/DoodrfXBdfT3GxgoKcYBz+NapIte535wCk9lbsAcp9vttFkTEtTOG7WRQT4sCqs3HRQNT03Wh4NyXTN5omoAUEfUtw0JwxygEhcGTFjgzOj1DZiVv+XvK6mRWkkk628d0v9zYdfF+0oXLOQ/rjrJlRfwtHZPV4DiaD5T9D5aYHFBqdiJH7q4/Cir5CyK6lb+JDLS/lXp7sbuDHF8I0jIgrPk4r2/ksw6To82zG4PNhJS/p62MoBd36GKorCfDGbrrbrY2UEHNtra7vEiMyh+yHbcHhZ4nwzHH2akggv35bxohf4zvx5kjHzPLYeS6GgqMQ+7dKIfj4tB2gZdm1O8oHRRPZyQPKj1N2chaMwSv6J68xq3woYit44OuN8bdQGvVUXq+qlJbVnr+4NoOl5mkVfZGjlOewkoNSyuw7fm/gLLOz1quJKgPY5+uk9OdxNWFEehkU0a7oYuNSyidehqVR829ZGjsU3Ihnvj1Nv+06MNcQnuQTWbP/eg5phGEBqe1KNtUm7+5C+wiMvVD4YiWFSMVl5Tpy8xNV4jZbizIVJ5h5wvQZrehmk6WTFRZLpHoKqMGutz3cX8d3Ox1WPF4Kgt17WGp3Psp86ElhQBR00VcE59BntZ2jnlgPgKm6q7raUzmWfbgPKIVj1aUwen0CioLfOW3pJZRgkb1W/PQ7G1/DjE/MNNn1zzbWXwkNK2Mlbd03EZDRnzcTgSrouCDRI5vhNhx1EY2LpnxC8x9DDSb/rfqBq62lVJFaJanY7rjEgzDYQI9VKM/JhZJUcjGlkK8isPtm06jVs="};
 
 const PATTERN_TITLES = {
   URGENT_CARDIORENAL_ANEMIA_SYNDROME: "Heart, kidney and blood results are in urgent ranges together",
@@ -211,6 +239,7 @@ const AU_RULES = [
   [/\bfavorabl/g, "favourabl"], [/\bcolor/g, "colour"], [/\bliter\b/g, "litre"],
   [/\bedema\b/g, "oedema"],
   [/\bug\/(d?L)\b/g, "µg/$1"], [/\bumol\/L\b/g, "µmol/L"], [/mL\/min\/1\.73m2\b/g, "mL/min/1.73m²"],
+  [/×\s*10\^9\/L\b/g, "×10⁹/L"], [/\b10\^9\/L\b/g, "×10⁹/L"],
 ];
 function au(text) {
   let s = String(text ?? "");
@@ -277,12 +306,43 @@ function load(kind, key) {
     return null;
   }
 }
+function loadJson(kind, key, fallback = {}) {
+  try {
+    const raw = load(kind, key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : fallback;
+  } catch (_) {
+    return fallback;
+  }
+}
 
 function sentenceList(items) {
   if (items.length <= 1) return items.join("");
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 const capFirst = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+
+function snapshotKeys() {
+  return PERSONAL_SNAPSHOTS && typeof PERSONAL_SNAPSHOTS === "object" ? Object.keys(PERSONAL_SNAPSHOTS) : [];
+}
+
+function snapshotShortLabel(snap, key) {
+  const base = String(snap?.label || key || "").split("(")[0].trim();
+  if (!base) return String(key || "Snapshot");
+  const noYear = base.replace(/\b20\d{2}\b/g, "").replace(/\s+/g, " ").trim();
+  const compact = noYear.replace(/\s+baseline$/i, "").trim();
+  return compact || noYear || base;
+}
+
+function deltaTone(delta) {
+  if (!delta) return "neutral";
+  if (delta.transition === "entered_optimal" || delta.transition === "improved") return "good";
+  if (delta.transition === "shifted_critical") return "critical";
+  if (delta.transition === "shifted_attention") return "warn";
+  if (delta.transition === "shifted_watch") return "watch";
+  return "neutral";
+}
 
 // ─── State ──────────────────────────────────────────────────────────────────
 
@@ -293,12 +353,23 @@ const state = {
   personaId: null,
   userSnapshotId: null,
   userPanel: null,
+  userBaseline: null,
+  compare: true,
   report: null,
+  baselineReport: null,
+  baselineLabel: null,
+  comparison: null,
+  priority: { ranked: [], topPriorities: [] },
   evalByCode: {},
   searchText: new Map(),
   filter: "all",
   system: "all",
+  sort: "system",
   search: "",
+  openIndexId: null,
+  pinnedByPanel: {},
+  excludedByPanel: {},
+  gpNoteByPanel: {},
   drawer: { open: false, code: null, tab: "overview", trigger: null },
   input: { tab: "upload", upload: null, paste: null, manualCanon: {}, sex: "female", age: "" },
 };
@@ -313,8 +384,12 @@ function effectiveTheme() {
 function syncThemeButton() {
   const btn = $("#theme-toggle");
   const dark = effectiveTheme() === "dark";
-  btn.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
-  btn.setAttribute("aria-pressed", String(dark));
+  if (btn) {
+    btn.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+    btn.setAttribute("aria-pressed", String(dark));
+  }
+  const meta = $('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", dark ? "#0e1317" : "#f6f7f5");
 }
 function initTheme() {
   const saved = load("local", LS_THEME);
@@ -348,7 +423,7 @@ function setUnits(u) {
   }
 }
 
-// ─── Panels and evaluation ──────────────────────────────────────────────────
+// ─── Panels, baselines and evaluation ───────────────────────────────────────
 
 function personaById(id) {
   return (state.knowledge?.sample_personas || []).find((p) => p.id === id) || null;
@@ -370,6 +445,39 @@ function currentPanel() {
     profile: p.profile || {},
     context: PERSONA_CONTEXT[p.id] || String(p.profile?.context || "Sample panel").split(/[(,·]/)[0].trim(),
   };
+}
+
+function currentPanelKey() {
+  return state.personaId === "user" ? `user:${state.userSnapshotId || "custom"}` : String(state.personaId || "default");
+}
+
+function activeBaseline(panel) {
+  if (!panel || panel.id !== "user") return null;
+  const keys = snapshotKeys();
+  if (state.userSnapshotId && PERSONAL_SNAPSHOTS?.[state.userSnapshotId]) {
+    if (state.userSnapshotId === keys[0] && keys.length > 1) {
+      const prevKey = keys[1];
+      const prevSnap = PERSONAL_SNAPSHOTS[prevKey];
+      if (prevSnap?.values && Object.keys(prevSnap.values).length) {
+        return {
+          key: prevKey,
+          label: snapshotShortLabel(prevSnap, prevKey),
+          values: prevSnap.values,
+          profile: prevSnap.profile || panel.profile,
+        };
+      }
+    }
+    return null;
+  }
+  if (state.userBaseline?.values && Object.keys(state.userBaseline.values).length) {
+    return {
+      key: "saved",
+      label: state.userBaseline.label || "Previous panel",
+      values: state.userBaseline.values,
+      profile: state.userBaseline.profile || panel.profile,
+    };
+  }
+  return null;
 }
 
 function hasEncryptedLocked() {
@@ -407,7 +515,8 @@ async function decryptPersonalSnapshots(passphrase) {
   );
   const jsonStr = new TextDecoder().decode(plainBuf);
   const parsed = JSON.parse(jsonStr);
-  if (!parsed?.latest?.values || !parsed?.aug05?.values) throw new Error("Decrypted payload invalid.");
+  const keys = parsed && typeof parsed === "object" ? Object.keys(parsed) : [];
+  if (!keys.length || !parsed[keys[0]]?.values) throw new Error("Decrypted payload invalid.");
   PERSONAL_SNAPSHOTS = parsed;
   store("session", SS_UNLOCKED, jsonStr);
   return parsed;
@@ -419,7 +528,8 @@ function restoreUnlockedSnapshots() {
     const raw = load("session", SS_UNLOCKED);
     if (!raw) return;
     const parsed = JSON.parse(raw);
-    if (parsed?.latest?.values && parsed?.aug05?.values) PERSONAL_SNAPSHOTS = parsed;
+    const keys = parsed && typeof parsed === "object" ? Object.keys(parsed) : [];
+    if (keys.length && parsed[keys[0]]?.values) PERSONAL_SNAPSHOTS = parsed;
   } catch (_) { /* ignore corrupt session data */ }
 }
 
@@ -442,19 +552,116 @@ function sexLabel(sex) {
   return sex === "female" ? "Female" : sex === "male" ? "Male" : "Sex not set";
 }
 
+// ─── Pinned questions & GP note helpers ─────────────────────────────────────
+
+function getPinnedQuestions() {
+  const list = state.pinnedByPanel[currentPanelKey()];
+  return Array.isArray(list) ? list : [];
+}
+
+function getExcludedQuestions() {
+  const list = state.excludedByPanel[currentPanelKey()];
+  return Array.isArray(list) ? list : [];
+}
+
+function getGpNote() {
+  return String(state.gpNoteByPanel[currentPanelKey()] || "");
+}
+
+function setGpNote(text) {
+  const key = currentPanelKey();
+  const clean = String(text || "").slice(0, 200);
+  if (clean.trim()) state.gpNoteByPanel[key] = clean;
+  else delete state.gpNoteByPanel[key];
+  store("session", SS_GP_NOTE, JSON.stringify(state.gpNoteByPanel));
+}
+
+function togglePinQuestion(qText, forceChecked = null) {
+  const key = currentPanelKey();
+  const q = String(qText || "").trim();
+  if (!q) return false;
+  const cur = new Set(getPinnedQuestions());
+  const excl = new Set(getExcludedQuestions());
+  const next = forceChecked === null ? !cur.has(q) : Boolean(forceChecked);
+  if (next) {
+    cur.add(q);
+    excl.delete(q);
+  } else {
+    cur.delete(q);
+  }
+  state.pinnedByPanel[key] = [...cur];
+  state.excludedByPanel[key] = [...excl];
+  store("session", SS_PINS, JSON.stringify(state.pinnedByPanel));
+  store("session", SS_EXCLUDED, JSON.stringify(state.excludedByPanel));
+  syncBriefBadge();
+  return next;
+}
+
+function toggleBriefQuestionInclusion(qText, include) {
+  const key = currentPanelKey();
+  const q = String(qText || "").trim();
+  if (!q) return;
+  const pinned = new Set(getPinnedQuestions());
+  const excl = new Set(getExcludedQuestions());
+  if (include) {
+    excl.delete(q);
+    if (!pinned.has(q)) pinned.add(q);
+  } else {
+    pinned.delete(q);
+    excl.add(q);
+  }
+  state.pinnedByPanel[key] = [...pinned];
+  state.excludedByPanel[key] = [...excl];
+  store("session", SS_PINS, JSON.stringify(state.pinnedByPanel));
+  store("session", SS_EXCLUDED, JSON.stringify(state.excludedByPanel));
+  syncBriefBadge();
+}
+
+function syncBriefBadge() {
+  const btn = $("#open-brief");
+  if (!btn) return;
+  const n = getPinnedQuestions().length;
+  btn.innerHTML = n > 0 ? `Doctor Brief<span class="count" aria-label="${n} pinned">${n}</span>` : "Doctor Brief";
+}
+
+// ─── Main render ────────────────────────────────────────────────────────────
+
 function render() {
   const panel = currentPanel();
   state.report = evaluatePanel(panel.values, panel.profile, state.knowledge, state.units);
   state.evalByCode = Object.fromEntries(state.report.evaluatedMarkers.map((m) => [m.code, m]));
-  renderPersonaBar(panel);
+
+  const base = activeBaseline(panel);
+  state.baselineLabel = base?.label || null;
+  if (base && state.compare) {
+    state.baselineReport = evaluatePanel(base.values, base.profile || panel.profile, state.knowledge, state.units);
+    state.comparison = comparePanels(state.report, state.baselineReport, state.knowledge);
+  } else {
+    state.baselineReport = null;
+    state.comparison = null;
+  }
+  if (!state.comparison?.hasComparison && state.sort === "changed") {
+    state.sort = "system";
+  }
+
+  state.priority = prioritizeMarkers(
+    state.report.evaluatedMarkers,
+    state.comparison?.hasComparison ? state.comparison : null
+  );
+
+  renderPersonaBar(panel, base);
   renderSynthesis();
   renderCritical();
+  renderTriageStrip();
   renderSystems();
   renderPatterns();
   renderIndices();
+  renderSortControls();
   renderMarkers();
   applyFilters();
+  syncBriefBadge();
   rebuildBrief();
+
   if (state.drawer.open) {
     if (state.evalByCode[state.drawer.code]) {
       ensureVisible(state.drawer.code);
@@ -495,16 +702,32 @@ function syncPersonaChips() {
   }
 }
 
-function renderPersonaBar(panel) {
+function renderPersonaBar(panel, base) {
   syncPersonaChips();
   const snapBar = $("#user-snapshot-switch");
+  const keys = snapshotKeys();
+  const showSnap = panel.id === "user" && keys.length > 0 && !!(state.userSnapshotId && PERSONAL_SNAPSHOTS?.[state.userSnapshotId]);
   if (snapBar) {
-    const showSnap = panel.id === "user" && !!(state.userSnapshotId && PERSONAL_SNAPSHOTS?.[state.userSnapshotId]);
     snapBar.hidden = !showSnap;
     if (showSnap) {
-      for (const b of $$("button[data-snapshot]", snapBar)) {
-        b.setAttribute("aria-pressed", String(b.dataset.snapshot === state.userSnapshotId));
-      }
+      snapBar.innerHTML = keys
+        .map((k) => {
+          const snap = PERSONAL_SNAPSHOTS[k];
+          const shortLbl = snapshotShortLabel(snap, k);
+          const fullLbl = snap?.label || k;
+          return `<button type="button" data-snapshot="${esc(k)}" aria-pressed="${k === state.userSnapshotId}" title="${esc(fullLbl)}">${esc(shortLbl)}</button>`;
+        })
+        .join("");
+    }
+  }
+  const cmpBtn = $("#compare-toggle");
+  if (cmpBtn) {
+    cmpBtn.hidden = !base;
+    if (base) {
+      cmpBtn.setAttribute("aria-pressed", String(state.compare));
+      const tip = `Compare with ${base.label}`;
+      cmpBtn.setAttribute("title", tip);
+      cmpBtn.setAttribute("aria-label", state.compare ? `${tip} (active)` : tip);
     }
   }
   const lockBtn = $("#lock-user-panel");
@@ -515,8 +738,9 @@ function renderPersonaBar(panel) {
   const facts = [sexLabel(p.sex), isNum(p.age) ? `${Number(p.age)} y` : "Age not set"];
   if (panel.id === "user") {
     const n = Object.keys(panel.values || {}).length;
-    facts.push(`${n} ${plural(n, "result")} entered`);
-    if (panel.context && panel.context !== "Your results") facts.push(panel.context);
+    facts.push(`${n} ${plural(n, "result")}`);
+    // Avoid duplicating the snapshot label when the snapshot switch is already visible.
+    if (!showSnap && panel.context && panel.context !== "Your results") facts.push(panel.context);
   } else {
     facts.push(panel.context);
   }
@@ -555,12 +779,15 @@ function renderSynthesis() {
   const sc = state.report.summaryCounts;
   $("#synthesis-headline").textContent = generateHeadline();
   const tallies = [];
-  if (sc.optimal) tallies.push(["optimal", sc.optimal, "balanced"]);
-  if (sc.watch) tallies.push(["watch", sc.watch, "worth watching"]);
-  if (sc.attention) tallies.push(["attention", sc.attention, "flagged for clinician review"]);
-  if (sc.critical) tallies.push(["critical", sc.critical, sc.critical === 1 ? "needs prompt review" : "need prompt review"]);
+  if (sc.optimal) tallies.push(["optimal", sc.optimal, "balanced", "optimal"]);
+  if (sc.watch) tallies.push(["watch", sc.watch, "worth watching", "attention"]);
+  if (sc.attention) tallies.push(["attention", sc.attention, "flagged for clinician review", "attention"]);
+  if (sc.critical) tallies.push(["critical", sc.critical, sc.critical === 1 ? "needs prompt review" : "need prompt review", "attention"]);
   $("#synthesis-line").innerHTML = tallies
-    .map(([s, n, t]) => `<span class="tally" data-status="${s}"><b>${n}</b> ${esc(t)}</span>`)
+    .map(
+      ([s, n, t, filter]) =>
+        `<button type="button" class="tally tally-btn" data-status="${s}" data-tally-filter="${filter}"><b>${n}</b> ${esc(t)}</button>`
+    )
     .join("");
 }
 
@@ -598,6 +825,93 @@ function renderCritical() {
   banner.hidden = false;
 }
 
+function renderTriageStrip() {
+  const host = $("#triage-strip");
+  const sc = state.report.summaryCounts;
+  if (!host || !sc.total) {
+    if (host) {
+      host.hidden = true;
+      host.innerHTML = "";
+    }
+    return;
+  }
+
+  const comp = state.comparison?.hasComparison ? state.comparison : null;
+  const parts = [];
+
+  if (comp) {
+    const notable = (comp.summary.changed || []).slice(0, 4);
+    const chips = notable
+      .map((d) => {
+        const tone = deltaTone(d);
+        const arrow = d.direction === "up" ? "↑" : d.direction === "down" ? "↓" : "";
+        return (
+          `<button type="button" class="delta-chip" data-marker="${esc(d.code)}" data-tone="${tone}">` +
+          `${esc(au(d.short_name || d.name))} <b>${esc(d.prevFormatted)}→${esc(d.currentFormatted)}${arrow ? ` ${arrow}` : ""}</b></button>`
+        );
+      })
+      .join("");
+    parts.push(
+      `<div class="triage-delta-bar">` +
+        `<p class="triage-delta-text"><strong>Since ${esc(state.baselineLabel || "baseline")}:</strong>${esc(au(comp.summary.headline))}</p>` +
+        (chips ? `<div class="triage-delta-chips">${chips}</div>` : "") +
+      `</div>`
+    );
+  }
+
+  const top = (state.priority.topPriorities || []).slice(0, 3);
+  const reviewTotal = sc.watch + sc.attention + sc.critical;
+
+  if (top.length > 0) {
+    parts.push(
+      `<div class="triage-head">` +
+        `<span class="triage-head-title">Start here · top ${top.length} ${plural(top.length, "marker")} to review</span>` +
+        (reviewTotal > top.length
+          ? `<button type="button" class="link-reset" data-tally-filter="attention">View all ${reviewTotal} flagged</button>`
+          : `<span>Select any marker to open its dossier</span>`) +
+      `</div>`
+    );
+    const cards = top
+      .map((m) => {
+        const sev = sevOf(m);
+        const unit = prettyUnit(m.displayUnit);
+        const delta = comp ? comp.byCode[m.code] : null;
+        const specOpts = { status: m.status };
+        if (delta && delta.direction !== "flat" && isNum(delta.prevValue)) {
+          specOpts.previousValue = delta.prevValue;
+          specOpts.previousStatus = delta.prevStatus;
+        }
+        const deltaHtml =
+          delta && delta.transition !== "new"
+            ? `<span class="marker-delta" data-tone="${deltaTone(delta)}">${esc(
+                delta.direction === "flat" ? "Steady" : `${delta.displayDeltaText} from ${delta.prevFormatted}`
+              )}</span>`
+            : "";
+        return (
+          `<button type="button" class="triage-card" data-marker="${esc(m.code)}" data-status="${sev}" aria-haspopup="dialog" aria-controls="marker-drawer">` +
+            `<div class="triage-card-top"><span class="triage-card-name">${esc(au(m.name))}</span><span class="status-pill" data-status="${sev}">${PILL[sev]}</span></div>` +
+            `<div class="triage-card-reading"><span class="triage-card-val">${esc(m.displayFormatted)}</span><span class="triage-card-unit">${esc(unit)}</span>${deltaHtml}</div>` +
+            `<span class="spectrum-slot" aria-hidden="true">${renderSpectrumSVG(m.displayBand, m.displayValue, specOpts)}</span>` +
+            `<span class="triage-card-note">${esc(au(m.plainZoneNote || ""))}</span>` +
+          `</button>`
+        );
+      })
+      .join("");
+    parts.push(`<div class="triage-grid" data-count="${top.length}">${cards}</div>`);
+  } else {
+    parts.push(
+      `<div class="triage-calm">` +
+        `<span class="triage-calm-msg"><span class="status-dot" data-status="optimal"></span>` +
+        `<span><strong>Every measured marker sits inside its optimal range.</strong> Export a GP summary or save this snapshot as your baseline.</span></span>` +
+        `<button type="button" class="btn btn-quiet-sm" data-open-brief>Open Doctor Brief</button>` +
+      `</div>`
+    );
+  }
+
+  host.innerHTML = parts.join("");
+  host.hidden = false;
+}
+
 function renderSystems() {
   const balances = SYSTEM_ORDER.map((id) => state.report.systemBalances.find((b) => b.id === id)).filter(Boolean);
   const strip = $("#systems-strip");
@@ -605,10 +919,10 @@ function renderSystems() {
     const b = balances.find((x) => x.id === state.system);
     if (!b || !b.evaluatedCount) state.system = "all";
   }
-  strip.innerHTML = renderSystemsConstellationSVG(balances, { names: SYSTEM_NAMES, active: state.system });
+  strip.innerHTML = renderSystemsConstellationSVG(balances, { names: SYSTEM_STRIP_NAMES, active: state.system });
 }
 
-// ─── Patterns and indices ───────────────────────────────────────────────────
+// ─── Patterns and derived indices ───────────────────────────────────────────
 
 function patternSystemsLabel(codes) {
   const ids = [...new Set(codes.map((c) => state.byCode[c]?.system_group_id).filter(Boolean))];
@@ -619,24 +933,37 @@ function patternSystemsLabel(codes) {
 function renderPatterns() {
   const all = state.report.patterns || [];
   const shown = all.slice(0, 3);
+  const block = $("#patterns-block");
+  const section = $("#patterns");
   const list = $("#pattern-list");
   const meta = $("#patterns-meta");
+
   if (!shown.length) {
-    list.hidden = true;
+    if (block) block.hidden = true;
+    section?.classList.add("is-patterns-empty");
     list.innerHTML = "";
-    meta.textContent = "No cross-marker patterns in this panel";
+    meta.textContent = "";
     return;
   }
-  list.hidden = false;
+
+  if (block) block.hidden = false;
+  section?.classList.remove("is-patterns-empty");
   meta.textContent =
     all.length > 3
       ? `${all.length} connections found · showing the 3 most important`
       : `${all.length} ${plural(all.length, "connection")} found in this panel`;
+
   list.innerHTML = shown
     .map((p) => {
       const sev = SEV_RANK[p.severity] !== undefined ? p.severity : "unknown";
       const codes = (p.markers || []).filter((c) => state.evalByCode[c]);
       const title = PATTERN_TITLES[p.id] || capFirst(String(p.title || "").toLowerCase());
+      const steps = Array.isArray(p.mechanismSteps) && p.mechanismSteps.length ? p.mechanismSteps : null;
+      const mechHtml = steps
+        ? `<ol class="pattern-steps">${steps.map((s) => `<li>${esc(au(s))}</li>`).join("")}</ol>`
+        : p.mechanism
+          ? `<p>${esc(au(p.mechanism))}</p>`
+          : "";
       const readings = codes
         .map((c) => {
           const m = state.evalByCode[c];
@@ -650,7 +977,7 @@ function renderPatterns() {
         `<p class="pattern-summary">${esc(au(p.summary))}</p>` +
         `<div class="marker-links">${codes.map(markerChip).join("")}</div>` +
         `<details class="pattern-mechanism disclosure"><summary>How these connect</summary><div class="mechanism-body">` +
-        (p.mechanism ? `<p>${esc(au(p.mechanism))}</p>` : "") +
+        mechHtml +
         (readings ? `<ul class="plain-list">${readings}</ul>` : "") +
         (p.clinicianAction ? `<p><strong>Worth raising with your GP.</strong> ${esc(au(p.clinicianAction))}</p>` : "") +
         `</div></details></article>`
@@ -663,63 +990,64 @@ function indexCells() {
   const byId = Object.fromEntries((state.report.derivedIndices || []).map((d) => [d.id, d]));
   const us = state.units === "us";
   const cells = [];
-  const cell = (key, name, idx, opts) => {
+
+  const addCell = (id, name, idx, opts) => {
     if (!idx) {
-      cells.push({ key, name, status: "unknown", value: "–", unit: "", note: opts.missing });
+      cells.push({ id, name, idx: null, status: "unknown", value: "–", unit: "", note: opts.missing });
       return;
     }
     const sev = SEV_RANK[idx.severity] !== undefined ? idx.severity : "unknown";
+    const f = formatDerivedIndexValue(idx, state.units);
     cells.push({
-      key,
+      id,
       name,
+      idx,
       status: sev,
-      value: opts.value ? opts.value(idx) : fmt(idx.value, idx.decimals ?? 2),
-      unit: opts.unit || "",
-      note: sev === "optimal" ? opts.what : opts.threshold,
-      ref: opts.ref,
+      value: opts.value ? opts.value(idx, f) : f.formatted,
+      unit: opts.unit !== undefined ? opts.unit : "",
+      note: sev === "optimal" ? opts.what : opts.threshold || `Optimal ${f.optimalRange}`,
+      ref: f.optimalRange,
       direction: DIRECTION[idx.status] || PILL[sev],
     });
   };
-  cell("homa_ir", "HOMA-IR", byId.HOMA_IR, {
+
+  addCell("HOMA_IR", "HOMA-IR", byId.HOMA_IR, {
     missing: "Needs fasting glucose and insulin",
     what: "Insulin resistance estimate",
     threshold: "Optimal below 1.9",
-    ref: "below 1.9",
   });
-  cell("tyg", "TyG index", byId.TYG_INDEX, {
+  addCell("TYG_INDEX", "TyG index", byId.TYG_INDEX, {
     missing: "Needs triglycerides and fasting glucose",
     what: "Triglyceride and glucose estimate",
     threshold: "Optimal below 8.5",
-    ref: "below 8.5",
   });
-  cell("tg_hdl", "TG / HDL", byId.TG_HDL_RATIO, {
+  addCell("TG_HDL_RATIO", "TG / HDL", byId.TG_HDL_RATIO, {
     missing: "Needs triglycerides and HDL",
     what: us ? "Lipid particle size proxy" : "Lipid particle size proxy (molar)",
     threshold: us ? "Optimal below 2.0" : "Optimal below 0.87 (molar)",
-    ref: us ? "below 2.0" : "below 0.87",
-    value: (d) => (us || !isNum(d.molarValue) ? fmt(d.value, 2) : fmt(d.molarValue, 2)),
   });
-  cell("ast_alt", "AST / ALT", byId.AST_ALT_RATIO, {
+  addCell("AST_ALT_RATIO", "AST / ALT", byId.AST_ALT_RATIO, {
     missing: "Needs AST and ALT",
     what: "Liver and muscle enzyme ratio",
     threshold: "Usual range 0.7 to 1.4",
-    ref: "0.7 to 1.4",
   });
+
   const egfrIdx = byId.CKD_EPI_2021_EGFR;
   const measured = state.evalByCode.EGFR;
   if (egfrIdx) {
-    cell("egfr", "eGFR (CKD-EPI 2021)", egfrIdx, {
+    addCell("CKD_EPI_2021_EGFR", "eGFR (CKD-EPI 2021)", egfrIdx, {
       what: "Kidney filtration estimate",
       threshold: "Optimal 90 and above",
       unit: "mL/min/1.73m²",
-      ref: "90 and above",
       value: (d) => fmt(d.value, 0),
     });
   } else if (measured) {
     const sev = sevOf(measured);
     cells.push({
-      key: "egfr",
+      id: "CKD_EPI_2021_EGFR",
       name: "eGFR (CKD-EPI 2021)",
+      idx: null,
+      measuredFallback: measured,
       status: sev,
       value: measured.displayFormatted,
       unit: "mL/min/1.73m²",
@@ -733,39 +1061,159 @@ function indexCells() {
     if (!state.evalByCode.CREATININE) needs.push("creatinine");
     if (!isNum(p.age)) needs.push("age");
     if (p.sex !== "male" && p.sex !== "female") needs.push("sex");
-    cell("egfr", "eGFR (CKD-EPI 2021)", null, { missing: `Needs ${sentenceList(needs.length ? needs : ["creatinine"])}` });
+    addCell("CKD_EPI_2021_EGFR", "eGFR (CKD-EPI 2021)", null, {
+      missing: `Needs ${sentenceList(needs.length ? needs : ["creatinine"])}`,
+    });
   }
   return cells;
 }
 
 function renderIndices() {
-  $("#indices-ribbon").innerHTML = indexCells()
-    .map(
-      (c) =>
-        `<div class="index-cell" data-index="${c.key}" data-status="${c.status}">` +
-        `<dt class="index-name"><span class="status-dot" data-status="${c.status}"></span>${esc(c.name)}</dt>` +
-        `<dd class="index-value">${esc(c.value)}${c.unit && c.status !== "unknown" ? `<small>${esc(c.unit)}</small>` : ""}</dd>` +
-        `<dd class="index-note">${esc(c.note)}</dd></div>`
-    )
+  const cells = indexCells();
+  const ribbon = $("#indices-ribbon");
+  ribbon.innerHTML = cells
+    .map((c) => {
+      const open = state.openIndexId === c.id;
+      return (
+        `<button type="button" class="index-cell" data-index-id="${esc(c.id)}" data-status="${c.status}" aria-expanded="${open}" aria-controls="index-detail">` +
+        `<span class="index-name"><span class="status-dot" data-status="${c.status}"></span>${esc(c.name)}</span>` +
+        `<span class="index-value">${esc(c.value)}${c.unit && c.status !== "unknown" ? `<small>${esc(c.unit)}</small>` : ""}</span>` +
+        `<span class="index-note">${esc(c.note)}</span>` +
+        `</button>`
+      );
+    })
     .join("");
+  renderIndexDetail(cells);
 }
 
-// ─── Marker rows and filtering ──────────────────────────────────────────────
+function renderIndexDetail(cells) {
+  const host = $("#index-detail");
+  if (!host) return;
+  if (!state.openIndexId) {
+    host.hidden = true;
+    host.innerHTML = "";
+    return;
+  }
+  const active = (cells || indexCells()).find((c) => c.id === state.openIndexId);
+  if (!active) {
+    state.openIndexId = null;
+    host.hidden = true;
+    host.innerHTML = "";
+    return;
+  }
 
-function rowHTML(m) {
+  const detail = getDerivedIndexDetail(active.idx || active.id, state.evalByCode, state.units);
+  const sev = active.status;
+  const valStr = active.measuredFallback
+    ? `${active.value} ${active.unit}`.trim()
+    : detail.available
+      ? `${active.value}${active.unit ? ` ${active.unit}` : detail.unit ? ` ${detail.unit}` : ""}`
+      : "Not calculated";
+  const interp = active.measuredFallback
+    ? `Lab-reported eGFR is ${active.value} ${active.unit}. Enter age, sex and serum creatinine to compute the race-free CKD-EPI 2021 estimate alongside it.`
+    : detail.interpretation;
+
+  const inputChips = (detail.inputs || [])
+    .map((inp) => (inp.present ? markerChip(inp.code) : `<span class="marker-chip">${esc(au(inp.short_name || inp.name))} <b>not measured</b></span>`))
+    .join("");
+
+  host.innerHTML =
+    `<div class="index-detail-head">` +
+      `<div class="index-detail-title">` +
+        `<h3>${esc(au(detail.name))}</h3>` +
+        `<span class="index-detail-val">${esc(valStr)}</span>` +
+        `<span class="status-pill" data-status="${sev}">${PILL[sev] || "Not measured"}</span>` +
+      `</div>` +
+      `<button type="button" class="icon-btn" id="close-index-detail" aria-label="Close index detail">` +
+        `<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>` +
+      `</button>` +
+    `</div>` +
+    `<div class="index-detail-grid">` +
+      `<div>` +
+        `<p class="index-detail-prose">${esc(au(interp))}</p>` +
+        `<p class="index-detail-prose"><strong>Why clinicians look at this:</strong> ${esc(au(detail.whyItMatters))}</p>` +
+      `</div>` +
+      `<div class="index-detail-meta">` +
+        (detail.formula ? `<div class="index-meta-row"><span class="index-meta-label">Formula</span><code class="index-formula">${esc(au(detail.formula))}</code></div>` : "") +
+        `<div class="index-meta-row"><span class="index-meta-label">Optimal target</span><span>${esc(au(detail.optimalRange || "–"))}</span></div>` +
+      `</div>` +
+    `</div>` +
+    `<div class="index-detail-inputs">` +
+      `<span class="index-detail-inputs-label">Input markers</span>` +
+      `<div class="marker-links">${inputChips}</div>` +
+    `</div>`;
+  host.hidden = false;
+}
+
+// ─── Marker rows, sorting and filtering ─────────────────────────────────────
+
+function renderSortControls() {
+  const hasComp = !!state.comparison?.hasComparison;
+  const changedBtn = $('#marker-sort button[data-sort="changed"]');
+  if (changedBtn) changedBtn.hidden = !hasComp;
+  for (const b of $$("#marker-sort button[data-sort]")) {
+    b.setAttribute("aria-pressed", String(b.dataset.sort === state.sort));
+  }
+}
+
+function rowHTML(m, showSystemPrefix = false) {
   const sev = sevOf(m);
   const unit = prettyUnit(m.displayUnit);
   const name = au(m.name);
-  const label = `${name}, ${m.displayFormatted} ${speakUnit(unit)}, ${PILL[sev].toLowerCase()}. Open dossier.`;
+  const delta = state.comparison?.hasComparison ? state.comparison.byCode[m.code] : null;
+  const specOpts = { status: m.status };
+  if (delta && delta.direction !== "flat" && isNum(delta.prevValue)) {
+    specOpts.previousValue = delta.prevValue;
+    specOpts.previousStatus = delta.prevStatus;
+  }
+
+  let deltaHtml = "";
+  let deltaSpeech = "";
+  if (delta) {
+    if (delta.transition === "new") {
+      deltaHtml = `<span class="marker-delta" data-tone="neutral">New</span>`;
+      deltaSpeech = " Newly measured.";
+    } else if (delta.direction === "flat") {
+      deltaHtml = `<span class="marker-delta" data-tone="neutral">Steady</span>`;
+      deltaSpeech = " Steady since baseline.";
+    } else {
+      deltaHtml = `<span class="marker-delta" data-tone="${deltaTone(delta)}">${esc(delta.displayDeltaText)} from ${esc(delta.prevFormatted)}</span>`;
+      deltaSpeech = ` Changed from ${delta.prevFormatted}.`;
+    }
+  }
+
+  const subParts = [];
+  if (showSystemPrefix) subParts.push(SYSTEM_STRIP_NAMES[m.system_group_id] || SYSTEM_NAMES[m.system_group_id] || "");
+  if (m.plain_subtitle) subParts.push(au(m.plain_subtitle));
+  const subText = subParts.filter(Boolean).join(" · ");
+
+  const label = `${name}, ${m.displayFormatted} ${speakUnit(unit)}, ${PILL[sev].toLowerCase()}.${deltaSpeech} Open dossier.`;
   return (
     `<li><button type="button" class="marker-row" data-marker="${esc(m.code)}" data-status="${sev}" data-system="${esc(m.system_group_id)}" aria-haspopup="dialog" aria-controls="marker-drawer" aria-label="${esc(label)}">` +
-    `<span class="marker-id"><span class="marker-name">${esc(name)}</span><span class="marker-sub">${esc(au(m.plain_subtitle || ""))}</span></span>` +
-    `<span class="marker-reading"><span class="marker-value">${esc(m.displayFormatted)}</span><span class="marker-unit">${esc(unit)}</span></span>` +
-    `<span class="spectrum-slot" aria-hidden="true">${renderSpectrumSVG(m.displayBand, m.displayValue, { status: m.status })}</span>` +
+    `<span class="marker-id"><span class="marker-name">${esc(name)}</span><span class="marker-sub">${esc(subText)}</span></span>` +
+    `<span class="marker-reading"><span class="marker-reading-main"><span class="marker-value">${esc(m.displayFormatted)}</span><span class="marker-unit">${esc(unit)}</span></span>${deltaHtml}</span>` +
+    `<span class="spectrum-slot" aria-hidden="true">${renderSpectrumSVG(m.displayBand, m.displayValue, specOpts)}</span>` +
     `<span class="status-pill" data-status="${sev}">${PILL[sev]}</span>` +
     `<span class="marker-cue" aria-hidden="true"><span>Inspect</span><svg class="icon" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span>` +
     `</button></li>`
   );
+}
+
+function sortedByChange(ms) {
+  const comp = state.comparison;
+  if (!comp?.hasComparison) return ms.slice();
+  const changedOrder = new Map((comp.summary.changed || []).map((d, i) => [d.code, i]));
+  return ms.slice().sort((a, b) => {
+    const ia = changedOrder.has(a.code) ? changedOrder.get(a.code) : 1000;
+    const ib = changedOrder.has(b.code) ? changedOrder.get(b.code) : 1000;
+    if (ia !== ib) return ia - ib;
+    const da = comp.byCode[a.code];
+    const db = comp.byCode[b.code];
+    const pa = Math.abs(da?.pctDelta || 0);
+    const pb = Math.abs(db?.pctDelta || 0);
+    if (pb !== pa) return pb - pa;
+    return SEV_RANK[sevOf(b)] - SEV_RANK[sevOf(a)];
+  });
 }
 
 function renderMarkers() {
@@ -781,28 +1229,83 @@ function renderMarkers() {
         .toLowerCase()
     );
   }
-  const groups = SYSTEM_ORDER.map((id) => [id, ms.filter((m) => m.system_group_id === id)]).filter(([, l]) => l.length);
-  const other = ms.filter((m) => !SYSTEM_ORDER.includes(m.system_group_id));
-  if (other.length) groups.push(["other", other]);
-  $("#marker-groups").innerHTML = groups
-    .map(([id, list]) => {
-      const review = list.filter((m) => REVIEW.has(sevOf(m))).length;
-      const meta = `${list.length} ${plural(list.length, "marker")} · ${review ? `${review} to review` : "all balanced"}`;
-      return (
-        `<section class="system-group" id="group-${esc(id)}" data-system="${esc(id)}">` +
-        `<header class="group-head"><h3>${esc(SYSTEM_NAMES[id] || "Other markers")}</h3><span class="group-meta">${esc(meta)}</span></header>` +
-        `<ul class="marker-list">${list.map(rowHTML).join("")}</ul></section>`
-      );
-    })
-    .join("");
-  $("#markers-meta").textContent = `${ms.length} measured · grouped by body system`;
+
+  if (state.sort === "priority") {
+    const ordered = state.priority.ranked.length ? state.priority.ranked : ms;
+    const review = ordered.filter((m) => REVIEW.has(sevOf(m))).length;
+    const meta = `${ordered.length} ${plural(ordered.length, "marker")} · ${review ? `${review} to review` : "all balanced"}`;
+    $("#marker-groups").innerHTML =
+      `<section class="system-group" id="group-priority" data-system="all">` +
+      `<header class="group-head"><h3>Sorted by priority</h3><span class="group-meta">${esc(meta)}</span></header>` +
+      `<ul class="marker-list">${ordered.map((m) => rowHTML(m, true)).join("")}</ul></section>`;
+  } else if (state.sort === "changed" && state.comparison?.hasComparison) {
+    const ordered = sortedByChange(ms);
+    const nChanged = (state.comparison.summary.changed || []).length;
+    const meta = `${nChanged} shifted · ${ordered.length} measured`;
+    $("#marker-groups").innerHTML =
+      `<section class="system-group" id="group-changed" data-system="all">` +
+      `<header class="group-head"><h3>Sorted by change since ${esc(state.baselineLabel || "baseline")}</h3><span class="group-meta">${esc(meta)}</span></header>` +
+      `<ul class="marker-list">${ordered.map((m) => rowHTML(m, true)).join("")}</ul></section>`;
+  } else {
+    const groups = SYSTEM_ORDER.map((id) => [id, ms.filter((m) => m.system_group_id === id)]).filter(([, l]) => l.length);
+    const other = ms.filter((m) => !SYSTEM_ORDER.includes(m.system_group_id));
+    if (other.length) groups.push(["other", other]);
+    $("#marker-groups").innerHTML = groups
+      .map(([id, list]) => {
+        const review = list.filter((m) => REVIEW.has(sevOf(m))).length;
+        const meta = `${list.length} ${plural(list.length, "marker")} · ${review ? `${review} to review` : "all balanced"}`;
+        return (
+          `<section class="system-group" id="group-${esc(id)}" data-system="${esc(id)}">` +
+          `<header class="group-head"><h3>${esc(SYSTEM_NAMES[id] || "Other markers")}</h3><span class="group-meta">${esc(meta)}</span></header>` +
+          `<ul class="marker-list">${list.map((m) => rowHTML(m, false)).join("")}</ul></section>`
+        );
+      })
+      .join("");
+  }
+}
+
+function renderMarkersMeta(visible, total) {
+  const host = $("#markers-meta");
+  if (!host) return;
+  const hasFilter = state.system !== "all" || state.filter !== "all" || !!state.search.trim();
+  const sortLabel =
+    state.sort === "priority"
+      ? "sorted by priority"
+      : state.sort === "changed" && state.comparison?.hasComparison
+        ? `sorted by change since ${state.baselineLabel || "baseline"}`
+        : "grouped by body system";
+  const parts = [];
+  if (state.system !== "all") {
+    parts.push(`<span class="active-filter-badge">${esc(SYSTEM_NAMES[state.system] || state.system)}</span>`);
+  }
+  if (hasFilter) {
+    parts.push(`<span>Showing ${visible} of ${total} · ${esc(sortLabel)}</span>`);
+    parts.push(`<button type="button" class="link-reset" data-reset-filters>Reset filters</button>`);
+  } else {
+    parts.push(`<span>${total} measured · ${esc(sortLabel)}</span>`);
+  }
+  host.innerHTML = parts.join("");
+}
+
+function resetFilters() {
+  state.filter = "all";
+  state.system = "all";
+  state.search = "";
+  const searchEl = $("#marker-search");
+  if (searchEl) searchEl.value = "";
+  applyFilters();
 }
 
 function applyFilters() {
   const q = state.search.trim().toLowerCase();
+  const searchWrap = $("#marker-search-wrap");
+  if (searchWrap) searchWrap.dataset.hasValue = q ? "true" : "false";
+
   const counts = { all: 0, attention: 0, optimal: 0 };
   let visible = 0;
+  let total = 0;
   for (const row of $$("#marker-groups .marker-row")) {
+    total++;
     const li = row.parentElement;
     const sev = row.dataset.status;
     const inScope =
@@ -829,9 +1332,11 @@ function applyFilters() {
   for (const p of $$("#systems-strip .system-pill")) {
     p.setAttribute("aria-pressed", String(p.dataset.system === state.system));
   }
+  renderMarkersMeta(visible, total);
   const empty = $("#marker-empty");
   empty.hidden = visible > 0;
-  empty.textContent = q ? "No markers match that search." : "No markers match this filter.";
+  const emptyText = $("#marker-empty-text");
+  if (emptyText) emptyText.textContent = q ? "No markers match that search." : "No markers match this filter.";
   if (state.drawer.open) updateDrawerNav();
 }
 
@@ -843,18 +1348,13 @@ const rowFor = (code) => $(`#marker-groups .marker-row[data-marker="${CSS.escape
 function ensureVisible(code) {
   const row = rowFor(code);
   if (row && (row.parentElement.hidden || row.closest(".system-group").hidden)) {
-    state.filter = "all";
-    state.system = "all";
-    state.search = "";
-    $("#marker-search").value = "";
-    applyFilters();
+    resetFilters();
   }
 }
 
 // ─── Drawer ─────────────────────────────────────────────────────────────────
 
 function factorName(sentence) {
-  // The rule whose keyword appears earliest in the sentence names it.
   let best = null;
   let bestAt = Infinity;
   for (const [name, re] of FACTOR_RULES) {
@@ -869,24 +1369,27 @@ function factorName(sentence) {
 
 function overviewPanel(m, meta) {
   const interp = m.interpretation || {};
-  const parts = [];
+  const sev = sevOf(m);
+  const flagged = REVIEW.has(sev);
+
   const reading = [interp.headline ? `${au(interp.headline).replace(/[.\s]+$/, "")}.` : "", au(interp.meaning || "")]
     .filter(Boolean)
     .join(" ");
-  parts.push(`<div class="dossier-block"><p class="interpretation">${esc(reading || "No interpretation is available for this result.")}</p></div>`);
-  if (meta.what_it_measures) {
-    parts.push(`<div class="dossier-block"><h4 class="block-title">What it measures</h4><p class="prose">${esc(au(meta.what_it_measures))}</p></div>`);
-  }
+  const takeawayHtml = `<div class="dossier-block"><p class="interpretation">${esc(reading || "No interpretation is available for this result.")}</p></div>`;
+
+  const measuresHtml = meta.what_it_measures
+    ? `<div class="dossier-block"><h4 class="block-title">What it measures</h4><p class="prose">${esc(au(meta.what_it_measures))}</p></div>`
+    : "";
+
   const factors = interp.possible_factors || [];
-  if (factors.length) {
-    const title = m.status === "optimal" ? "What may be supporting this" : "What this may mean";
-    parts.push(
-      `<div class="dossier-block"><h4 class="block-title">${title}</h4><ul class="plain-list">${factors
+  const factorsHtml = factors.length
+    ? `<div class="dossier-block"><h4 class="block-title">${m.status === "optimal" ? "What may be supporting this" : "What this may mean"}</h4><ul class="plain-list">${factors
         .map((f) => `<li>${esc(au(f))}</li>`)
         .join("")}</ul></div>`
-    );
-  }
+    : "";
+
   const pre = m.pre_analytical_factors || [];
+  let worryHtml = "";
   if (pre.length) {
     const grouped = new Map();
     const extra = [];
@@ -897,15 +1400,19 @@ function overviewPanel(m, meta) {
     }
     const items = FACTOR_RULES.filter(([n]) => grouped.has(n)).map(([n]) => [n, grouped.get(n).join(" ")]);
     if (extra.length) items.push(["Also worth knowing", extra.join(" ")]);
-    parts.push(
+    worryHtml =
       `<div class="dossier-block"><div class="worry-card" id="worry-card"><h4 class="worry-title">Before you worry</h4>` +
-        `<p class="worry-intro">Results shift for ordinary reasons. Check these before reading too much into one number.</p>` +
-        `<ul class="factor-list">${items
-          .map(([n, note]) => `<li class="factor"><span class="factor-name">${esc(n)}</span><span class="factor-note">${esc(au(note))}</span></li>`)
-          .join("")}</ul></div></div>`
-    );
+      `<p class="worry-intro">Results shift for ordinary reasons. Check these before reading too much into one number.</p>` +
+      `<ul class="factor-list">${items
+        .map(([n, note]) => `<li class="factor"><span class="factor-name">${esc(n)}</span><span class="factor-note">${esc(au(note))}</span></li>`)
+        .join("")}</ul></div></div>`;
   }
-  return parts.join("");
+
+  // Flagged results elevate calm reassurance ("Before you worry") above possible causes.
+  if (flagged) {
+    return [takeawayHtml, worryHtml, factorsHtml, measuresHtml].filter(Boolean).join("");
+  }
+  return [takeawayHtml, measuresHtml, factorsHtml, worryHtml].filter(Boolean).join("");
 }
 
 const extLink = (href, text, cls = "tag") =>
@@ -980,7 +1487,6 @@ function biologyPanel(m, meta) {
       }</dd>`
     );
   }
-  // Only structures of this marker's own gene product; organ-level structures would mislead.
   const pdb = (bio.pdb_structures || []).filter((s) => s.pdb_id && s.match_scope === "gene_direct");
   if (pdb.length) {
     kv.push(
@@ -1082,11 +1588,26 @@ function biologyPanel(m, meta) {
 function clinicianPanel(m) {
   const parts = [];
   const qs = m.clinician_questions || [];
+  const pinned = new Set(getPinnedQuestions());
   if (qs.length) {
     parts.push(
-      `<div class="dossier-block"><h4 class="block-title">Questions for your GP</h4><ol class="question-list">${qs
-        .map((q) => `<li>${esc(au(q))}</li>`)
-        .join("")}</ol></div>`
+      `<div class="dossier-block"><h4 class="block-title">Questions for your GP</h4>` +
+        `<p class="block-note">Pin any question to prioritise it on your 1-page Doctor Brief.</p>` +
+        `<ol class="question-list">${qs
+          .map((q) => {
+            const qText = au(q);
+            const isPinned = pinned.has(qText);
+            return (
+              `<li><label class="q-pin">` +
+                `<span class="q-pin-text">${esc(qText)}</span>` +
+                `<span class="q-pin-control">` +
+                  `<input type="checkbox" class="q-pin-input" data-pin-question="${esc(qText)}"${isPinned ? " checked" : ""}>` +
+                  `<span>${isPinned ? "In Brief" : "Include in Brief"}</span>` +
+                `</span>` +
+              `</label></li>`
+            );
+          })
+          .join("")}</ol></div>`
     );
   }
   const paired = (m.paired_followup_tests || []).filter((c) => state.byCode[c] && c !== m.code);
@@ -1138,19 +1659,50 @@ function sourcesPanel(m, meta) {
   );
 }
 
+function renderDrawerDelta(delta, unit) {
+  const box = $("#drawer-delta");
+  if (!box) return;
+  if (!delta) {
+    box.hidden = true;
+    box.innerHTML = "";
+    return;
+  }
+  const title = `Change since ${state.baselineLabel || "baseline"}`;
+  if (delta.transition === "new") {
+    box.innerHTML =
+      `<div class="drawer-delta-head"><span class="drawer-delta-title">${esc(title)}</span>` +
+      `<span class="drawer-delta-figures">New in this panel</span></div>` +
+      `<p class="drawer-delta-line">${esc(au(delta.summaryLine))}</p>`;
+    box.hidden = false;
+    return;
+  }
+  const pct =
+    isNum(delta.pctDelta) && delta.direction !== "flat"
+      ? `<span class="drawer-delta-pct" data-tone="${deltaTone(delta)}">${delta.pctDelta > 0 ? "+" : ""}${delta.pctDelta}%</span>`
+      : `<span class="drawer-delta-pct">Steady</span>`;
+  box.innerHTML =
+    `<div class="drawer-delta-head">` +
+      `<span class="drawer-delta-title">${esc(title)}</span>` +
+      `<span class="drawer-delta-figures">${esc(delta.prevFormatted)} → ${esc(delta.currentFormatted)} ${esc(unit)}${pct}</span>` +
+    `</div>` +
+    `<p class="drawer-delta-line">${esc(au(delta.summaryLine))}</p>`;
+  box.hidden = false;
+}
+
 function fillDrawer() {
   const code = state.drawer.code;
   const m = state.evalByCode[code];
   const meta = state.byCode[code];
   if (!m || !meta) return;
   const sev = sevOf(m);
+  const unit = prettyUnit(m.displayUnit);
   const drawer = $("#marker-drawer");
   drawer.dataset.status = sev;
   $("#drawer-system").textContent = SYSTEM_NAMES[m.system_group_id] || m.system_group_label || "";
   $("#drawer-title").textContent = au(m.name);
   $("#drawer-sub").textContent = au(m.plain_subtitle || "");
   $("#drawer-value").textContent = m.displayFormatted;
-  $("#drawer-unit").textContent = prettyUnit(m.displayUnit);
+  $("#drawer-unit").textContent = unit;
   const pill = $("#drawer-status");
   pill.dataset.status = sev;
   pill.textContent = DRAWER_STATUS[m.status] || PILL[sev];
@@ -1161,13 +1713,22 @@ function fillDrawer() {
     `<span data-units="si"><i>SI</i>${esc(siVal)} ${esc(prettyUnit(meta.si.unit))}</span>` +
     `<span data-units="us"><i>US</i>${esc(usVal)} ${esc(prettyUnit(meta.us.unit))}</span>`;
 
-  const geom = computeSpectrumGeometry(m.displayBand, m.displayValue, { status: m.status });
+  const delta = state.comparison?.hasComparison ? state.comparison.byCode[code] : null;
+  const geomOpts = { status: m.status };
+  if (delta && delta.direction !== "flat" && isNum(delta.prevValue)) {
+    geomOpts.previousValue = delta.prevValue;
+    geomOpts.previousStatus = delta.prevStatus;
+  }
+  const geom = computeSpectrumGeometry(m.displayBand, m.displayValue, geomOpts);
   const dec = m.displayDecimals ?? 1;
   $("#drawer-spectrum").innerHTML =
     renderSpectrumFlagHTML(geom, m.displayFormatted) +
-    renderSpectrumSVG(m.displayBand, m.displayValue, { size: "lg", status: m.status, geometry: geom }) +
+    renderSpectrumSVG(m.displayBand, m.displayValue, { size: "lg", ...geomOpts, geometry: geom }) +
     renderSpectrumScaleHTML(geom, (v) => fmtTrim(v, dec)) +
-    renderSpectrumLegendHTML(geom);
+    renderSpectrumLegendHTML(geom) +
+    renderSpectrumRangeSummaryHTML(geom, m.displayBand, (v) => fmtTrim(v, dec), unit, m.status);
+
+  renderDrawerDelta(delta, unit);
 
   $("#panel-overview").innerHTML = overviewPanel(m, meta);
   $("#panel-biology").innerHTML = biologyPanel(m, meta);
@@ -1241,7 +1802,7 @@ function closeDrawer(opts = {}) {
   drawer.setAttribute("aria-hidden", "true");
   for (const r of $$("#marker-groups .marker-row[aria-current]")) r.removeAttribute("aria-current");
   if (!opts.fromHash && /^#marker=/.test(location.hash)) {
-    if (state.pushedDrawerHistory) history.back(); // drop our own #marker entry; hashchange then finds it closed
+    if (state.pushedDrawerHistory) history.back();
     else history.replaceState(null, "", location.pathname + location.search);
   }
   state.pushedDrawerHistory = false;
@@ -1301,6 +1862,46 @@ function onDrawerKeydown(e) {
   }
 }
 
+function onGlobalKeydown(e) {
+  if (state.drawer.open || document.querySelector("dialog[open]")) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const active = document.activeElement;
+  const search = $("#marker-search");
+
+  if (e.key === "Escape" && active === search) {
+    if (search.value) {
+      e.preventDefault();
+      search.value = "";
+      state.search = "";
+      applyFilters();
+    } else {
+      search.blur();
+    }
+    return;
+  }
+
+  const inField = active?.matches?.("input, textarea, select, [contenteditable]");
+  if (inField) return;
+
+  if (e.key === "/") {
+    e.preventDefault();
+    search?.focus();
+    search?.select?.();
+    return;
+  }
+
+  if (e.key === "j" || e.key === "J" || e.key === "k" || e.key === "K") {
+    const rows = visibleRows();
+    if (!rows.length) return;
+    const idx = rows.indexOf(active);
+    const dir = e.key === "j" || e.key === "J" ? 1 : -1;
+    const next = idx < 0 ? (dir > 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, idx + dir));
+    e.preventDefault();
+    rows[next].focus();
+    rows[next].scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+  }
+}
+
 // ─── Tabs (drawer and input modal) ──────────────────────────────────────────
 
 function selectTab(tablist, name, focus) {
@@ -1345,30 +1946,19 @@ function initTabs(tablist, onChange) {
 // ─── Doctor brief ───────────────────────────────────────────────────────────
 
 function refText(m) {
-  const b = m.displayBand || {};
-  const d = m.displayDecimals ?? 1;
-  const lo = isNum(b.lab_min) ? Number(b.lab_min) : null;
-  const hi = isNum(b.lab_max) ? Number(b.lab_max) : null;
-  if ((lo === null || lo <= 0) && hi !== null) return `below ${fmtTrim(hi, d)}`;
-  if (lo !== null && hi === null) return `above ${fmtTrim(lo, d)}`;
-  if (lo !== null && hi !== null) return `${fmtTrim(lo, d)} to ${fmtTrim(hi, d)}`;
-  return "–";
-}
-
-function cleanRange(r) {
-  return String(r || "–")
-    .replace(/\s*\([^)]*\)\s*$/, "")
-    .replace(/^<\s*/, "below ")
-    .replace(/^>=\s*(.+)$/, "$1 and above")
-    .replace(/\s*–\s*/g, " to ");
+  return formatBandRange(m.displayBand, m, state.units, {
+    kind: "lab",
+    decimals: m.displayDecimals,
+    alreadyConverted: true,
+  });
 }
 
 // One A4 page at the print stylesheet's 10 pt: rough heights in CSS px, checked against PDFs.
 const BRIEF_PAGE_BUDGET = 920;
-function estimateBrief({ summary, flagged, more, indices, questions }) {
+function estimateBrief({ summary, gpNote, flagged, more, indices, questions }) {
   const lines = (s, perLine) => Math.max(1, Math.ceil(String(s).length / perLine));
   let h = 62 + 59; // head + disclaimer
-  h += 45 + 21 * lines(summary, 90);
+  h += 45 + 21 * lines(summary, 90) + (gpNote ? 28 + 18 * lines(gpNote, 86) : 0);
   h += 45 + (flagged ? 33 + 30 * flagged : 22) + (more ? 22 : 0);
   h += 45 + (indices ? 33 + 30 * indices : 22);
   h += 45 + questions.reduce((a, q) => a + (String(q).length > 88 ? 50 : 30), 0);
@@ -1380,6 +1970,33 @@ function sortFlagged(list) {
   return list
     .filter((m) => REVIEW.has(sevOf(m)))
     .sort((a, b) => SEV_RANK[sevOf(b)] - SEV_RANK[sevOf(a)] || order[a.code] - order[b.code]);
+}
+
+function briefQuestionCandidates(flagged) {
+  const pinned = getPinnedQuestions();
+  const suggested = [];
+  const seen = new Set(pinned);
+  const pools = flagged.map((m) => (m.clinician_questions || []).slice());
+  for (let round = 0; suggested.length < 8 && pools.some((q) => q.length); round++) {
+    for (const pool of pools) {
+      const rawQ = pool.shift();
+      const q = rawQ ? au(rawQ) : "";
+      if (q && !seen.has(q)) {
+        seen.add(q);
+        suggested.push(q);
+        if (suggested.length >= 8) break;
+      }
+    }
+  }
+  if (!pinned.length && !suggested.length) {
+    for (const dq of DEFAULT_QUESTIONS) {
+      if (!seen.has(dq)) {
+        seen.add(dq);
+        suggested.push(dq);
+      }
+    }
+  }
+  return { pinned, suggested, all: [...pinned, ...suggested] };
 }
 
 function briefModel() {
@@ -1406,40 +2023,35 @@ function briefModel() {
   if (sc.attention) counts.push(`${sc.attention} outside the reference interval`);
   if (sc.critical) counts.push(`${sc.critical} in an urgent range`);
   sentences.push(`${sc.total} ${plural(sc.total, "marker")} measured: ${sentenceList(counts)}.`);
+  if (state.comparison?.hasComparison && state.comparison.summary.headline) {
+    sentences.push(`Since ${state.baselineLabel || "baseline"}: ${au(state.comparison.summary.headline)}.`);
+  }
   const pats = (r.patterns || []).filter((x) => x.severity !== "optimal").slice(0, 3);
   if (pats.length) {
     sentences.push(`Patterns noted: ${pats.map((x) => (PATTERN_TITLES[x.id] || x.title).toLowerCase()).join("; ")}.`);
   }
 
-  const questions = [];
-  const seen = new Set();
-  const pools = flagged.map((m) => (m.clinician_questions || []).slice());
-  for (let round = 0; questions.length < 6 && pools.some((q) => q.length); round++) {
-    for (const pool of pools) {
-      const q = pool.shift();
-      if (q && !seen.has(q)) {
-        seen.add(q);
-        questions.push(au(q));
-        if (questions.length >= 6) break;
-      }
-    }
-  }
-  if (!questions.length) questions.push(...DEFAULT_QUESTIONS);
+  const cand = briefQuestionCandidates(flagged);
+  const excluded = new Set(getExcludedQuestions());
+  const activeQuestions = cand.all.filter((q) => !excluded.has(q));
+  const questions = activeQuestions.length ? activeQuestions : DEFAULT_QUESTIONS.slice();
 
   const indices = (r.derivedIndices || [])
     .filter((d) => d.id !== "APOB_LDL_CONCORDANCE" || d.severity !== "optimal")
-    .map((d) => ({
-    name: d.short_name || d.name,
-    result:
-      d.id === "TG_HDL_RATIO" && state.units === "si" && isNum(d.molarValue)
-        ? `${fmt(d.molarValue, 2)} (molar)`
-        : `${fmt(d.value, d.decimals ?? 2)}${d.id === "CKD_EPI_2021_EGFR" ? " mL/min/1.73m²" : ""}`,
-    ref: d.id === "TG_HDL_RATIO" && state.units === "si" ? "below 0.87" : cleanRange(d.optimalRange),
-    status: SEV_RANK[d.severity] !== undefined ? d.severity : "unknown",
-    label: DIRECTION[d.status] || "–",
-  }));
+    .map((d) => {
+      const f = formatDerivedIndexValue(d, state.units);
+      return {
+        name: d.short_name || d.name,
+        result: d.id === "TG_HDL_RATIO" && state.units === "si"
+          ? `${f.formatted} (molar)`
+          : `${f.formatted}${d.id === "CKD_EPI_2021_EGFR" ? " mL/min/1.73m²" : ""}`,
+        ref: f.optimalRange,
+        status: SEV_RANK[d.severity] !== undefined ? d.severity : "unknown",
+        label: DIRECTION[d.status] || "–",
+      };
+    });
 
-  // Fit one A4 page: trim questions to 3, then optimal indices, then flagged rows to 6, then questions to 2.
+  const gpNote = getGpNote().trim();
   let shownFlagged = flagged.slice(0, 12);
   let shownIdx = indices.slice();
   let shownQ = questions.slice(0, 6);
@@ -1447,6 +2059,7 @@ function briefModel() {
   const est = () =>
     estimateBrief({
       summary: summaryText,
+      gpNote,
       flagged: shownFlagged.length,
       more: flagged.length - shownFlagged.length,
       indices: shownIdx.length,
@@ -1462,17 +2075,46 @@ function briefModel() {
   return {
     meta: metaParts.join(" · "),
     summary: summaryText,
+    gpNote,
     flagged: shownFlagged,
     more: Math.max(0, flagged.length - shownFlagged.length),
     indices: shownIdx,
     questions: shownQ,
+    candidates: cand,
+    excluded,
     disclaimer: `${au(state.knowledge.disclaimer || "")} Prepared locally with Genesis Blood Intelligence. Check every value against the original laboratory report.`,
   };
+}
+
+function renderBriefCustomiser(b) {
+  const noteInput = $("#brief-gp-note");
+  if (noteInput && document.activeElement !== noteInput) {
+    noteInput.value = getGpNote();
+  }
+  const summaryEl = $("#brief-q-summary");
+  const listEl = $("#brief-q-list");
+  if (!listEl || !summaryEl) return;
+  const pinnedSet = new Set(b.candidates.pinned);
+  const includedSet = new Set(b.questions);
+  summaryEl.textContent = `Customise questions (${b.questions.length} included${b.candidates.pinned.length ? ` · ${b.candidates.pinned.length} pinned` : ""})`;
+  listEl.innerHTML = b.candidates.all
+    .map((q) => {
+      const checked = !b.excluded.has(q) && (pinnedSet.has(q) || includedSet.has(q));
+      const tag = pinnedSet.has(q) ? `<span class="brief-q-tag">Pinned</span>` : "";
+      return (
+        `<label class="brief-q-opt">` +
+          `<input type="checkbox" data-brief-q="${esc(q)}"${checked ? " checked" : ""}>` +
+          `<span>${esc(q)}</span>${tag}` +
+        `</label>`
+      );
+    })
+    .join("");
 }
 
 function rebuildBrief() {
   if (!state.report) return;
   const b = briefModel();
+  renderBriefCustomiser(b);
   const row = (name, result, ref, status, label) =>
     `<tr><td>${esc(name)}</td><td class="num">${esc(result)}</td><td class="num">${esc(ref)}</td>` +
     `<td><span class="brief-status" data-status="${status}"><span class="status-dot" data-status="${status}"></span>${esc(label)}</span></td></tr>`;
@@ -1485,12 +2127,13 @@ function rebuildBrief() {
   const indicesHTML = b.indices.length
     ? `<table class="brief-table">${head}<tbody>${b.indices.map((i) => row(i.name, i.result, i.ref, i.status, i.label)).join("")}</tbody></table>`
     : `<p>No derived indices could be calculated from this panel.</p>`;
+  const noteHTML = b.gpNote ? `<p class="brief-gp-note"><strong>Patient context:</strong> ${esc(b.gpNote)}</p>` : "";
   $("#brief-sheet").innerHTML =
     `<header class="brief-head"><div><h1 class="brief-title">Blood panel summary for clinical review</h1>` +
     `<p class="brief-meta" id="brief-meta">${esc(b.meta)}</p></div>` +
     `<img class="brief-logo brand-wordmark-light" src="../assets/brand/logo-wordmark-light.png" alt="Genesis">` +
     `<img class="brief-logo brand-wordmark-dark" src="../assets/brand/logo-wordmark-dark.png" alt=""></header>` +
-    `<section class="brief-section" id="brief-summary"><h2>Summary</h2><p>${esc(b.summary)}</p></section>` +
+    `<section class="brief-section" id="brief-summary"><h2>Summary</h2><p>${esc(b.summary)}</p>${noteHTML}</section>` +
     `<section class="brief-section" id="brief-flagged"><h2>Flagged findings</h2>${flaggedHTML}</section>` +
     `<section class="brief-section" id="brief-indices"><h2>Derived indices</h2>${indicesHTML}</section>` +
     `<section class="brief-section" id="brief-questions"><h2>Questions I would like to discuss</h2><ol class="brief-questions">${b.questions
@@ -1501,7 +2144,9 @@ function rebuildBrief() {
 
 function briefPlainText() {
   const b = briefModel();
-  const lines = ["Blood panel summary for clinical review", b.meta, "", "Summary", b.summary, "", "Flagged findings"];
+  const lines = ["Blood panel summary for clinical review", b.meta, "", "Summary", b.summary];
+  if (b.gpNote) lines.push(`Patient context: ${b.gpNote}`);
+  lines.push("", "Flagged findings");
   if (b.flagged.length) {
     for (const m of b.flagged) {
       lines.push(`- ${au(m.name)}: ${m.displayFormatted} ${prettyUnit(m.displayUnit)} (reference ${refText(m)}) · ${DIRECTION[m.status]}`);
@@ -1528,6 +2173,27 @@ function setStatus(el, text, kind) {
   else el.removeAttribute("data-state");
 }
 
+function updateManualFieldHint(field, code) {
+  const meta = state.byCode[code];
+  if (!field || !meta) return;
+  const band = getReferenceBand(meta, state.input.sex);
+  const optText = band
+    ? formatBandRange(band, meta, state.units, { kind: "optimal", alreadyConverted: false })
+    : "–";
+  const optEl = field.querySelector(".manual-opt");
+  if (optEl) optEl.textContent = `opt ${optText}`;
+  const dot = field.querySelector(".manual-dot");
+  const canon = state.input.manualCanon[code];
+  if (isNum(canon)) {
+    const ev = evaluateMarker(meta, Number(canon), state.input.sex);
+    field.dataset.entered = "true";
+    if (dot) dot.dataset.status = sevOf(ev);
+  } else {
+    field.removeAttribute("data-entered");
+    if (dot) dot.dataset.status = "unknown";
+  }
+}
+
 function buildManualFields() {
   const k = state.knowledge;
   const groups = SYSTEM_ORDER.map((id) => {
@@ -1541,8 +2207,16 @@ function buildManualFields() {
         `<fieldset class="manual-group" data-system="${esc(id)}"><legend>${esc(SYSTEM_NAMES[id])}</legend><div class="manual-grid">${codes
           .map((c) => {
             const meta = state.byCode[c];
+            const search = [meta.name, au(meta.name), meta.short_name, ...(meta.aliases || []), SYSTEM_NAMES[id]]
+              .filter(Boolean)
+              .join(" ")
+              .toLowerCase();
             return (
-              `<label class="manual-field"><span class="manual-name">${esc(au(meta.name))}</span>` +
+              `<label class="manual-field" data-marker="${esc(c)}" data-search="${esc(search)}">` +
+              `<span class="manual-label-wrap">` +
+                `<span class="manual-name-row"><span class="status-dot manual-dot" data-status="unknown" aria-hidden="true"></span><span class="manual-name">${esc(au(meta.name))}</span></span>` +
+                `<span class="manual-opt"></span>` +
+              `</span>` +
               `<input type="number" inputmode="decimal" step="any" min="0" name="${esc(c.toLowerCase())}" data-marker="${esc(c)}">` +
               `<span class="manual-unit">${esc(prettyUnit(meta[state.units].unit))}</span></label>`
             );
@@ -1557,10 +2231,28 @@ function refreshManualUnits() {
   for (const input of $$("#manual-fields input[data-marker]")) {
     const code = input.dataset.marker;
     const meta = state.byCode[code];
-    const unitEl = input.parentElement.querySelector(".manual-unit");
+    const field = input.closest(".manual-field");
+    const unitEl = field?.querySelector(".manual-unit");
     if (unitEl) unitEl.textContent = prettyUnit(meta[state.units].unit);
     const canon = state.input.manualCanon[code];
     input.value = isNum(canon) ? fmtTrim(convertValue(code, canon, "si", state.units, meta), meta[state.units].decimals + 1) : "";
+    updateManualFieldHint(field, code);
+  }
+}
+
+function refreshManualHints() {
+  for (const field of $$("#manual-fields .manual-field[data-marker]")) {
+    updateManualFieldHint(field, field.dataset.marker);
+  }
+}
+
+function filterManualFields(query) {
+  const q = String(query || "").trim().toLowerCase();
+  for (const field of $$("#manual-fields .manual-field")) {
+    field.hidden = !!q && !(field.dataset.search || "").includes(q);
+  }
+  for (const grp of $$("#manual-fields .manual-group")) {
+    grp.hidden = !grp.querySelector(".manual-field:not([hidden])");
   }
 }
 
@@ -1624,10 +2316,26 @@ async function readFile(file) {
   }
 }
 
+function previewUnmatchedReason(item) {
+  if (!item || typeof item !== "object") return "Not recognised";
+  if (item.kind === "unsupported_unit") {
+    const m = /\(expected [^)]+\)/.exec(String(item.hint || ""));
+    return m ? `Unsupported unit ${m[0]}` : "Unsupported unit";
+  }
+  if (item.kind === "censored_limit") return "Censored limit · read on lab report";
+  if (item.kind === "missing_value") return au(item.hint || "No numeric result found");
+  return "Not in catalogue";
+}
+
 function renderPreview(parse) {
   const list = $("#preview-list");
   const detected = parse?.detected || [];
-  const unrec = parse?.unrecognized || [];
+  const detailed = Array.isArray(parse?.unrecognizedDetailed)
+    ? parse.unrecognizedDetailed
+    : (parse?.unrecognized || []).map((line) => ({ line, kind: "unknown", hint: "" }));
+  const skippedHeaders = detailed.filter((u) => u.kind === "header_or_note");
+  const unmatched = detailed.filter((u) => u.kind !== "header_or_note");
+
   const rows = detected.map((d) => {
     const meta = state.byCode[d.code];
     const dispUnit = meta[state.units].unit;
@@ -1636,28 +2344,53 @@ function renderPreview(parse) {
     const norm = (u) => String(u || "").toLowerCase().replace(/µ|μ/g, "u").replace(/²/g, "2").replace(/\s+/g, "");
     const same = d.rawUnit ? norm(d.rawUnit) === norm(dispUnit) : !d.converted && state.units === "si";
     const st = same ? "ok" : "converted";
+    const inferredBadge = d.confidence === "unit_inferred" ? `<span class="preview-badge">assumed unit — check</span>` : "";
     return (
-      `<li class="preview-row" data-state="${st}"><span class="preview-name">${esc(au(meta.name))}</span>` +
+      `<li class="preview-row" data-state="${st}"><span class="preview-name">${esc(au(meta.name))}${inferredBadge}</span>` +
       `<span class="preview-raw">${esc(raw)}</span><span class="preview-arrow">${same ? "=" : "→"}</span>` +
       `<span class="preview-value">${esc(fmt(dispVal, meta[state.units].decimals))} ${esc(prettyUnit(dispUnit))}</span></li>`
     );
   });
-  for (const line of unrec.slice(0, 6)) {
+
+  for (const item of unmatched.slice(0, 6)) {
+    const line = String(item.line || "");
     const short = line.length > 60 ? `${line.slice(0, 57)}…` : line;
     rows.push(
       `<li class="preview-row" data-state="unmatched"><span class="preview-name">${esc(short)}</span>` +
-        `<span class="preview-raw"></span><span class="preview-arrow"></span><span class="preview-value">not recognised</span></li>`
+        `<span class="preview-raw"></span><span class="preview-arrow"></span><span class="preview-value">${esc(previewUnmatchedReason(item))}</span></li>`
     );
   }
-  if (unrec.length > 6) {
+  if (unmatched.length > 6) {
     rows.push(
-      `<li class="preview-row" data-state="unmatched"><span class="preview-name">${unrec.length - 6} more ${plural(unrec.length - 6, "line")}</span>` +
+      `<li class="preview-row" data-state="unmatched"><span class="preview-name">${unmatched.length - 6} more ${plural(unmatched.length - 6, "line")}</span>` +
         `<span class="preview-raw"></span><span class="preview-arrow"></span><span class="preview-value">not recognised</span></li>`
     );
   }
+
   list.innerHTML = rows.join("");
   $("#parse-count").textContent = String(detected.length);
-  $("#preview-empty").hidden = rows.length > 0;
+
+  const skipBox = $("#preview-skipped");
+  if (skipBox) {
+    skipBox.hidden = skippedHeaders.length === 0;
+    const skipSummary = $("#preview-skipped-summary");
+    if (skipSummary) {
+      skipSummary.textContent = `Skipped headers and notes (${skippedHeaders.length})`;
+    }
+    const skipList = $("#preview-skipped-list");
+    if (skipList) {
+      skipList.innerHTML = skippedHeaders
+        .slice(0, 12)
+        .map((u) => {
+          const text = String(u.line || "");
+          const clipped = text.length > 72 ? `${text.slice(0, 69)}…` : text;
+          return `<li>${esc(clipped)}</li>`;
+        })
+        .join("");
+    }
+  }
+
+  $("#preview-empty").hidden = rows.length > 0 || skippedHeaders.length > 0;
 }
 
 function parsePaste() {
@@ -1673,10 +2406,15 @@ function parsePaste() {
   const parse = parseLabInputText(text, state.knowledge);
   state.input.paste = { parse };
   renderPreview(parse);
-  const total = parse.detected.length + parse.unrecognized.length;
+  const detailed = Array.isArray(parse.unrecognizedDetailed) ? parse.unrecognizedDetailed : [];
+  const headersCount = detailed.filter((u) => u.kind === "header_or_note").length;
+  const otherUnrec = parse.unrecognized.length - headersCount;
   const n = parse.detected.length;
   if (n) {
-    setStatus(st, `${n} of ${total} ${plural(total, "line")} recognised`, "ok");
+    const bits = [`${n} ${plural(n, "marker")} recognised`];
+    if (headersCount) bits.push(`${headersCount} ${plural(headersCount, "note")} skipped`);
+    if (otherUnrec > 0) bits.push(`${otherUnrec} to check`);
+    setStatus(st, bits.join(" · "), "ok");
     mergeIntoManual(parse.values);
   } else {
     setStatus(st, "No markers recognised. Each line needs a marker name followed by a number, for example: Ferritin 45 ug/L.", "error");
@@ -1691,6 +2429,7 @@ function setSex(sex) {
     b.setAttribute("aria-checked", String(on));
     b.tabIndex = on ? 0 : -1;
   }
+  if ($("#manual-fields")?.children.length) refreshManualHints();
 }
 
 function openInput(tab) {
@@ -1706,6 +2445,15 @@ function openInput(tab) {
     mergeIntoManual(state.userPanel.values);
   }
   $("#profile-age").value = state.input.age;
+  const keepWrap = $("#keep-baseline-wrap");
+  if (keepWrap) {
+    keepWrap.hidden = !(state.userPanel && Object.keys(state.userPanel.values || {}).length > 0);
+  }
+  const mf = $("#manual-filter");
+  if (mf && mf.value) {
+    mf.value = "";
+    filterManualFields("");
+  }
   if (tab) state.input.tab = selectTab($("#input-tabs"), tab, false);
   updateApplyState();
   if (!dlg.open) dlg.showModal();
@@ -1719,6 +2467,22 @@ function applyLabs() {
     return;
   }
   if (ageProblem()) return updateApplyState();
+
+  const keepBox = $("#keep-baseline");
+  if (keepBox?.checked && state.userPanel && Object.keys(state.userPanel.values || {}).length) {
+    const prevLabel =
+      state.userSnapshotId && PERSONAL_SNAPSHOTS?.[state.userSnapshotId]
+        ? snapshotShortLabel(PERSONAL_SNAPSHOTS[state.userSnapshotId], state.userSnapshotId)
+        : state.userPanel.profile?.context || "Previous panel";
+    state.userBaseline = {
+      label: prevLabel,
+      values: { ...state.userPanel.values },
+      profile: { ...state.userPanel.profile },
+    };
+    store("session", SS_USER_BASELINE, JSON.stringify(state.userBaseline));
+    state.compare = true;
+  }
+
   const age = String(state.input.age || "").trim();
   state.userSnapshotId = null;
   state.userPanel = {
@@ -1748,10 +2512,12 @@ function lockPersonalPanel() {
   PERSONAL_SNAPSHOTS = null;
   state.userPanel = null;
   state.userSnapshotId = null;
+  state.userBaseline = null;
   state.input.manualCanon = {};
   if ($("#manual-fields")?.children.length) refreshManualUnits();
   store("session", SS_UNLOCKED, null);
   store("session", SS_USER, null);
+  store("session", SS_USER_BASELINE, null);
   const firstSample = state.knowledge?.sample_personas?.[0]?.id || "ENDURANCE_ATHLETE";
   buildPersonaChips();
   selectPersona(firstSample);
@@ -1765,6 +2531,7 @@ function selectPersona(id) {
   }
   if (id !== "user" && !personaById(id)) return;
   state.personaId = id;
+  state.openIndexId = null;
   store("session", SS_PERSONA, id);
   render();
 }
@@ -1806,6 +2573,11 @@ function wire() {
     selectPersona("user");
   });
 
+  $("#compare-toggle")?.addEventListener("click", () => {
+    state.compare = !state.compare;
+    render();
+  });
+
   $("#lock-user-panel")?.addEventListener("click", () => {
     lockPersonalPanel();
   });
@@ -1824,7 +2596,8 @@ function wire() {
     if (st) setStatus(st, "Decrypting locally…", null);
     try {
       await decryptPersonalSnapshots(pass);
-      loadUserSnapshot("latest");
+      const firstKey = snapshotKeys()[0];
+      if (firstKey) loadUserSnapshot(firstKey);
       store("session", SS_USER, JSON.stringify(state.userPanel));
       $("#unlock-modal")?.close();
       if (input) input.value = "";
@@ -1844,6 +2617,36 @@ function wire() {
     openInput();
   });
 
+  // Clickable tally shortcuts in #synthesis-line and #triage-strip
+  document.addEventListener("click", (e) => {
+    const tallyBtn = e.target.closest("[data-tally-filter]");
+    if (tallyBtn) {
+      state.filter = tallyBtn.dataset.tallyFilter === "optimal" ? "optimal" : "attention";
+      state.system = "all";
+      state.search = "";
+      const s = $("#marker-search");
+      if (s) s.value = "";
+      applyFilters();
+      $("#markers")?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+      return;
+    }
+    if (e.target.closest("[data-reset-filters]") || e.target.closest("#empty-reset-filters")) {
+      resetFilters();
+      return;
+    }
+    if (e.target.closest("[data-open-brief]")) {
+      rebuildBrief();
+      const dlg = $("#brief-modal");
+      if (dlg && !dlg.open) dlg.showModal();
+    }
+  });
+
+  // Triage cards & delta chips open dossier directly
+  $("#triage-strip")?.addEventListener("click", (e) => {
+    const card = e.target.closest("[data-marker]");
+    if (card) openDrawer(card.dataset.marker, card);
+  });
+
   $("#systems-strip").addEventListener("click", (e) => {
     const p = e.target.closest(".system-pill[data-system]");
     if (!p || p.disabled) return;
@@ -1855,11 +2658,39 @@ function wire() {
     }
   });
 
+  // Interactive derived indices ribbon & detail panel
+  $("#indices-ribbon")?.addEventListener("click", (e) => {
+    const cell = e.target.closest(".index-cell[data-index-id]");
+    if (!cell) return;
+    const id = cell.dataset.indexId;
+    state.openIndexId = state.openIndexId === id ? null : id;
+    renderIndices();
+  });
+
+  $("#index-detail")?.addEventListener("click", (e) => {
+    if (e.target.closest("#close-index-detail")) {
+      state.openIndexId = null;
+      renderIndices();
+    }
+  });
+
   $("#marker-filter").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-filter]");
     if (!b) return;
     state.filter = b.dataset.filter;
     applyFilters();
+  });
+
+  $("#marker-sort")?.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-sort]");
+    if (!b || b.hidden) return;
+    const next = b.dataset.sort;
+    if (next === state.sort) return;
+    state.sort = next;
+    renderSortControls();
+    renderMarkers();
+    applyFilters();
+    if (state.drawer.open) markCurrentRow();
   });
 
   const search = $("#marker-search");
@@ -1873,7 +2704,7 @@ function wire() {
     if (row) openDrawer(row.dataset.marker, row);
   });
 
-  // Marker chips anywhere (patterns, critical banner, drawer follow-ups).
+  // Marker chips anywhere (patterns, critical banner, derived index detail, drawer follow-ups).
   document.addEventListener("click", (e) => {
     const chip = e.target.closest("button.marker-chip[data-marker]");
     if (!chip) return;
@@ -1882,11 +2713,22 @@ function wire() {
     if (inDrawer) $("#marker-drawer").focus({ preventScroll: true });
   });
 
+  // Interactive QPL question pinning inside drawer Tab 3
+  $("#panel-clinician")?.addEventListener("change", (e) => {
+    const cb = e.target.closest("input[data-pin-question]");
+    if (!cb) return;
+    const pinned = togglePinQuestion(cb.dataset.pinQuestion, cb.checked);
+    const labelSpan = cb.parentElement?.querySelector("span");
+    if (labelSpan) labelSpan.textContent = pinned ? "In Brief" : "Include in Brief";
+    rebuildBrief();
+  });
+
   $("#drawer-prev").addEventListener("click", () => stepDrawer(-1));
   $("#drawer-next").addEventListener("click", () => stepDrawer(1));
   $("#drawer-close").addEventListener("click", () => closeDrawer());
   $("#drawer-backdrop").addEventListener("click", () => closeDrawer());
   document.addEventListener("keydown", onDrawerKeydown);
+  document.addEventListener("keydown", onGlobalKeydown);
   initTabs($("#drawer-tabs"), (tab) => {
     state.drawer.tab = tab;
   });
@@ -1935,9 +2777,28 @@ function wire() {
   const paste = $("#paste-text");
   const debounced = debounce(parsePaste, 150);
   paste.addEventListener("input", debounced);
+  $("#paste-clipboard")?.addEventListener("click", async () => {
+    const st = $("#paste-status");
+    try {
+      if (!navigator.clipboard?.readText) throw new Error("unavailable");
+      const clip = await navigator.clipboard.readText();
+      if (!clip.trim()) {
+        setStatus(st, "Clipboard is empty. Copy your pathology results text first.", "error");
+        return;
+      }
+      paste.value = clip;
+      parsePaste();
+    } catch (_) {
+      setStatus(st, "Clipboard access was blocked. Click in the text box and press Ctrl+V or Cmd+V.", "error");
+      paste.focus();
+    }
+  });
   $("#load-au-example").addEventListener("click", () => {
     paste.value = AU_EXAMPLE;
     parsePaste();
+  });
+  $("#manual-filter")?.addEventListener("input", (e) => {
+    filterManualFields(e.target.value);
   });
   $("#manual-fields").addEventListener("input", (e) => {
     const input = e.target.closest("input[data-marker]");
@@ -1946,6 +2807,7 @@ function wire() {
     const raw = input.value.trim();
     if (raw === "" || !Number.isFinite(Number(raw)) || Number(raw) < 0) delete state.input.manualCanon[code];
     else state.input.manualCanon[code] = convertValue(code, Number(raw), state.units, "si", state.byCode[code]);
+    updateManualFieldHint(input.closest(".manual-field"), code);
     updateApplyState();
   });
   const sexGroup = $("#profile-sex");
@@ -1971,6 +2833,19 @@ function wire() {
     const dlg = $("#brief-modal");
     if (!dlg.open) dlg.showModal();
   });
+  $("#brief-gp-note")?.addEventListener("input", (e) => {
+    setGpNote(e.target.value);
+    rebuildBrief();
+  });
+  $("#brief-q-list")?.addEventListener("change", (e) => {
+    const cb = e.target.closest("input[data-brief-q]");
+    if (!cb) return;
+    toggleBriefQuestionInclusion(cb.dataset.briefQ, cb.checked);
+    rebuildBrief();
+    if (state.drawer.open && state.evalByCode[state.drawer.code]) {
+      $("#panel-clinician").innerHTML = clinicianPanel(state.evalByCode[state.drawer.code]);
+    }
+  });
   $("#print-brief").addEventListener("click", () => {
     rebuildBrief();
     window.print();
@@ -1994,6 +2869,21 @@ function wire() {
 
 function restoreUserPanel() {
   restoreUnlockedSnapshots();
+  state.pinnedByPanel = loadJson("session", SS_PINS, {});
+  state.excludedByPanel = loadJson("session", SS_EXCLUDED, {});
+  state.gpNoteByPanel = loadJson("session", SS_GP_NOTE, {});
+  const savedBase = loadJson("session", SS_USER_BASELINE, null);
+  if (savedBase?.values && typeof savedBase.values === "object") {
+    const values = {};
+    for (const [k, v] of Object.entries(savedBase.values)) if (state.byCode[k] && isNum(v)) values[k] = Number(v);
+    if (Object.keys(values).length) {
+      state.userBaseline = {
+        label: typeof savedBase.label === "string" && savedBase.label ? savedBase.label : "Previous panel",
+        values,
+        profile: savedBase.profile || {},
+      };
+    }
+  }
   try {
     const raw = load("session", SS_USER);
     if (raw) {
@@ -2018,7 +2908,8 @@ function restoreUserPanel() {
       }
     }
   } catch (_) { /* ignore corrupt session data */ }
-  if (PERSONAL_SNAPSHOTS?.latest) loadUserSnapshot("latest");
+  const firstKey = snapshotKeys()[0];
+  if (firstKey) loadUserSnapshot(firstKey);
 }
 
 async function boot() {

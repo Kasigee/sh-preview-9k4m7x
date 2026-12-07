@@ -4,21 +4,40 @@
  * and ../labs/data/blood_knowledge.json cleanly on a mobile PWA shell.
  */
 
-import { evaluatePanel, parseLabInputText, convertValue, getReferenceBand } from "../../labs/js/blood_engine.js";
+import {
+  evaluatePanel,
+  evaluateMarker,
+  parseLabInputText,
+  convertValue,
+  getReferenceBand,
+  comparePanels,
+  prioritizeMarkers,
+  getDerivedIndexDetail,
+  formatBandRange,
+  formatDerivedIndexValue,
+} from "../../labs/js/blood_engine.js";
 import {
   computeSpectrumGeometry,
   renderSpectrumSVG,
   renderSpectrumScaleHTML,
   renderSpectrumFlagHTML,
   renderSpectrumLegendHTML,
+  renderSpectrumRangeSummaryHTML,
   renderSystemsConstellationSVG,
 } from "../../labs/js/blood_viz.js";
 
 const LS_THEME = "thp-v2-theme";
 const LS_UNITS = "thp-labs-units";
 const SS_USER = "gbi-user-panel";
+const SS_USER_BASELINE = "gbi-user-baseline";
 const SS_PERSONA = "gbi-persona";
 const SS_UNLOCKED = "gbi-unlocked-snapshots";
+const SS_PINS = "gbi-pinned-questions";
+const SS_NOTES = "gbi-brief-notes";
+
+const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
+const THEME_COLOR_LIGHT = "#f6f7f5";
+const THEME_COLOR_DARK = "#101312";
 
 const SYSTEM_ORDER = [
   "cardiovascular_lipids",
@@ -68,7 +87,7 @@ const PERSONA_CONTEXT = {
 };
 
 let PERSONAL_SNAPSHOTS = null;
-const ENCRYPTED_PERSONAL_SNAPSHOTS = {"v":1,"alg":"AES-256-GCM","kdf":"PBKDF2-SHA256","iter":600000,"salt":"y/cFj1IXOihgTZxgAMf/CQ==","iv":"VZ1fQ27ircfVFAYa","ct":"BFnGKXILZaG4TTFpGFWihLfSz/hp8+sOkww/uhsh8UFqCmg80KRDs9qUY3WusV39fwudR8hCiePPc4kwlq44FB4uMhOl1f8nvWg2zyT37m5Fi0DZpZJNt4n1IucpaKWmVGwIH+SIV7ZDk6UCaaHwHi02gvkcZYsonuFzYmP/HttuhhX0XPcxYFO/CoksUSeosIW/7YLllmCNDHAetcvKSbZPIcZcE6JGL6eXhkdUwyxe78mbI11bwB6M7evzfeXsNwODmdCvBJpdP729kjzsEAXwjKDjhyyLgLc1BTqJaR+9yIJKWkEIhtV4SrNafIjd7qgwF/L0OfEQ8/BDmPzh8Ms1R7cUTKrPsEyirP8ga+s7PDkajGgxOz0iTr6kdI2/g6wX8qEKwwRRpRCzPaiXNcahcq2PAkIuOSqwdDP3yG1eqJekdBHLCk4vdQoyuV0mrvQ1Y3S+wpSRxYP6qtwTObkHS71DVGISZ5cQY9uJalaZbKg7cvaP4uKtZ6MUJHcIqSzGoJUq9TzvGgT113xYyIHgsNBwhxsrflSIa/9GPD0FWAA3/uFkbkkmO4HwtnRJKseg+5lAg7vnHzmAF08lWIInDfKDJByPFpB+xGOOlFwkbFizJ3djckqvCoxdI1dGiESx8kEUvojlJBN78rWHuFACyaZCd8/4sjDcOMX3XGt6RyMTZMKp5DT3NQTEZCCfXDkYE7mfvUbwDdXKFr1tVR+DXVlJZv1TzjrchYc73KN+4fuiPnvPku6kHkO3IMMnKmqnLCoMr8Jvasr440O+VWFUo5XLgtmjhgGGkoOeOOAThFOmwNQE5m5eBGICr1bPV9BAZF6uCCFx9KP/0dCYsCp1Vly40F1VMNbUIgkN9Oni7Ah+MkIsFs8Xpyl8L/M7AWFv1rSDdSpiHKZsS6eB4Z7mEOAO9sIb3Kt9pXSfP11EEnXM2VxrHMpHvG4pcpGLmNBSGAB1eVzKW+89V2/PH4WzMgXX0hEgvsL556TbquPbT3FdnfsvgBdNlpmhv1iiSu85GVn1ATaZOEl0MX+YYDmjeOLF6jdnQKKzZrcL7jPFojPQnCWKFho33PkEE7KhMwTOQo6P/QLab101I/EBGO/e2H8RD4mbGMjKyYr6F/JNWgPmghc6n8XR8Zw="};
+const ENCRYPTED_PERSONAL_SNAPSHOTS = {"v":1,"alg":"AES-256-GCM","kdf":"PBKDF2-SHA256","iter":600000,"salt":"+6TG3eYAIprDJ37D/eFL5w==","iv":"ykCyxvVT5c/19nmc","ct":"zFaRtwAeg+4NLe1BmI/9evUquVeEgQn/D/eYISjhqVeF26pgqZtMTClvXQDqwcijjT76ZGrR9gV4OSUjAKumneAHE+Vkfn8lgpBtN+j/c6r7UB8svLdZ1JMDQGj3CUoyAlLJYXoGGulbUWRd/k62jc+mbFgdjKInmosurrcLUEmoOYZB5ENuX13BMLyNniITIxwAapqEaYYm89Njej7Ky3CilvydIlj6ikSEH6OaayOFftyb+tS9rhsrwNNtfUPVCYLQgOPrR3jZbxHJjPqYFUG+iN6u64emCSkCqEm3tc2pj7+lH9qtQTD8eVq4BAp/lyRYtfuh31xIUZHq8DJF1BkpVIt42A62PFDUFYp1lTsOiil4GEZJKTV8USW07FB9srfKrz86zkPBbUHHGZhjjRMTjQ+jni/ikmeGztV5GwiF+5qMwUt2WUO9scvvAtBSuZgnGPoD8EgTNUEDPqHI/ySqU3OmHC+JxUFk07v/0L13plIRPn4YmT2r+D6rqZxOCqeLM7J//l2LI+aa6evR0T9K8mff/HbfJrPNQNiAWKOIqNhBKXbiBmHDbw7lu5IlZQ5YYLsA2EXAQ1v2jtWQzAKGx+ApcXZ9yqIbF9cTNIJe5fcVjbffgCMhupSrnp8UlpUxie2DvB2bXidQm9Jxr96/B3zabWApNuWRw/x1SJJFnhB2+UE19JEY/khXtGs7NtfF7eYlWFf9+Z/hCiohbBe8c5eujdZ2/vffV3DdjNNbpTPybdsJeDtVDCcbfL2lguPlRBtO+mf4+Msu2TbEGspdNWJxH88OJLNX4WtbdMlB+DQg2bLKE7EA9Uf4TiMXiAQTMwCJrJniXlU9Zh8Ra2X92VLX6CmFE+WuMTdf9bQKe5zsnPGCeh8JigQeEUoLypCvmCYI5fZwvKoXYyUwwgeXjipdu7nCcKM9NcPuESrFWZtcKOiZ+ODXjlAqiEuF75C0toBsRDne7bj0/WNtjgcR4LD+8yJKQuz7NnaLyoZvRiW99CTALzICJIlj/VSMMKRlByHVnzaO91B3dmuZ4DRx7AGUguYiiJcrSPd6oeqUPe72Xq6pCNWkxPUcsYIWZTGf4jk0Syk16BRPJgxZ04WGW+g6e7MnLRptCn++AZHoCvBwNRjYBXOveEs="};
 
 const PATTERN_TITLES = {
   URGENT_CARDIORENAL_ANEMIA_SYNDROME: "Heart, kidney and blood results sit in urgent ranges together",
@@ -92,19 +111,76 @@ const PANE_TITLES = {
   brief: "Doctor brief",
 };
 
-const SOURCE_INFO = {
-  REACTOME: "Reactome",
-  OPEN_TARGETS: "Open Targets",
-  CHEMBL: "ChEMBL",
-  UNIPROT_SWISSPROT: "UniProt",
-  RCSB_PDB: "RCSB PDB",
-  NIH_HRA_ASCTB: "NIH HRA ASCT+B",
-  NIH_HRA_3D: "NIH HRA 3D",
-  HUMAN_PROTEIN_ATLAS: "Human Protein Atlas",
-  BODYPARTS3D_DBCLS: "BodyParts3D",
-  HUMAN_PHYSIOLOGY_V1: "Genesis physiology base",
-  CLINICAL_REFERENCE_GUIDANCE: "Clinical reference guidance",
+const ATLAS_ORGAN_NAMES = {
+  blood_vasculature: "blood vessels",
+  heart: "the heart",
+  pancreas: "the pancreas",
+  spleen: "the spleen",
+  lymph_node: "lymph nodes",
+  kidney_left: "the kidneys",
+  kidney_right: "the kidneys",
+  liver: "the liver",
+  brain: "the brain",
+  bp3d_muscles_full: "the muscles",
+  bp3d_skeleton_full: "the skeleton",
+  small_intestine: "the small intestine",
 };
+
+const ORGAN_LABELS = {
+  spleen: "Spleen",
+  heart: "Heart",
+  liver: "Liver",
+  kidney: "Kidney",
+  kidney_l: "Kidney",
+  kidney_r: "Kidney",
+  kidney_left: "Kidney",
+  kidney_right: "Kidney",
+  pancreas: "Pancreas",
+  blood_vasculature: "Blood vasculature",
+  brain: "Brain",
+  muscles_full: "Skeletal muscle",
+  skeleton_full: "Skeleton",
+  lymph_node: "Lymph node",
+  small_intestine: "Small intestine",
+};
+
+const ORGAN_SYSTEM_NAMES = {
+  "SYS:CARDIOVASCULAR": "Cardiovascular",
+  "SYS:ENDOCRINE": "Endocrine",
+  "SYS:IMMUNE": "Immune and blood",
+  "SYS:HEMATO_IMMUNE": "Blood and immune",
+  "SYS:RENAL": "Kidney",
+  "SYS:HEPATOBILIARY": "Liver and bile ducts",
+  "SYS:NERVOUS": "Nervous",
+  "SYS:MUSCULOSKELETAL": "Muscle and bone",
+  "SYS:RESPIRATORY": "Lungs",
+  "SYS:GASTROINTESTINAL": "Gut",
+  "SYS:REPRODUCTIVE": "Reproductive",
+  "SYS:INTEGUMENTARY": "Skin",
+};
+
+const SOURCE_INFO = {
+  REACTOME: { name: "Reactome", href: "https://reactome.org/" },
+  OPEN_TARGETS: { name: "Open Targets", href: "https://platform.opentargets.org/" },
+  CHEMBL: { name: "ChEMBL", href: "https://www.ebi.ac.uk/chembl/" },
+  UNIPROT_SWISSPROT: { name: "UniProt", href: "https://www.uniprot.org/" },
+  RCSB_PDB: { name: "RCSB PDB", href: "https://www.rcsb.org/" },
+  NIH_HRA_ASCTB: { name: "NIH HRA ASCT+B", href: "https://humanatlas.io/" },
+  NIH_HRA_3D: { name: "NIH HRA 3D organs", href: "https://humanatlas.io/" },
+  HUMAN_PROTEIN_ATLAS: { name: "Human Protein Atlas", href: "https://www.proteinatlas.org/" },
+  BODYPARTS3D_DBCLS: { name: "BodyParts3D", href: "https://dbarchive.biosciencedbc.jp/en/bodyparts3d/" },
+  HUMAN_PHYSIOLOGY_V1: { name: "Genesis physiology base", href: null },
+  CLINICAL_REFERENCE_GUIDANCE: { name: "Clinical reference guidance", href: null },
+};
+
+const FACTOR_RULES = [
+  ["Hydration", /hydrat|fluid|haemoconcentrat|hemoconcentrat|plasma volume/i],
+  ["Recent heavy training", /exercis|training|exertion|workout|marathon|endurance|strenuous|athlet/i],
+  ["Fasting", /fasting|fasted|\bmeal|food|postprandial|eating/i],
+  ["Time of day", /morning|time of day|circadian|diurnal|evening|night|\bam\b|timing/i],
+  ["Biotin supplements", /biotin/i],
+  ["Acute illness", /infection|illness|inflamm|surgery|acute|fever|injury|trauma/i],
+];
 
 const SEV_RANK = { critical: 3, attention: 2, watch: 1, optimal: 0, unknown: -1 };
 const REVIEW = new Set(["watch", "attention", "critical"]);
@@ -118,6 +194,14 @@ const DIRECTION = {
   high: "High",
   critical_high: "Critical high",
 };
+
+const INDEX_SPECS = [
+  { id: "HOMA_IR", label: "HOMA-IR", desc: "Insulin sensitivity" },
+  { id: "TYG_INDEX", label: "TyG index", desc: "Triglyceride-glucose" },
+  { id: "TG_HDL_RATIO", label: "TG / HDL", desc: "Particle balance" },
+  { id: "AST_ALT_RATIO", label: "AST / ALT", desc: "Liver/muscle ratio" },
+  { id: "CKD_EPI_2021_EGFR", label: "CKD-EPI eGFR", desc: "Filtration estimate" },
+];
 
 const AU_EXAMPLE = [
   "LAVERTY PATHOLOGY · CUMULATIVE SUMMARY",
@@ -157,8 +241,11 @@ const AU_RULES = [
   [/\bGlycemic/g, "Glycaemic"], [/\bglycemi/g, "glycaemi"],
   [/inemia\b/g, "inaemia"], [/idemia\b/g, "idaemia"], [/olemia\b/g, "olaemia"],
   [/\bischemi/g, "ischaemi"], [/\bIschemi/g, "Ischaemi"],
+  [/\bfiber\b/g, "fibre"], [/\bFiber\b/g, "Fibre"],
   [/\bfavorabl/g, "favourabl"], [/\bcolor/g, "colour"], [/\bliter\b/g, "litre"],
+  [/\bedema\b/g, "oedema"],
   [/\bug\/(d?L)\b/g, "µg/$1"], [/\bumol\/L\b/g, "µmol/L"], [/mL\/min\/1\.73m2\b/g, "mL/min/1.73m²"],
+  [/×\s*10\^9\/L\b/g, "×10⁹/L"], [/\b10\^9\/L\b/g, "×10⁹/L"],
 ];
 const au = (text) => AU_RULES.reduce((s, [re, rep]) => s.replace(re, rep), String(text ?? ""));
 
@@ -178,8 +265,13 @@ const fmtTrim = (v, d = 2) => (isNum(v) ? String(Number(Number(v).toFixed(Math.m
 const plural = (n, one, many = one + "s") => (n === 1 ? one : many);
 const sevOf = (m) => (m && SEV_RANK[m.severity] !== undefined ? m.severity : "unknown");
 const capFirst = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
-const sentenceList = (items) => (items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
 const sexLabel = (sex) => (sex === "female" ? "Female" : sex === "male" ? "Male" : "Sex not set");
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const haptic = (ms = 8) => {
+  try {
+    if (!reducedMotion() && typeof navigator !== "undefined") navigator.vibrate?.(ms);
+  } catch (_) {}
+};
 
 function store(kind, key, val) {
   try {
@@ -198,6 +290,17 @@ function load(kind, key) {
   }
 }
 
+function loadJson(kind, key, fallback) {
+  try {
+    const raw = load(kind, key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : fallback;
+  } catch (_) {
+    return fallback;
+  }
+}
+
 const state = {
   knowledge: null,
   byCode: {},
@@ -205,14 +308,25 @@ const state = {
   personaId: null,
   userSnapshotId: null,
   userPanel: null,
+  userBaseline: null,
+  compare: true,
+  baselineLabel: "",
   report: null,
+  prevReport: null,
+  comparison: null,
   evalByCode: {},
   searchText: new Map(),
+  selectedIndexId: null,
   pane: "summary",
+  paneScroll: { summary: 0, systems: 0, markers: 0, add: 0, brief: 0 },
   filter: "all",
+  sort: "system",
   system: "all",
   search: "",
-  sheet: { open: false, code: null, tab: "overview" },
+  manualSearch: "",
+  pinnedByPanel: {},
+  notesByPanel: {},
+  sheet: { open: false, code: null, tab: "overview", queue: [], queueLabel: "Marker dossier", trigger: null },
   input: { tab: "upload", upload: null, paste: null, manualCanon: {}, sex: "female", age: "" },
 };
 
@@ -220,6 +334,16 @@ const state = {
 
 function hasEncryptedLocked() {
   return !PERSONAL_SNAPSHOTS && !!ENCRYPTED_PERSONAL_SNAPSHOTS;
+}
+
+function snapshotKeys() {
+  return PERSONAL_SNAPSHOTS && typeof PERSONAL_SNAPSHOTS === "object" ? Object.keys(PERSONAL_SNAPSHOTS) : [];
+}
+
+function shortSnapshotLabel(snap, id) {
+  const raw = String(snap?.label || snap?.profile?.context || id || "").trim();
+  const base = raw.split("(")[0].trim();
+  return base || String(id || "Snapshot");
 }
 
 function b64ToBytes(b64) {
@@ -252,7 +376,8 @@ async function decryptPersonalSnapshots(passphrase) {
   );
   const jsonStr = new TextDecoder().decode(plainBuf);
   const parsed = JSON.parse(jsonStr);
-  if (!parsed?.latest?.values || !parsed?.aug05?.values) throw new Error("Invalid decrypted data.");
+  const keys = parsed && typeof parsed === "object" ? Object.keys(parsed) : [];
+  if (!keys.length || !parsed[keys[0]]?.values) throw new Error("Invalid decrypted data.");
   PERSONAL_SNAPSHOTS = parsed;
   store("session", SS_UNLOCKED, jsonStr);
   return parsed;
@@ -264,7 +389,8 @@ function restoreUnlockedSnapshots() {
     const raw = load("session", SS_UNLOCKED);
     if (!raw) return;
     const parsed = JSON.parse(raw);
-    if (parsed?.latest?.values && parsed?.aug05?.values) PERSONAL_SNAPSHOTS = parsed;
+    const keys = parsed && typeof parsed === "object" ? Object.keys(parsed) : [];
+    if (keys.length && parsed[keys[0]]?.values) PERSONAL_SNAPSHOTS = parsed;
   } catch (_) {}
 }
 
@@ -280,11 +406,28 @@ function loadUserSnapshot(snapId) {
   state.input.sex = snap.profile.sex === "male" ? "male" : "female";
   state.input.age = isNum(snap.profile.age) ? String(snap.profile.age) : "";
   state.input.manualCanon = { ...snap.values };
+  syncProfileInputs();
   if ($("#mob-manual-fields")?.children.length) refreshManualUnits();
 }
 
 function restoreUserPanel() {
   restoreUnlockedSnapshots();
+  state.pinnedByPanel = loadJson("session", SS_PINS, {});
+  state.notesByPanel = loadJson("session", SS_NOTES, {});
+
+  const savedBase = loadJson("session", SS_USER_BASELINE, null);
+  if (savedBase?.values && typeof savedBase.values === "object" && Object.keys(savedBase.values).length) {
+    const cleanBase = {};
+    for (const [k, v] of Object.entries(savedBase.values)) if (state.byCode[k] && isNum(v)) cleanBase[k] = Number(v);
+    if (Object.keys(cleanBase).length) {
+      state.userBaseline = {
+        values: cleanBase,
+        profile: savedBase.profile || {},
+        label: typeof savedBase.label === "string" && savedBase.label ? savedBase.label : "saved baseline",
+      };
+    }
+  }
+
   try {
     const raw = load("session", SS_USER);
     if (raw) {
@@ -303,13 +446,17 @@ function restoreUserPanel() {
             },
             snapshotId: state.userSnapshotId,
           };
+          state.input.sex = state.userPanel.profile.sex;
+          state.input.age = isNum(state.userPanel.profile.age) ? String(state.userPanel.profile.age) : "";
           state.input.manualCanon = { ...values };
           return;
         }
       }
     }
   } catch (_) {}
-  if (PERSONAL_SNAPSHOTS?.latest) loadUserSnapshot("latest");
+
+  const keys = snapshotKeys();
+  if (keys.length) loadUserSnapshot(keys[0]);
 }
 
 function openUnlock() {
@@ -328,26 +475,42 @@ function lockPersonalPanel() {
   PERSONAL_SNAPSHOTS = null;
   state.userPanel = null;
   state.userSnapshotId = null;
+  state.userBaseline = null;
   state.input.manualCanon = {};
   if ($("#mob-manual-fields")?.children.length) refreshManualUnits();
   store("session", SS_UNLOCKED, null);
   store("session", SS_USER, null);
+  store("session", SS_USER_BASELINE, null);
   buildPersonaChips();
   selectPersona(state.knowledge?.sample_personas?.[0]?.id || "ENDURANCE_ATHLETE");
 }
 
-// ─── Theme, Units & Panels ─────────────────────────────────────────────────
+// ─── Theme, Units, Storage Keys & Panels ───────────────────────────────────
+
+function activeTheme() {
+  const t = document.documentElement.dataset.theme;
+  if (t === "dark" || t === "light") return t;
+  return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function syncThemeMeta() {
+  const dark = activeTheme() === "dark";
+  const meta = $('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", dark ? THEME_COLOR_DARK : THEME_COLOR_LIGHT);
+}
 
 function toggleTheme() {
-  const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-  const next = cur === "dark" ? "light" : "dark";
+  const next = activeTheme() === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = next;
   store("local", LS_THEME, next);
+  syncThemeMeta();
+  haptic(6);
 }
 
 function syncUnitUI() {
   document.documentElement.dataset.units = state.units;
-  $("#mob-unit-toggle").textContent = state.units.toUpperCase();
+  const face = $("#mob-unit-toggle .pill-face") || $("#mob-unit-toggle");
+  if (face) face.textContent = state.units.toUpperCase();
 }
 
 function setUnits(u) {
@@ -356,15 +519,22 @@ function setUnits(u) {
   state.units = next;
   store("local", LS_UNITS, next);
   syncUnitUI();
+  haptic(6);
   if (state.knowledge) {
     render();
     refreshManualUnits();
-    if (state.input.paste) renderPreview(state.input.paste.parse);
+    if (state.input.paste) renderPreviewInto(state.input.paste.parse, pastePreviewEls());
+    if (state.input.upload) renderUploadPreview(state.input.upload.parse);
   }
 }
 
 function personaById(id) {
   return (state.knowledge?.sample_personas || []).find((p) => p.id === id) || null;
+}
+
+function currentPanelKey() {
+  if (state.personaId === "user") return state.userSnapshotId ? `user:${state.userSnapshotId}` : "user:custom";
+  return state.personaId || "default";
 }
 
 function currentPanel() {
@@ -385,6 +555,29 @@ function currentPanel() {
   };
 }
 
+function resolveBaselinePanel(panel) {
+  if (panel.id !== "user") return null;
+  const keys = snapshotKeys();
+  if (state.userSnapshotId && PERSONAL_SNAPSHOTS?.[state.userSnapshotId]) {
+    if (keys.length >= 2 && state.userSnapshotId === keys[0]) {
+      const baseKey = keys[1];
+      const baseSnap = PERSONAL_SNAPSHOTS[baseKey];
+      if (baseSnap?.values) {
+        return {
+          values: baseSnap.values,
+          profile: baseSnap.profile || panel.profile,
+          label: shortSnapshotLabel(baseSnap, baseKey),
+        };
+      }
+    }
+    return null;
+  }
+  if (state.userBaseline?.values && Object.keys(state.userBaseline.values).length) {
+    return state.userBaseline;
+  }
+  return null;
+}
+
 function selectPersona(id) {
   if (id === "user" && !state.userPanel) {
     if (hasEncryptedLocked()) openUnlock();
@@ -393,12 +586,20 @@ function selectPersona(id) {
   }
   if (id !== "user" && !personaById(id)) return;
   state.personaId = id;
+  state.selectedIndexId = null;
   store("session", SS_PERSONA, id);
   render();
 }
 
-function setPane(name) {
+function setPane(name, opts = {}) {
   if (!PANE_TITLES[name]) return;
+  const scr = $("#screen");
+  if (name === state.pane && !opts.force) {
+    scr.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
+    state.paneScroll[name] = 0;
+    return;
+  }
+  state.paneScroll[state.pane] = scr.scrollTop;
   state.pane = name;
   $("#pane-title").textContent = PANE_TITLES[name];
   for (const el of $$("#screen > .pane")) {
@@ -409,7 +610,135 @@ function setPane(name) {
   for (const b of $$("#mob-tabbar button[data-pane]")) {
     b.setAttribute("aria-selected", String(b.dataset.pane === name));
   }
-  $("#screen").scrollTop = 0;
+  if (name === "add") {
+    syncSaveBaselineToggle();
+    updateApplyState();
+  }
+  if (name === "brief") syncGpNoteInput();
+  scr.scrollTop = opts.scrollTop !== undefined ? opts.scrollTop : state.paneScroll[name] || 0;
+  requestAnimationFrame(() => {
+    syncScrollFade($("#mob-persona-switch"));
+    syncScrollFade($("#mob-delta-strip"));
+  });
+}
+
+// ─── Pinned Questions & GP Note State ──────────────────────────────────────
+
+function getPanelPins() {
+  const key = currentPanelKey();
+  const list = state.pinnedByPanel[key];
+  return Array.isArray(list) ? list : [];
+}
+
+function setPanelPins(list) {
+  const key = currentPanelKey();
+  state.pinnedByPanel[key] = list;
+  store("session", SS_PINS, JSON.stringify(state.pinnedByPanel));
+  syncBriefBadge();
+  renderBriefPane();
+  syncSheetPinButton();
+}
+
+function isQuestionPinned(markerCode, questionText) {
+  return getPanelPins().some((p) => p.code === markerCode && p.question === questionText);
+}
+
+function togglePinQuestion(markerCode, questionText) {
+  const pins = [...getPanelPins()];
+  const idx = pins.findIndex((p) => p.code === markerCode && p.question === questionText);
+  if (idx >= 0) pins.splice(idx, 1);
+  else pins.push({ code: markerCode, question: questionText });
+  setPanelPins(pins);
+  haptic(8);
+  return idx < 0;
+}
+
+function isMarkerPinned(code) {
+  return getPanelPins().some((p) => p.code === code);
+}
+
+function togglePinMarkerPrimary(code) {
+  const m = state.evalByCode[code];
+  if (!m) return;
+  const pins = getPanelPins();
+  if (pins.some((p) => p.code === code)) {
+    setPanelPins(pins.filter((p) => p.code !== code));
+    haptic(8);
+    return;
+  }
+  const firstQ = (m.clinician_questions || [])[0];
+  const qText = firstQ
+    ? au(firstQ)
+    : `Review ${au(m.short_name || m.name)} (${m.displayFormatted} ${prettyUnit(m.displayUnit)}) with my GP.`;
+  setPanelPins([...pins, { code, question: qText }]);
+  haptic(8);
+}
+
+function getPanelNote() {
+  const val = state.notesByPanel[currentPanelKey()];
+  return typeof val === "string" ? val : "";
+}
+
+function setPanelNote(text) {
+  state.notesByPanel[currentPanelKey()] = String(text || "");
+  store("session", SS_NOTES, JSON.stringify(state.notesByPanel));
+  syncGpNoteStateLabel();
+  renderBriefPane();
+}
+
+function syncGpNoteStateLabel() {
+  const el = $("#mob-gp-note-state");
+  if (!el) return;
+  el.textContent = getPanelNote().trim() ? "Added" : "Optional";
+}
+
+function syncGpNoteInput() {
+  const ta = $("#mob-brief-note");
+  if (ta && ta.value !== getPanelNote()) ta.value = getPanelNote();
+  syncGpNoteStateLabel();
+}
+
+function syncBriefBadge() {
+  const badge = $("#mob-brief-badge");
+  if (!badge || !state.report) return;
+  const sc = state.report.summaryCounts || {};
+  const flagged = (sc.watch || 0) + (sc.attention || 0) + (sc.critical || 0);
+  const pinned = getPanelPins().length;
+  const count = flagged + pinned;
+  if (!count) {
+    badge.hidden = true;
+    badge.textContent = "";
+    return;
+  }
+  badge.hidden = false;
+  badge.textContent = count > 99 ? "99+" : String(count);
+  badge.dataset.pinned = String(pinned > 0);
+}
+
+// ─── Scroll Fade Helper ────────────────────────────────────────────────────
+
+function syncScrollFade(el) {
+  if (!el) return;
+  const hasRight = el.scrollWidth - el.clientWidth - el.scrollLeft > 2;
+  el.classList.toggle("has-overflow-right", hasRight);
+}
+
+// ─── Delta Presentation Helpers ────────────────────────────────────────────
+
+function deltaTone(delta) {
+  if (!delta) return "neutral";
+  if (delta.transition === "entered_optimal" || delta.transition === "improved") return "positive";
+  if (delta.transition === "shifted_watch") return "watch";
+  if (delta.transition === "shifted_attention") return "attention";
+  if (delta.transition === "shifted_critical") return "critical";
+  return "neutral";
+}
+
+function deltaBadgeHTML(delta) {
+  if (!delta) return "";
+  if (delta.transition === "new") return `<span class="delta-badge" data-tone="neutral">New</span>`;
+  if (delta.direction === "flat") return `<span class="delta-badge" data-tone="neutral">Steady</span>`;
+  return `<span class="delta-badge" data-tone="${deltaTone(delta)}">${esc(delta.displayDeltaText)} from ${esc(delta.prevFormatted)}</span>`;
 }
 
 // ─── Render Views ──────────────────────────────────────────────────────────
@@ -419,16 +748,17 @@ function buildPersonaChips() {
   const personas = state.knowledge.sample_personas || [];
   const chips = personas.map((p) => {
     const label = PERSONA_LABELS[p.id] || p.id;
-    return `<button type="button" class="chip" data-persona="${esc(p.id)}" aria-pressed="false">${esc(label)}</button>`;
+    return `<button type="button" class="chip" data-persona="${esc(p.id)}" aria-pressed="false"><span class="chip-face">${esc(label)}</span></button>`;
   });
   const locked = hasEncryptedLocked() && !state.userPanel;
   const ownLabel = locked
     ? `<svg class="chip-lock-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>Founder Panel`
     : "Your Panel";
-  const ownChip = `<button type="button" class="chip chip-own" data-persona="user" aria-pressed="false"${state.userPanel ? ' data-loaded="true"' : ""}>${ownLabel}</button>`;
+  const ownChip = `<button type="button" class="chip chip-own" data-persona="user" aria-pressed="false"${state.userPanel ? ' data-loaded="true"' : ""}><span class="chip-face">${ownLabel}</span></button>`;
   if (state.userPanel || locked) chips.unshift(ownChip);
   else chips.push(ownChip);
   host.innerHTML = chips.join("");
+  requestAnimationFrame(() => syncScrollFade(host));
 }
 
 function generateHeadline() {
@@ -446,16 +776,16 @@ function generateHeadline() {
   return pool.length ? `${lead} ${pool.length} ${plural(pool.length, "system")} ${tail}.` : lead;
 }
 
-function markerChip(code) {
+function markerChip(code, extraAttrs = "") {
   const m = state.evalByCode[code];
   if (!m) {
     const meta = state.byCode[code];
-    return meta ? `<span class="marker-chip">${esc(au(meta.short_name || meta.name))}</span>` : "";
+    return meta ? `<span class="marker-chip is-missing">${esc(au(meta.short_name || meta.name))}</span>` : "";
   }
-  return `<button type="button" class="marker-chip" data-marker="${esc(m.code)}" data-status="${sevOf(m)}">${esc(au(m.short_name || m.name))} <b>${esc(m.displayFormatted)}</b></button>`;
+  return `<button type="button" class="marker-chip" data-marker="${esc(m.code)}" data-status="${sevOf(m)}"${extraAttrs}>${esc(au(m.short_name || m.name))} <b>${esc(m.displayFormatted)}</b></button>`;
 }
 
-function renderHeaderAndBar(panel) {
+function renderHeaderAndBar(panel, baseline) {
   for (const c of $$("#mob-persona-switch .chip")) {
     c.setAttribute("aria-pressed", String(c.dataset.persona === state.personaId));
     if (c.dataset.persona === "user") {
@@ -463,15 +793,51 @@ function renderHeaderAndBar(panel) {
       else c.removeAttribute("data-loaded");
     }
   }
+
   const snapBar = $("#mob-snapshot-bar");
-  const showSnap = panel.id === "user" && !!(state.userSnapshotId && PERSONAL_SNAPSHOTS?.[state.userSnapshotId]);
-  snapBar.hidden = !showSnap;
-  if (showSnap) {
-    for (const b of $$("#mob-snapshot-switch button[data-snapshot]")) {
-      b.setAttribute("aria-pressed", String(b.dataset.snapshot === state.userSnapshotId));
-    }
-    $("#mob-snapshot-context").textContent = panel.context;
+  const snapSwitch = $("#mob-snapshot-switch");
+  const compareBtn = $("#mob-compare-toggle");
+  const ctxEl = $("#mob-snapshot-context");
+
+  const keys = snapshotKeys();
+  const showSnapSwitch = panel.id === "user" && !!(state.userSnapshotId && PERSONAL_SNAPSHOTS?.[state.userSnapshotId] && keys.length >= 2);
+  const canCompare = !!baseline;
+  snapBar.hidden = !(showSnapSwitch || canCompare);
+
+  if (showSnapSwitch) {
+    snapSwitch.hidden = false;
+    snapSwitch.innerHTML = keys
+      .map((k) => {
+        const label = shortSnapshotLabel(PERSONAL_SNAPSHOTS[k], k);
+        const pressed = k === state.userSnapshotId;
+        return `<button type="button" data-snapshot="${esc(k)}" aria-pressed="${pressed}">${esc(label)}</button>`;
+      })
+      .join("");
+  } else {
+    snapSwitch.hidden = true;
+    snapSwitch.innerHTML = "";
   }
+
+  if (canCompare) {
+    compareBtn.hidden = false;
+    compareBtn.setAttribute("aria-pressed", String(state.compare));
+  } else {
+    compareBtn.hidden = true;
+  }
+
+  if (!snapBar.hidden) {
+    const ctxParts = [];
+    if (showSnapSwitch && panel.context) {
+      const paren = /\(([^)]+)\)/.exec(panel.context);
+      if (paren?.[1]) ctxParts.push(capFirst(paren[1].trim()));
+    } else if (panel.context && panel.context !== "Your results") {
+      ctxParts.push(panel.context);
+    }
+    if (canCompare && state.compare) ctxParts.push(`Comparing vs ${baseline.label}`);
+    ctxEl.textContent = ctxParts.join(" · ");
+    ctxEl.hidden = !ctxParts.length;
+  }
+
   const lockBtn = $("#mob-lock-btn");
   lockBtn.hidden = !(panel.id === "user" && !!ENCRYPTED_PERSONAL_SNAPSHOTS && !!PERSONAL_SNAPSHOTS);
 
@@ -484,12 +850,18 @@ function renderHeaderAndBar(panel) {
 function renderSummary() {
   const sc = state.report.summaryCounts;
   $("#mob-headline").textContent = generateHeadline();
+
   const tallies = [];
-  if (sc.optimal) tallies.push(["optimal", sc.optimal, "optimal"]);
-  if (sc.watch) tallies.push(["watch", sc.watch, "watch"]);
-  if (sc.attention) tallies.push(["attention", sc.attention, "attention"]);
-  if (sc.critical) tallies.push(["critical", sc.critical, "critical"]);
-  $("#mob-tallies").innerHTML = tallies.map(([s, n, l]) => `<span class="tally" data-status="${s}"><b>${n}</b> ${l}</span>`).join("");
+  if (sc.optimal) tallies.push(["optimal", sc.optimal, "optimal", "optimal"]);
+  if (sc.watch) tallies.push(["watch", sc.watch, "watch", "attention"]);
+  if (sc.attention) tallies.push(["attention", sc.attention, "attention", "attention"]);
+  if (sc.critical) tallies.push(["critical", sc.critical, "critical", "attention"]);
+  $("#mob-tallies").innerHTML = tallies
+    .map(
+      ([s, n, l, filterTarget]) =>
+        `<button type="button" class="tally" data-status="${s}" data-tally-filter="${filterTarget}" aria-label="View ${n} ${l} markers"><b>${n}</b> ${l}</button>`
+    )
+    .join("");
 
   const alerts = state.report.criticalAlerts || [];
   const critBanner = $("#mob-critical");
@@ -499,12 +871,49 @@ function renderSummary() {
     critBanner.hidden = false;
     $("#mob-critical-title").textContent = alerts.length === 1 ? "One result needs prompt review" : `${alerts.length} results need prompt review`;
     $("#mob-critical-body").textContent = "Contact your doctor or urgent care today. If unwell, call 000.";
-    $("#mob-critical-links").innerHTML = alerts.map((a) => markerChip(a.code)).join("");
+    $("#mob-critical-links").innerHTML = alerts.map((a) => markerChip(a.code, ' data-queue="critical"')).join("");
   }
 
-  const flagged = [...state.report.evaluatedMarkers]
-    .filter((m) => REVIEW.has(sevOf(m)))
-    .sort((a, b) => SEV_RANK[sevOf(b)] - SEV_RANK[sevOf(a)]);
+  // Longitudinal "Changed since baseline" strip
+  const deltaSec = $("#mob-delta-section");
+  const comp = state.comparison;
+  if (!comp?.hasComparison) {
+    deltaSec.hidden = true;
+  } else {
+    deltaSec.hidden = false;
+    $("#mob-delta-meta").textContent = state.baselineLabel ? `vs ${state.baselineLabel}` : "vs baseline";
+    $("#mob-delta-headline").textContent = au(comp.summary.headline || "");
+    const strip = $("#mob-delta-strip");
+    const changed = comp.summary.changed || [];
+    if (!changed.length) {
+      strip.hidden = true;
+      strip.innerHTML = "";
+    } else {
+      strip.hidden = false;
+      strip.innerHTML = changed
+        .map((d) => {
+          const tone = deltaTone(d);
+          const unit = prettyUnit(d.unit);
+          const dirText =
+            d.transition === "entered_optimal"
+              ? `${d.displayDeltaText} · Optimal`
+              : d.displayDeltaText;
+          return (
+            `<button type="button" class="delta-chip" role="listitem" data-marker="${esc(d.code)}" data-queue="changed" data-tone="${tone}">` +
+            `<span class="delta-chip-top"><span class="delta-chip-name">${esc(au(d.short_name || d.name))}</span>` +
+            `<span class="delta-chip-dir">${esc(dirText)}</span></span>` +
+            `<span class="delta-chip-vals">${esc(d.prevFormatted)} → <b>${esc(d.currentFormatted)}</b>${unit ? ` ${esc(unit)}` : ""}</span>` +
+            `</button>`
+          );
+        })
+        .join("");
+      requestAnimationFrame(() => syncScrollFade(strip));
+    }
+  }
+
+  // Needs review first (prioritised)
+  const prioritized = prioritizeMarkers(state.report.evaluatedMarkers, comp);
+  const flagged = prioritized.ranked.filter((m) => REVIEW.has(sevOf(m)));
   const revSec = $("#mob-review-section");
   if (!flagged.length) {
     revSec.hidden = true;
@@ -515,18 +924,26 @@ function renderSummary() {
       .map((m) => {
         const sev = sevOf(m);
         const unit = prettyUnit(m.displayUnit);
+        const delta = comp?.hasComparison ? comp.byCode[m.code] : null;
+        const spxOpts = { status: m.status };
+        if (delta && delta.direction !== "flat" && isNum(delta.prevValue)) {
+          spxOpts.previousValue = delta.prevValue;
+          spxOpts.previousStatus = delta.prevStatus;
+        }
         return (
-          `<button type="button" class="review-card" data-marker="${esc(m.code)}" data-status="${sev}">` +
+          `<button type="button" class="review-card" data-marker="${esc(m.code)}" data-queue="review" data-status="${sev}">` +
           `<div class="review-top"><span class="review-name">${esc(au(m.short_name || m.name))}</span>` +
           `<span class="review-val">${esc(m.displayFormatted)}<small>${esc(unit)}</small></span></div>` +
-          `<div class="review-sub"><span>${esc(DIRECTION[m.status] || PILL[sev])}</span><span class="status-pill" data-status="${sev}">${PILL[sev]}</span></div>` +
-          `<span aria-hidden="true">${renderSpectrumSVG(m.displayBand, m.displayValue, { status: m.status })}</span>` +
+          `<div class="review-sub"><span class="review-sub-left"><span>${esc(DIRECTION[m.status] || PILL[sev])}</span>${delta ? deltaBadgeHTML(delta) : ""}</span>` +
+          `<span class="status-pill" data-status="${sev}">${PILL[sev]}</span></div>` +
+          `<span aria-hidden="true">${renderSpectrumSVG(m.displayBand, m.displayValue, spxOpts)}</span>` +
           `</button>`
         );
       })
       .join("");
   }
 
+  // Cross-marker patterns
   const pats = (state.report.patterns || []).slice(0, 3);
   const patSec = $("#mob-patterns-section");
   if (!pats.length) {
@@ -539,14 +956,19 @@ function renderSummary() {
         const sev = SEV_RANK[p.severity] !== undefined ? p.severity : "unknown";
         const codes = (p.markers || []).filter((c) => state.evalByCode[c]);
         const title = PATTERN_TITLES[p.id] || capFirst(String(p.title || "").toLowerCase());
+        const steps = Array.isArray(p.mechanismSteps) && p.mechanismSteps.length ? p.mechanismSteps : null;
         return (
-          `<article class="pattern-card" data-status="${sev}">` +
+          `<article class="pattern-card" data-pattern-id="${esc(p.id)}" data-status="${sev}">` +
           `<div class="pattern-meta"><span>${codes.length} ${plural(codes.length, "marker")}</span><span class="status-pill" data-status="${sev}">${PILL[sev]}</span></div>` +
           `<h4 class="pattern-title">${esc(title)}</h4>` +
           `<p class="pattern-summary">${esc(au(p.summary))}</p>` +
-          `<div class="marker-links">${codes.map(markerChip).join("")}</div>` +
+          `<div class="marker-links">${codes.map((c) => markerChip(c, ` data-queue="pattern" data-pattern-id="${esc(p.id)}"`)).join("")}</div>` +
           `<details class="pattern-mechanism disclosure"><summary>How these connect</summary><div class="mechanism-body">` +
-          (p.mechanism ? `<p>${esc(au(p.mechanism))}</p>` : "") +
+          (steps
+            ? `<ol class="mech-steps">${steps.map((s) => `<li>${esc(au(s))}</li>`).join("")}</ol>`
+            : p.mechanism
+              ? `<p>${esc(au(p.mechanism))}</p>`
+              : "") +
           (p.clinicianAction ? `<p><strong>Discuss with GP:</strong> ${esc(au(p.clinicianAction))}</p>` : "") +
           `</div></details></article>`
         );
@@ -554,29 +976,96 @@ function renderSummary() {
       .join("");
   }
 
+  // Interactive derived indices grid
+  renderDerivedIndices();
+}
+
+function renderDerivedIndices() {
   const byId = Object.fromEntries((state.report.derivedIndices || []).map((d) => [d.id, d]));
-  const us = state.units === "us";
-  const cells = [
-    ["HOMA-IR", byId.HOMA_IR, (d) => fmt(d.value, 2), "", "Insulin sensitivity"],
-    ["TyG index", byId.TYG_INDEX, (d) => fmt(d.value, 2), "", "Triglyceride-glucose"],
-    ["TG / HDL", byId.TG_HDL_RATIO, (d) => (us || !isNum(d.molarValue) ? fmt(d.value, 2) : fmt(d.molarValue, 2)), us ? "" : "molar", "Particle balance"],
-    ["AST / ALT", byId.AST_ALT_RATIO, (d) => fmt(d.value, 2), "", "Liver/muscle ratio"],
-    ["CKD-EPI eGFR", byId.CKD_EPI_2021_EGFR, (d) => fmt(d.value, 0), "mL/min", "Filtration estimate"],
-  ];
-  $("#mob-indices-grid").innerHTML = cells
-    .map(([name, idx, valFn, unit, desc]) => {
-      if (!idx) {
-        return `<div class="index-cell" data-status="unknown"><dt class="index-name">${esc(name)}</dt><dd class="index-value">–</dd><dd class="index-note">Not enough inputs</dd></div>`;
-      }
+  const grid = $("#mob-indices-grid");
+
+  grid.innerHTML = INDEX_SPECS.map((spec) => {
+    const idx = byId[spec.id] || null;
+    const expanded = state.selectedIndexId === spec.id;
+    if (idx) {
+      const formatted = formatDerivedIndexValue(idx, state.units);
       const sev = SEV_RANK[idx.severity] !== undefined ? idx.severity : "unknown";
+      let shortUnit = "";
+      if (spec.id === "TG_HDL_RATIO") shortUnit = state.units === "si" ? "molar" : "ratio";
+      else if (spec.id === "CKD_EPI_2021_EGFR") shortUnit = "mL/min";
       return (
-        `<div class="index-cell" data-status="${sev}">` +
-        `<dt class="index-name"><span class="status-dot" data-status="${sev}"></span>${esc(name)}</dt>` +
-        `<dd class="index-value">${esc(valFn(idx))}${unit ? `<small>${esc(unit)}</small>` : ""}</dd>` +
-        `<dd class="index-note">${esc(desc)} · ${esc(PILL[sev])}</dd></div>`
+        `<button type="button" class="index-cell" role="listitem" data-index-id="${esc(spec.id)}" data-status="${sev}" aria-expanded="${expanded}">` +
+        `<span class="index-name"><span class="status-dot" data-status="${sev}"></span>${esc(spec.label)}</span>` +
+        `<span class="index-value">${esc(formatted.formatted)}${shortUnit ? `<small>${esc(shortUnit)}</small>` : ""}</span>` +
+        `<span class="index-note">${esc(spec.desc)} · ${esc(PILL[sev])}</span></button>`
       );
+    }
+    if (spec.id === "CKD_EPI_2021_EGFR" && state.evalByCode.EGFR) {
+      const m = state.evalByCode.EGFR;
+      const sev = sevOf(m);
+      return (
+        `<button type="button" class="index-cell" role="listitem" data-index-id="${esc(spec.id)}" data-status="${sev}" aria-expanded="${expanded}">` +
+        `<span class="index-name"><span class="status-dot" data-status="${sev}"></span>${esc(spec.label)}</span>` +
+        `<span class="index-value">${esc(m.displayFormatted)}<small>mL/min</small></span>` +
+        `<span class="index-note">Lab reported · ${esc(PILL[sev])}</span></button>`
+      );
+    }
+    return (
+      `<button type="button" class="index-cell" role="listitem" data-index-id="${esc(spec.id)}" data-status="unknown" aria-expanded="${expanded}">` +
+      `<span class="index-name"><span class="status-dot" data-status="unknown"></span>${esc(spec.label)}</span>` +
+      `<span class="index-value">–</span>` +
+      `<span class="index-note">Tap to see inputs needed</span></button>`
+    );
+  }).join("");
+
+  renderDerivedIndexDetail(byId);
+}
+
+function syncDerivedIndexExpanded() {
+  for (const cell of $$("#mob-indices-grid .index-cell[data-index-id]")) {
+    cell.setAttribute("aria-expanded", String(cell.dataset.indexId === state.selectedIndexId));
+  }
+  const byId = Object.fromEntries((state.report?.derivedIndices || []).map((d) => [d.id, d]));
+  renderDerivedIndexDetail(byId);
+}
+
+function renderDerivedIndexDetail(byId) {
+  const card = $("#mob-index-detail");
+  if (!state.selectedIndexId) {
+    card.hidden = true;
+    card.innerHTML = "";
+    return;
+  }
+  const idx = byId[state.selectedIndexId] || state.selectedIndexId;
+  const detail = getDerivedIndexDetail(idx, state.evalByCode, state.units);
+  const sev = SEV_RANK[detail.severity] !== undefined ? detail.severity : "unknown";
+  const valueLine = detail.available
+    ? `${detail.formattedValue}${detail.unit ? ` ${prettyUnit(detail.unit)}` : ""}`
+    : "Not calculated";
+
+  const inputChips = (detail.inputs || [])
+    .map((inp) => {
+      if (inp.present && state.evalByCode[inp.code]) {
+        return markerChip(inp.code, ` data-queue="index" data-index-id="${esc(detail.id)}"`);
+      }
+      return `<span class="marker-chip is-missing">${esc(au(inp.short_name || inp.name))} · missing</span>`;
     })
     .join("");
+
+  card.hidden = false;
+  card.innerHTML =
+    `<div class="index-detail-head">` +
+    `<div><h4 class="index-detail-title">${esc(au(detail.name))}</h4>` +
+    `<p class="index-detail-sub">${esc(valueLine)}${detail.available ? ` · ${esc(PILL[sev])}` : ""}</p></div>` +
+    `<button type="button" class="icon-btn" id="mob-index-close" aria-label="Close index detail"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>` +
+    `</div>` +
+    `<p class="prose">${esc(au(detail.whyItMatters))}</p>` +
+    (detail.interpretation ? `<p class="prose">${esc(au(detail.interpretation))}</p>` : "") +
+    `<dl class="index-detail-kv">` +
+    (detail.formula ? `<dt>Formula</dt><dd>${esc(au(detail.formula))}</dd>` : "") +
+    (detail.optimalRange ? `<dt>Optimal</dt><dd>${esc(au(detail.optimalRange))}</dd>` : "") +
+    `</dl>` +
+    (inputChips ? `<div class="marker-links">${inputChips}</div>` : "");
 }
 
 function renderSystemsPane() {
@@ -588,50 +1077,128 @@ function renderSystemsPane() {
   $("#mob-systems-strip").innerHTML = renderSystemsConstellationSVG(balances, { names: SYSTEM_NAMES, active: state.system });
 }
 
+function markerRowHTML(m, opts = {}) {
+  const sev = sevOf(m);
+  const unit = prettyUnit(m.displayUnit);
+  const comp = state.comparison;
+  const delta = comp?.hasComparison ? comp.byCode[m.code] : null;
+  const spxOpts = { status: m.status };
+  if (delta && delta.direction !== "flat" && isNum(delta.prevValue)) {
+    spxOpts.previousValue = delta.prevValue;
+    spxOpts.previousStatus = delta.prevStatus;
+  }
+  const midLeft = opts.showDistance && sev !== "optimal" && m.distanceToOptimalText
+    ? au(m.distanceToOptimalText)
+    : opts.showSystem
+      ? SYSTEM_NAMES[m.system_group_id] || ""
+      : "";
+  const showMid = Boolean(midLeft || delta);
+  return (
+    `<li><button type="button" class="marker-row" data-marker="${esc(m.code)}" data-queue="markers" data-status="${sev}" data-system="${esc(m.system_group_id)}">` +
+    `<span class="marker-row-top"><span class="marker-name">${esc(au(m.name))}</span>` +
+    `<span class="marker-reading-wrap"><span class="marker-reading">${esc(m.displayFormatted)}<small>${esc(unit)}</small></span></span></span>` +
+    (showMid
+      ? `<span class="marker-row-mid"><span>${esc(midLeft)}</span>${delta ? deltaBadgeHTML(delta) : ""}</span>`
+      : "") +
+    `<span class="marker-row-bot"><span class="spectrum-wrap" aria-hidden="true">${renderSpectrumSVG(m.displayBand, m.displayValue, spxOpts)}</span>` +
+    `<span class="status-pill" data-status="${sev}">${PILL[sev]}</span></span>` +
+    `</button></li>`
+  );
+}
+
 function renderMarkersPane() {
   const ms = state.report.evaluatedMarkers;
+  const comp = state.comparison;
+  const hasComp = !!comp?.hasComparison;
+
+  const changedSortBtn = $('#mob-sort button[data-sort="changed"]');
+  if (changedSortBtn) changedSortBtn.hidden = !hasComp;
+  if (!hasComp && state.sort === "changed") state.sort = "system";
+  for (const b of $$("#mob-sort button[data-sort]")) {
+    b.setAttribute("aria-pressed", String(b.dataset.sort === state.sort));
+  }
+
   state.searchText = new Map();
   for (const m of ms) {
     const meta = state.byCode[m.code] || {};
-    state.searchText.set(m.code, [m.name, au(m.name), m.short_name, m.plain_subtitle, ...(meta.aliases || []), SYSTEM_NAMES[m.system_group_id]].filter(Boolean).join(" | ").toLowerCase());
+    state.searchText.set(
+      m.code,
+      [m.name, au(m.name), m.short_name, m.plain_subtitle, ...(meta.aliases || []), SYSTEM_NAMES[m.system_group_id]]
+        .filter(Boolean)
+        .join(" | ")
+        .toLowerCase()
+    );
   }
-  const groups = SYSTEM_ORDER.map((id) => [id, ms.filter((m) => m.system_group_id === id)]).filter(([, l]) => l.length);
-  $("#mob-marker-groups").innerHTML = groups
-    .map(([id, list]) => {
-      const review = list.filter((m) => REVIEW.has(sevOf(m))).length;
-      const rows = list
-        .map((m) => {
-          const sev = sevOf(m);
-          const unit = prettyUnit(m.displayUnit);
-          return (
-            `<li><button type="button" class="marker-row" data-marker="${esc(m.code)}" data-status="${sev}" data-system="${esc(m.system_group_id)}">` +
-            `<span class="marker-row-top"><span class="marker-name">${esc(au(m.name))}</span>` +
-            `<span class="marker-reading">${esc(m.displayFormatted)}<small>${esc(unit)}</small></span></span>` +
-            `<span class="marker-row-bot"><span aria-hidden="true" style="flex:1">${renderSpectrumSVG(m.displayBand, m.displayValue, { status: m.status })}</span>` +
-            `<span class="status-pill" data-status="${sev}">${PILL[sev]}</span></span>` +
-            `</button></li>`
-          );
-        })
-        .join("");
-      return (
-        `<section class="system-group" data-system="${esc(id)}">` +
-        `<header class="group-head"><h3>${esc(SYSTEM_NAMES[id])}</h3><span class="group-meta">${list.length} · ${review ? `${review} review` : "all balanced"}</span></header>` +
-        `<ul class="marker-list">${rows}</ul></section>`
-      );
-    })
-    .join("");
+
+  const host = $("#mob-marker-groups");
+  if (state.sort === "priority") {
+    const ranked = prioritizeMarkers(ms, comp).ranked;
+    const review = ranked.filter((m) => REVIEW.has(sevOf(m))).length;
+    host.innerHTML =
+      `<section class="system-group" data-system="all">` +
+      `<header class="group-head"><h3>Ranked by priority</h3><span class="group-meta">${ranked.length} · ${review ? `${review} review` : "all balanced"}</span></header>` +
+      `<ul class="marker-list">${ranked.map((m) => markerRowHTML(m, { showDistance: true, showSystem: true })).join("")}</ul></section>`;
+  } else if (state.sort === "changed" && hasComp) {
+    const rankChange = (m) => {
+      const d = comp.byCode[m.code];
+      if (!d) return -1;
+      const tier =
+        d.transition === "shifted_critical"
+          ? 6
+          : d.transition === "shifted_attention"
+            ? 5
+            : d.transition === "shifted_watch"
+              ? 4
+              : d.transition === "entered_optimal"
+                ? 3
+                : d.transition === "improved"
+                  ? 2
+                  : d.direction !== "flat"
+                    ? 1
+                    : 0;
+      return tier * 1000 + Math.abs(d.pctDelta || 0);
+    };
+    const ordered = [...ms].sort((a, b) => rankChange(b) - rankChange(a));
+    const nChanged = (comp.summary.changed || []).length;
+    host.innerHTML =
+      `<section class="system-group" data-system="all">` +
+      `<header class="group-head"><h3>Sorted by change</h3><span class="group-meta">${nChanged} shifted · vs ${esc(state.baselineLabel || "baseline")}</span></header>` +
+      `<ul class="marker-list">${ordered.map((m) => markerRowHTML(m, { showSystem: true })).join("")}</ul></section>`;
+  } else {
+    const groups = SYSTEM_ORDER.map((id) => [id, ms.filter((m) => m.system_group_id === id)]).filter(([, l]) => l.length);
+    host.innerHTML = groups
+      .map(([id, list]) => {
+        const review = list.filter((m) => REVIEW.has(sevOf(m))).length;
+        return (
+          `<section class="system-group" data-system="${esc(id)}">` +
+          `<header class="group-head"><h3>${esc(SYSTEM_NAMES[id])}</h3><span class="group-meta">${list.length} · ${review ? `${review} review` : "all balanced"}</span></header>` +
+          `<ul class="marker-list">${list.map((m) => markerRowHTML(m)).join("")}</ul></section>`
+        );
+      })
+      .join("");
+  }
+
   applyFilters();
 }
 
 function applyFilters() {
   const q = state.search.trim().toLowerCase();
+  const clearBtn = $("#mob-search-clear");
+  if (clearBtn) clearBtn.hidden = !state.search.length;
+
+  const counts = { all: 0, attention: 0, optimal: 0 };
   let shown = 0;
   for (const row of $$("#mob-marker-groups .marker-row")) {
     const m = state.evalByCode[row.dataset.marker];
     const sev = sevOf(m);
-    const okF = state.filter === "all" || (state.filter === "attention" ? REVIEW.has(sev) : sev === "optimal");
     const okS = state.system === "all" || row.dataset.system === state.system;
     const okQ = !q || (state.searchText.get(row.dataset.marker) || "").includes(q);
+    if (okS && okQ) {
+      counts.all++;
+      if (REVIEW.has(sev)) counts.attention++;
+      if (sev === "optimal") counts.optimal++;
+    }
+    const okF = state.filter === "all" || (state.filter === "attention" ? REVIEW.has(sev) : sev === "optimal");
     const vis = okF && okS && okQ;
     row.parentElement.hidden = !vis;
     if (vis) shown++;
@@ -640,7 +1207,14 @@ function applyFilters() {
     grp.hidden = $$("li", grp).every((li) => li.hidden);
   }
   $("#mob-marker-empty").hidden = shown > 0;
-  for (const b of $$("#mob-filter button[data-filter]")) b.setAttribute("aria-pressed", String(b.dataset.filter === state.filter));
+  const emptyText = $("#mob-marker-empty-text");
+  if (emptyText) emptyText.textContent = q ? "No markers match that search." : "No markers match that filter.";
+
+  for (const b of $$("#mob-filter button[data-filter]")) {
+    b.setAttribute("aria-pressed", String(b.dataset.filter === state.filter));
+    const c = b.querySelector(".seg-count");
+    if (c) c.textContent = String(counts[b.dataset.filter] ?? 0);
+  }
   const sysBtn = $("#mob-sys-clear");
   if (state.system === "all") sysBtn.hidden = true;
   else {
@@ -649,72 +1223,515 @@ function applyFilters() {
   }
 }
 
-function refText(m) {
-  const b = m.displayBand || {};
-  const d = m.displayDecimals ?? 1;
-  if (isNum(b.lab_min) && isNum(b.lab_max)) return `${fmt(b.lab_min, d)}–${fmt(b.lab_max, d)}`;
-  if (isNum(b.lab_max)) return `< ${fmt(b.lab_max, d)}`;
-  if (isNum(b.lab_min)) return `> ${fmt(b.lab_min, d)}`;
-  return "–";
-}
+// ─── Doctor Brief ──────────────────────────────────────────────────────────
 
 function briefModel() {
   const r = state.report;
   const p = r.profile || {};
   const sc = r.summaryCounts;
-  const flagged = [...r.evaluatedMarkers].filter((m) => REVIEW.has(sevOf(m))).sort((a, b) => SEV_RANK[sevOf(b)] - SEV_RANK[sevOf(a)]);
+  const flagged = prioritizeMarkers(r.evaluatedMarkers, state.comparison).ranked.filter((m) => REVIEW.has(sevOf(m)));
   const date = new Date().toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
   const meta = `${date} · ${sexLabel(p.sex)}${isNum(p.age) ? `, ${p.age} y` : ""} · ${state.units.toUpperCase()} units`;
   const summary = `${sc.total} markers evaluated: ${sc.optimal} optimal, ${sc.watch} worth watching, ${sc.attention} flagged for review, ${sc.critical} urgent.`;
-  const qs = [];
+  const note = getPanelNote().trim();
+
+  // Merge user-pinned questions first, then top suggested questions
+  const pins = getPanelPins();
+  const questions = [];
   const seen = new Set();
+  for (const pin of pins) {
+    const clean = au(pin.question);
+    if (!seen.has(clean)) {
+      seen.add(clean);
+      questions.push({ text: clean, pinned: true, code: pin.code, rawQuestion: pin.question });
+    }
+  }
+  const targetMin = Math.max(5, questions.length);
   for (const m of flagged) {
     for (const q of m.clinician_questions || []) {
-      if (!seen.has(q) && qs.length < 5) {
-        seen.add(q);
-        qs.push(au(q));
+      const clean = au(q);
+      if (!seen.has(clean) && questions.length < targetMin) {
+        seen.add(clean);
+        questions.push({ text: clean, pinned: false, code: m.code, rawQuestion: q });
       }
     }
   }
-  if (!qs.length) qs.push(...DEFAULT_QUESTIONS);
+  if (!questions.length) {
+    for (const q of DEFAULT_QUESTIONS) questions.push({ text: q, pinned: false, code: null, rawQuestion: q });
+  }
+
+  const indices = (r.derivedIndices || []).map((i) => {
+    const f = formatDerivedIndexValue(i, state.units);
+    const shortUnit = i.id === "TG_HDL_RATIO" ? (state.units === "si" ? "molar" : "ratio") : i.id === "CKD_EPI_2021_EGFR" ? "mL/min" : "";
+    const briefTarget = String(f.optimalRange || "–")
+      .replace(/\s*\([^)]*\)/g, "")
+      .replace(/\s*mL\/min\/1\.73m²/gi, "")
+      .replace(/\s+–\s+/g, "–")
+      .trim();
+    return {
+      ...i,
+      formattedValue: f.formatted,
+      displayUnit: shortUnit,
+      optimalRange: f.optimalRange,
+      briefTarget: briefTarget || "–",
+    };
+  });
+
   const disclaimer = `${au(state.knowledge.disclaimer || "")} Prepared locally with Genesis Blood Intelligence Phone App.`;
-  return { meta, summary, flagged, indices: r.derivedIndices || [], questions: qs, disclaimer };
+  return { meta, summary, note, flagged, indices, questions, comparison: state.comparison, disclaimer };
 }
 
 function renderBriefPane() {
   const b = briefModel();
+  const comp = b.comparison;
+
   const rows = b.flagged
+    .map((m) => {
+      const refStr = formatBandRange(m.displayBand, m, state.units, { kind: "lab" });
+      const delta = comp?.hasComparison ? comp.byCode[m.code] : null;
+      const deltaSub =
+        delta && delta.direction !== "flat" && delta.prevFormatted
+          ? `<span class="brief-delta">${esc(delta.displayDeltaText)} (was ${esc(delta.prevFormatted)})</span>`
+          : "";
+      return (
+        `<tr>` +
+        `<td class="marker-col">${esc(au(m.short_name || m.name))}</td>` +
+        `<td class="num">${esc(m.displayFormatted)} ${esc(prettyUnit(m.displayUnit))}${deltaSub}</td>` +
+        `<td class="num ref-col">${esc(refStr)}</td>` +
+        `<td><span class="status-pill" data-status="${sevOf(m)}">${PILL[sevOf(m)]}</span></td>` +
+        `</tr>`
+      );
+    })
+    .join("");
+
+  const idxRows = b.indices
     .map(
-      (m) =>
-        `<tr><td>${esc(au(m.short_name || m.name))}</td><td class="num">${esc(m.displayFormatted)} ${esc(prettyUnit(m.displayUnit))}</td>` +
-        `<td class="num">${esc(refText(m))}</td><td><span class="status-pill" data-status="${sevOf(m)}">${PILL[sevOf(m)]}</span></td></tr>`
+      (i) =>
+        `<tr>` +
+        `<td class="marker-col">${esc(i.short_name || i.name)}</td>` +
+        `<td class="num">${esc(i.formattedValue)}${i.displayUnit ? ` ${esc(i.displayUnit)}` : ""}</td>` +
+        `<td class="num ref-col">${esc(au(i.briefTarget || "–"))}</td>` +
+        `<td><span class="status-pill" data-status="${i.severity}">${PILL[i.severity] || i.status}</span></td>` +
+        `</tr>`
     )
     .join("");
-  const idxRows = b.indices
-    .map((i) => `<tr><td>${esc(i.short_name || i.name)}</td><td class="num">${esc(fmt(i.value, i.decimals ?? 2))}</td><td><span class="status-pill" data-status="${i.severity}">${PILL[i.severity] || i.status}</span></td></tr>`)
+
+  const qHtml = b.questions
+    .map(
+      (q) =>
+        `<li><div class="brief-q-item"><span>${q.pinned ? `<span class="brief-q-pin">Pinned</span>` : ""}${esc(q.text)}</span>` +
+        (q.pinned
+          ? `<button type="button" class="brief-q-remove no-print" data-unpin-code="${esc(q.code || "")}" data-unpin-q="${esc(q.rawQuestion)}" aria-label="Unpin question">×</button>`
+          : "") +
+        `</div></li>`
+    )
     .join("");
+
   $("#mob-brief-sheet").innerHTML =
     `<header><h2 class="brief-title">Doctor visit brief</h2><p class="brief-meta">${esc(b.meta)}</p></header>` +
-    `<div class="brief-section"><h3>Summary</h3><p class="prose">${esc(b.summary)}</p></div>` +
-    `<div class="brief-section"><h3>Flagged markers</h3>${b.flagged.length ? `<table class="brief-table"><thead><tr><th>Marker</th><th>Result</th><th>Ref</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>` : `<p class="prose">All measured markers sit in optimal ranges.</p>`}</div>` +
-    (idxRows ? `<div class="brief-section"><h3>Derived indices</h3><table class="brief-table"><thead><tr><th>Index</th><th>Value</th><th>Status</th></tr></thead><tbody>${idxRows}</tbody></table></div>` : "") +
-    `<div class="brief-section"><h3>Questions to discuss</h3><ol class="brief-questions">${b.questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ol></div>` +
+    (b.note ? `<div class="brief-section"><h3>Context for my GP</h3><p class="brief-note-box">${esc(b.note)}</p></div>` : "") +
+    `<div class="brief-section"><h3>Summary</h3><p class="prose">${esc(b.summary)}</p>` +
+    (comp?.hasComparison && comp.summary.headline
+      ? `<p class="prose" style="margin-top:6px"><strong>Since ${esc(state.baselineLabel || "baseline")}:</strong> ${esc(au(comp.summary.headline))}</p>`
+      : "") +
+    `</div>` +
+    `<div class="brief-section"><h3>Flagged markers</h3>${
+      b.flagged.length
+        ? `<div class="brief-table-wrap"><table class="brief-table"><thead><tr><th>Marker</th><th>Result</th><th>Ref</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>`
+        : `<p class="prose">All measured markers sit in optimal ranges.</p>`
+    }</div>` +
+    (idxRows
+      ? `<div class="brief-section"><h3>Derived indices</h3><div class="brief-table-wrap"><table class="brief-table"><thead><tr><th>Index</th><th>Value</th><th>Target</th><th>Status</th></tr></thead><tbody>${idxRows}</tbody></table></div></div>`
+      : "") +
+    `<div class="brief-section"><h3>Questions to discuss</h3><ol class="brief-questions">${qHtml}</ol></div>` +
     `<footer class="brief-disclaimer">${esc(b.disclaimer)}</footer>`;
+}
+
+function buildBriefPlainText() {
+  const b = briefModel();
+  const comp = b.comparison;
+  const lines = ["Genesis Blood Intelligence — Doctor Visit Brief", b.meta, ""];
+  if (b.note) {
+    lines.push("Context for my GP:", b.note, "");
+  }
+  lines.push("Summary:", b.summary);
+  if (comp?.hasComparison && comp.summary.headline) {
+    lines.push(`Since ${state.baselineLabel || "baseline"}: ${au(comp.summary.headline)}`);
+  }
+  lines.push("");
+  if (b.flagged.length) {
+    lines.push("Flagged markers:");
+    for (const m of b.flagged) {
+      const refStr = formatBandRange(m.displayBand, m, state.units, { kind: "lab" });
+      const delta = comp?.hasComparison ? comp.byCode[m.code] : null;
+      const deltaPart = delta && delta.direction !== "flat" && delta.prevFormatted ? ` (${delta.displayDeltaText} from ${delta.prevFormatted})` : "";
+      lines.push(
+        `- ${au(m.name)}: ${m.displayFormatted} ${prettyUnit(m.displayUnit)}${deltaPart} | Ref: ${refStr} | ${PILL[sevOf(m)]}`
+      );
+    }
+    lines.push("");
+  } else {
+    lines.push("Flagged markers: None (all measured markers sit in optimal ranges).", "");
+  }
+  if (b.indices.length) {
+    lines.push("Derived indices:");
+    for (const i of b.indices) {
+      const unitPart = i.displayUnit ? ` ${i.displayUnit}` : "";
+      lines.push(`- ${i.short_name || i.name}: ${i.formattedValue}${unitPart} (Target: ${au(i.optimalRange || "–")}) | ${PILL[i.severity] || i.status}`);
+    }
+    lines.push("");
+  }
+  lines.push("Questions to discuss:");
+  b.questions.forEach((q, idx) => {
+    lines.push(`${idx + 1}. ${q.pinned ? "[Pinned] " : ""}${q.text}`);
+  });
+  lines.push("", b.disclaimer);
+  return lines.join("\n");
 }
 
 function render() {
   const panel = currentPanel();
   state.report = evaluatePanel(panel.values, panel.profile, state.knowledge, state.units);
   state.evalByCode = Object.fromEntries(state.report.evaluatedMarkers.map((m) => [m.code, m]));
-  renderHeaderAndBar(panel);
+
+  const baseline = resolveBaselinePanel(panel);
+  if (baseline && state.compare) {
+    state.baselineLabel = baseline.label || "baseline";
+    state.prevReport = evaluatePanel(baseline.values, baseline.profile || panel.profile, state.knowledge, state.units);
+    state.comparison = comparePanels(state.report, state.prevReport, state.knowledge);
+  } else {
+    state.baselineLabel = "";
+    state.prevReport = null;
+    state.comparison = null;
+  }
+
+  renderHeaderAndBar(panel, baseline);
   renderSummary();
   renderSystemsPane();
   renderMarkersPane();
+  syncGpNoteInput();
   renderBriefPane();
-  if (state.sheet.open && state.evalByCode[state.sheet.code]) fillSheet();
+  syncBriefBadge();
+  syncSaveBaselineToggle();
+
+  if (state.sheet.open) {
+    if (state.evalByCode[state.sheet.code]) {
+      state.sheet.queue = state.sheet.queue.filter((c) => !!state.evalByCode[c]);
+      if (!state.sheet.queue.includes(state.sheet.code)) state.sheet.queue = [state.sheet.code];
+      fillSheet();
+    } else {
+      closeSheet({ noFocus: true });
+    }
+  }
+}
+
+// ─── Dossier Panel Renderers (Desktop Content Parity) ──────────────────────
+
+function factorName(sentence) {
+  let best = null;
+  let bestAt = Infinity;
+  for (const [name, re] of FACTOR_RULES) {
+    const m = re.exec(sentence);
+    if (m && m.index < bestAt) {
+      best = name;
+      bestAt = m.index;
+    }
+  }
+  return best;
+}
+
+function worryCardHTML(m) {
+  const pre = m.pre_analytical_factors || [];
+  if (!pre.length) return "";
+  const grouped = new Map();
+  const extra = [];
+  for (const s of pre) {
+    const n = factorName(s);
+    if (n) grouped.set(n, [...(grouped.get(n) || []), s]);
+    else extra.push(s);
+  }
+  const items = FACTOR_RULES.filter(([n]) => grouped.has(n)).map(([n]) => [n, grouped.get(n).join(" ")]);
+  if (extra.length) items.push(["Also worth knowing", extra.join(" ")]);
+  return (
+    `<div class="dossier-block"><div class="worry-card"><h3 class="worry-title">Before you worry</h3>` +
+    `<p class="worry-intro">Results shift for ordinary reasons. Check these before reading too much into one number.</p>` +
+    `<ul class="factor-list">${items
+      .map(([n, note]) => `<li class="factor"><span class="factor-name">${esc(n)}</span><span>${esc(au(note))}</span></li>`)
+      .join("")}</ul></div></div>`
+  );
+}
+
+function overviewPanelHTML(m, meta) {
+  const interp = m.interpretation || {};
+  const parts = [];
+  const reading = [interp.headline ? `${au(interp.headline).replace(/[.\s]+$/, "")}.` : "", au(interp.meaning || "")]
+    .filter(Boolean)
+    .join(" ");
+  parts.push(`<div class="dossier-block"><p class="interpretation">${esc(reading || "No interpretation is available for this result.")}</p></div>`);
+
+  const worryHtml = worryCardHTML(m);
+  const flagged = REVIEW.has(sevOf(m));
+
+  // Elevate "Before you worry" ABOVE possible causes on flagged markers to defuse pre-analytical anxiety
+  if (flagged && worryHtml) parts.push(worryHtml);
+
+  if (interp.possible_factors?.length) {
+    const heading = m.status === "optimal" ? "What may be supporting this" : "What this may mean";
+    parts.push(
+      `<div class="dossier-block"><h3 class="block-title">${heading}</h3><ul class="plain-list">${interp.possible_factors
+        .map((f) => `<li>${esc(au(f))}</li>`)
+        .join("")}</ul></div>`
+    );
+  }
+
+  if (meta.what_it_measures) {
+    parts.push(`<div class="dossier-block"><h3 class="block-title">What it measures</h3><p class="prose">${esc(au(meta.what_it_measures))}</p></div>`);
+  }
+
+  if (!flagged && worryHtml) parts.push(worryHtml);
+  return parts.join("");
+}
+
+const extLink = (href, text, cls = "tag") =>
+  `<a class="${cls}" href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>`;
+
+const normOrganKey = (key) =>
+  String(key || "")
+    .toLowerCase()
+    .replace(/^(?:3d[-_](?:vh|allen)[-_][mf][-_]|bp3d[-_](?:vh[-_][mf][-_])?)/, "")
+    .replace(/-/g, "_");
+function organLabel(key) {
+  const k = normOrganKey(key);
+  return ORGAN_LABELS[k] || (k ? capFirst(k.replace(/_/g, " ")) : "");
+}
+function atlasOrganPhrase(key) {
+  return ATLAS_ORGAN_NAMES[key] || ATLAS_ORGAN_NAMES[normOrganKey(key)] || (organLabel(key) ? organLabel(key).toLowerCase() : "this system");
+}
+
+const isOrganScope = (x) => x && x.match_scope === "organ_system";
+function scopeNote(list) {
+  const organ = list.filter(isOrganScope).length;
+  if (!organ) return "";
+  return organ === list.length
+    ? "Mined for the organ system as a whole, not for this marker alone."
+    : "Items marked organ level are mined for the organ system as a whole, not for this marker alone.";
+}
+const organBadge = (x, list) =>
+  isOrganScope(x) && list.some((y) => !isOrganScope(y)) ? `<span class="evidence-id">organ level</span>` : "";
+
+function fmtFdr(fdr) {
+  const v = Number(fdr);
+  if (v === 0) return "FDR < 1e-16";
+  return `FDR ${v.toExponential(1)}`;
+}
+
+function biologyPanelHTML(m, meta) {
+  const bio = meta.mined_biology || {};
+  const parts = [];
+  const kv = [];
+  const organ = organLabel(meta.atlas_organ_key) || ORGAN_SYSTEM_NAMES[meta.organ_system_id] || "";
+  if (organ || meta.uberon_id) {
+    kv.push(
+      `<dt>Organ</dt><dd>${esc(organ)}${
+        meta.uberon_id
+          ? ` ${extLink(`https://www.ebi.ac.uk/ols4/ontologies/uberon/classes?obo_id=${encodeURIComponent(meta.uberon_id)}`, meta.uberon_id)}`
+          : ""
+      }</dd>`
+    );
+  }
+  if (bio.gene_symbol) kv.push(`<dt>Gene</dt><dd>${esc(bio.gene_symbol)}</dd>`);
+  if (bio.protein_name || bio.uniprot_id) {
+    kv.push(
+      `<dt>Protein</dt><dd>${esc(capFirst(bio.protein_name || ""))}${
+        bio.uniprot_id ? ` ${extLink(`https://www.uniprot.org/uniprotkb/${encodeURIComponent(bio.uniprot_id)}`, `UniProt ${bio.uniprot_id}`)}` : ""
+      }</dd>`
+    );
+  }
+  const pdb = (bio.pdb_structures || []).filter((s) => s.pdb_id && s.match_scope === "gene_direct");
+  if (pdb.length) {
+    kv.push(
+      `<dt>Structure</dt><dd>${pdb
+        .slice(0, 3)
+        .map((s) => extLink(`https://www.rcsb.org/structure/${encodeURIComponent(s.pdb_id)}`, `PDB ${s.pdb_id}`))
+        .join(" ")}</dd>`
+    );
+  }
+  let prose = bio.protein_summary ? String(bio.protein_summary).trim().split(/(?<=\.)\s+/).slice(0, 2).join(" ").trim() : "";
+  if (prose && !/[.!?]$/.test(prose)) prose += ".";
+  if (kv.length || prose) {
+    parts.push(
+      `<div class="dossier-block">${kv.length ? `<dl class="kv">${kv.join("")}</dl>` : ""}${
+        prose ? `<p class="prose" style="margin-top:8px">${esc(au(prose))}</p>` : ""
+      }</div>`
+    );
+  }
+
+  const rx = (bio.reactome_pathways || []).filter((p) => p.name).slice(0, 5);
+  if (rx.length) {
+    parts.push(
+      `<div class="dossier-block"><h3 class="block-title">Reactome pathways</h3>` +
+        (scopeNote(rx) ? `<p class="block-note">${esc(scopeNote(rx))}</p>` : "") +
+        `<ul class="evidence-list">${rx
+          .map(
+            (p) =>
+              `<li><span class="evidence-name">${esc(p.name)}${p.st_id ? `<span class="evidence-id">${esc(p.st_id)}</span>` : ""}${organBadge(p, rx)}</span>` +
+              (isNum(p.fdr) ? `<span class="metric-pill">${esc(fmtFdr(p.fdr))}</span>` : "") +
+              `</li>`
+          )
+          .join("")}</ul></div>`
+    );
+  }
+
+  const ot = (bio.open_targets_diseases || [])
+    .filter((d) => d.name)
+    .sort((a, b) => Number(isOrganScope(a)) - Number(isOrganScope(b)))
+    .slice(0, 5);
+  if (ot.length) {
+    parts.push(
+      `<div class="dossier-block"><h3 class="block-title">Open Targets disease associations</h3>` +
+        `<p class="block-note">${esc(`Population biology link, not a diagnosis.${scopeNote(ot) ? ` ${scopeNote(ot)}` : ""}`)}</p>` +
+        `<ul class="evidence-list">${ot
+          .map(
+            (d) =>
+              `<li><span class="evidence-name">${esc(capFirst(au(d.name)))}${organBadge(d, ot)}</span>${
+                isNum(d.overall_score) ? `<span class="metric-pill">score ${fmt(d.overall_score, 2)}</span>` : ""
+              }</li>`
+          )
+          .join("")}</ul></div>`
+    );
+  }
+
+  const drugs = bio.chembl_drugs || [];
+  if (drugs.length) {
+    const classesOf = (list) => [...new Set(list.map((d) => d.mechanism_summary || d.name).filter(Boolean))].slice(0, 8);
+    const tagRow = (list) =>
+      `<div class="tag-row">${classesOf(list).map((c) => `<span class="tag">${esc(capFirst(String(c).toLowerCase()))}</span>`).join("")}</div>`;
+    const direct = drugs.filter((d) => !isOrganScope(d));
+    const organLevel = drugs.filter(isOrganScope);
+    let body;
+    if (direct.length && organLevel.length) {
+      body = tagRow(direct) + `<p class="block-note" style="margin-top:8px">${esc(scopeNote(drugs))}</p>` + tagRow(organLevel);
+    } else {
+      body = (scopeNote(drugs) ? `<p class="block-note">${esc(scopeNote(drugs))}</p>` : "") + tagRow(drugs);
+    }
+    parts.push(`<div class="dossier-block"><h3 class="block-title">ChEMBL drug classes</h3>${body}</div>`);
+  }
+
+  const cascade = (bio.dysfunction_cascades || [])[0];
+  const axis = (bio.inter_organ_axes || [])[0];
+  let card = "";
+  if (cascade || axis) {
+    const steps = cascade
+      ? [
+          ["Trigger.", cascade.molecular_trigger],
+          ["In the cell.", cascade.cellular_dysfunction],
+          ["In the organ.", cascade.organ_hemodynamic_defect],
+          ["What people notice.", cascade.clinical_manifestation],
+        ].filter(([, t]) => t)
+      : [];
+    const axisTags = axis
+      ? [ORGAN_SYSTEM_NAMES[axis.source_organ_system_id], ORGAN_SYSTEM_NAMES[axis.target_organ_system_id]].filter(Boolean)
+      : [];
+    card =
+      `<div class="cascade-card"><h3 class="block-title">Dysfunction cascade</h3>` +
+      (cascade?.name ? `<p class="block-note">${esc(au(cascade.name))}. A textbook example from this organ system, not a reading of your result.</p>` : "") +
+      (steps.length ? `<ol class="cascade">${steps.map(([l, t]) => `<li><strong>${esc(l)}</strong> ${esc(au(t))}</li>`).join("")}</ol>` : "") +
+      (axisTags.length >= 2
+        ? `<div class="axis"><span class="axis-label">Inter-organ axis</span>${axisTags.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>`
+        : "") +
+      `</div>`;
+  }
+
+  const organPhrase = atlasOrganPhrase(meta.atlas_organ_key);
+  const atlasHref = `../?${new URLSearchParams({ sys: meta.organ_system_id || "", struct: meta.uberon_id || "" }).toString()}`;
+  const cta =
+    `<a class="btn btn-primary btn-block cta-atlas" href="${esc(atlasHref)}">Explore ${esc(organPhrase)} in 3D Atlas ` +
+    `<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>`;
+  parts.push(`<div class="dossier-block">${card}${cta}</div>`);
+  return parts.join("");
+}
+
+function clinicianPanelHTML(m) {
+  const parts = [];
+  const qs = m.clinician_questions || [];
+  if (qs.length) {
+    parts.push(
+      `<div class="dossier-block"><h3 class="block-title">Questions for your GP</h3>` +
+        `<p class="block-note">Tap any question to pin it directly to your Doctor Brief.</p>` +
+        `<div class="q-pin-list">${qs
+          .map((rawQ) => {
+            const q = au(rawQ);
+            const pinned = isQuestionPinned(m.code, q);
+            return (
+              `<label class="q-pin-row" data-pinned="${pinned}">` +
+              `<input type="checkbox" class="q-pin-check" data-pin-marker="${esc(m.code)}" data-pin-q="${esc(q)}"${pinned ? " checked" : ""}>` +
+              `<span class="q-pin-text">${esc(q)}</span>` +
+              `<span class="q-pin-tag">${pinned ? "Pinned" : "Pin"}</span>` +
+              `</label>`
+            );
+          })
+          .join("")}</div></div>`
+    );
+  }
+  const paired = (m.paired_followup_tests || []).filter((c) => state.byCode[c] && c !== m.code);
+  if (paired.length) {
+    parts.push(
+      `<div class="dossier-block"><h3 class="block-title">Commonly paired follow-up labs</h3><div class="marker-links">${paired
+        .map((c) => markerChip(c, ' data-queue="paired"'))
+        .join("")}</div></div>`
+    );
+  }
+  if (m.lifestyle_levers?.length) {
+    parts.push(
+      `<div class="dossier-block"><h3 class="block-title">Modifiable levers</h3><ul class="plain-list">${m.lifestyle_levers
+        .map((l) => `<li>${esc(au(l))}</li>`)
+        .join("")}</ul></div>`
+    );
+  }
+  return parts.join("") || `<div class="dossier-block"><p class="prose">No clinician notes are available for this marker.</p></div>`;
+}
+
+function sourcesPanelHTML(m, meta) {
+  const bio = meta.mined_biology || {};
+  const used = new Set(["CLINICAL_REFERENCE_GUIDANCE"]);
+  if ((bio.reactome_pathways || []).length) used.add("REACTOME");
+  if ((bio.open_targets_diseases || []).length) used.add("OPEN_TARGETS");
+  if ((bio.chembl_drugs || []).length) used.add("CHEMBL");
+  if ((bio.pdb_structures || []).some((s) => s.match_scope === "gene_direct")) used.add("RCSB_PDB");
+  if (bio.uniprot_id || bio.protein_name) used.add("UNIPROT_SWISSPROT");
+  if (meta.uberon_id) used.add("NIH_HRA_ASCTB");
+  if ((bio.dysfunction_cascades || []).length || (bio.inter_organ_axes || []).length || bio.v1_clinical_record) {
+    used.add("HUMAN_PHYSIOLOGY_V1");
+  }
+  const badges = (state.knowledge.provenance_sources || [])
+    .filter((s) => used.has(s.source_id))
+    .map((s) => {
+      const info = SOURCE_INFO[s.source_id] || { name: s.name, href: null };
+      const mined = s.ingested_at ? ` · mined ${String(s.ingested_at).slice(0, 7)}` : "";
+      const metaTxt = `${s.version_or_release || ""}${mined}`.replace(/^ · /, "");
+      const inner = `<span class="source-name">${esc(info.name)}</span>${metaTxt ? `<span class="source-meta">${esc(metaTxt)}</span>` : ""}`;
+      return info.href
+        ? `<a class="source-badge" href="${esc(info.href)}" target="_blank" rel="noopener">${inner}</a>`
+        : `<span class="source-badge">${inner}</span>`;
+    })
+    .join("");
+  return (
+    `<div class="dossier-block"><h3 class="block-title">Sources cited for this marker</h3><div class="provenance">${badges}</div></div>` +
+    `<div class="dossier-block"><h3 class="block-title">Clinical notice</h3>` +
+    `<p class="prose">${esc(au(state.knowledge.disclaimer || ""))}</p>` +
+    `<p class="prose" style="margin-top:8px">Ranges shown are typical adult values for the selected sex. Your laboratory's own reference interval takes precedence.</p></div>`
+  );
 }
 
 // ─── Bottom Sheet Dossier ──────────────────────────────────────────────────
+
+function syncSheetPinButton() {
+  const pinBtn = $("#sheet-pin");
+  if (!pinBtn || !state.sheet.code) return;
+  const pinned = isMarkerPinned(state.sheet.code);
+  pinBtn.setAttribute("aria-pressed", String(pinned));
+  pinBtn.textContent = pinned ? "Pinned ✓" : "Pin to Brief";
+}
 
 function fillSheet() {
   const m = state.evalByCode[state.sheet.code];
@@ -722,6 +1739,7 @@ function fillSheet() {
   if (!m || !meta) return;
   const sev = sevOf(m);
   $("#marker-sheet").dataset.status = sev;
+  $("#sheet-queue-label").textContent = state.sheet.queueLabel || "Marker dossier";
   $("#sheet-system").textContent = SYSTEM_NAMES[m.system_group_id] || "";
   $("#sheet-title").textContent = au(m.name);
   $("#sheet-sub").textContent = au(m.plain_subtitle || "");
@@ -733,103 +1751,354 @@ function fillSheet() {
 
   const siVal = fmt(m.canonicalValue, meta.si.decimals);
   const usVal = fmt(convertValue(m.code, m.canonicalValue, "si", "us", meta), meta.us.decimals);
-  $("#sheet-equiv").innerHTML = `<span data-units="si"><i>SI</i>${esc(siVal)} ${esc(prettyUnit(meta.si.unit))}</span><span data-units="us"><i>US</i>${esc(usVal)} ${esc(prettyUnit(meta.us.unit))}</span>`;
+  $("#sheet-equiv").innerHTML =
+    `<span data-units="si"><i>SI</i>${esc(siVal)} ${esc(prettyUnit(meta.si.unit))}</span>` +
+    `<span data-units="us"><i>US</i>${esc(usVal)} ${esc(prettyUnit(meta.us.unit))}</span>`;
 
-  const geom = computeSpectrumGeometry(m.displayBand, m.displayValue, { status: m.status });
+  const delta = state.comparison?.hasComparison ? state.comparison.byCode[m.code] : null;
+  const spxOpts = { status: m.status };
+  if (delta && delta.direction !== "flat" && isNum(delta.prevValue)) {
+    spxOpts.previousValue = delta.prevValue;
+    spxOpts.previousStatus = delta.prevStatus;
+  }
+
+  const geom = computeSpectrumGeometry(m.displayBand, m.displayValue, spxOpts);
   const dec = m.displayDecimals ?? 1;
   $("#sheet-spectrum").innerHTML =
     renderSpectrumFlagHTML(geom, m.displayFormatted) +
-    renderSpectrumSVG(m.displayBand, m.displayValue, { size: "lg", status: m.status, geometry: geom }) +
+    renderSpectrumSVG(m.displayBand, m.displayValue, { size: "lg", geometry: geom, ...spxOpts }) +
     renderSpectrumScaleHTML(geom, (v) => fmtTrim(v, dec)) +
-    renderSpectrumLegendHTML(geom);
+    renderSpectrumLegendHTML(geom) +
+    renderSpectrumRangeSummaryHTML(geom, m.displayBand, (v) => fmtTrim(v, dec), prettyUnit(m.displayUnit), m.status);
 
-  const bio = meta.mined_biology || {};
-  const interp = m.interpretation || {};
+  // Longitudinal "Since baseline" block
+  const deltaBox = $("#sheet-delta-box");
+  if (delta) {
+    const unit = prettyUnit(delta.unit);
+    const pctPart = isNum(delta.pctDelta) && delta.direction !== "flat" ? ` (${delta.pctDelta > 0 ? "+" : ""}${delta.pctDelta}%)` : "";
+    const valsLine =
+      delta.transition === "new"
+        ? `New in this panel`
+        : `${delta.prevFormatted} → ${delta.currentFormatted}${unit ? ` ${unit}` : ""} · ${delta.displayDeltaText}${pctPart}`;
+    deltaBox.hidden = false;
+    deltaBox.innerHTML =
+      `<div class="sheet-delta-top">` +
+      `<span class="sheet-delta-label">Since ${esc(state.baselineLabel || "baseline")}</span>` +
+      `<span class="sheet-delta-vals">${esc(valsLine)}</span>` +
+      `</div>` +
+      `<p class="sheet-delta-summary">${esc(au(delta.summaryLine || ""))}</p>`;
+  } else {
+    deltaBox.hidden = true;
+    deltaBox.innerHTML = "";
+  }
+
   const tab = state.sheet.tab;
   for (const b of $$("#sheet-tabs [data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
 
   let html = "";
-  if (tab === "overview") {
-    const reading = [interp.headline ? `${au(interp.headline).replace(/[.\s]+$/, "")}.` : "", au(interp.meaning || "")].filter(Boolean).join(" ");
-    html += `<div class="dossier-block"><p class="interpretation">${esc(reading)}</p></div>`;
-    if (meta.what_it_measures) html += `<div class="dossier-block"><h3 class="block-title">What it measures</h3><p class="prose">${esc(au(meta.what_it_measures))}</p></div>`;
-    if (interp.possible_factors?.length) {
-      html += `<div class="dossier-block"><h3 class="block-title">${m.status === "optimal" ? "Supporting factors" : "What this may mean"}</h3><ul class="plain-list">${interp.possible_factors.map((f) => `<li>${esc(au(f))}</li>`).join("")}</ul></div>`;
-    }
-    if (m.pre_analytical_factors?.length) {
-      html += `<div class="dossier-block"><div class="worry-card"><h3 class="block-title">Ordinary reasons results shift</h3><ul class="factor-list">${m.pre_analytical_factors.map((f) => `<li>${esc(au(f))}</li>`).join("")}</ul></div></div>`;
-    }
-  } else if (tab === "biology") {
-    html += `<div class="dossier-block"><dl class="kv">${meta.uberon_id ? `<dt>UBERON</dt><dd>${esc(meta.uberon_id)}</dd>` : ""}${bio.gene_symbol ? `<dt>Gene</dt><dd>${esc(bio.gene_symbol)}</dd>` : ""}${bio.uniprot_id ? `<dt>UniProt</dt><dd>${esc(bio.uniprot_id)}</dd>` : ""}</dl>${bio.protein_summary ? `<p class="prose" style="margin-top:8px">${esc(au(bio.protein_summary))}</p>` : ""}</div>`;
-    if (bio.reactome_pathways?.length) {
-      html += `<div class="dossier-block"><h3 class="block-title">Reactome pathways</h3><ul class="plain-list">${bio.reactome_pathways.slice(0, 5).map((p) => `<li>${esc(p.name)} (${esc(p.st_id)})</li>`).join("")}</ul></div>`;
-    }
-    if (bio.open_targets_diseases?.length) {
-      html += `<div class="dossier-block"><h3 class="block-title">Open Targets links</h3><ul class="plain-list">${bio.open_targets_diseases.slice(0, 4).map((d) => `<li>${esc(capFirst(au(d.name)))}</li>`).join("")}</ul></div>`;
-    }
-    const cas = (bio.dysfunction_cascades || [])[0];
-    if (cas) {
-      html += `<div class="dossier-block"><div class="cascade-card"><h3 class="block-title">${esc(au(cas.name || "Dysfunction cascade"))}</h3><ol class="cascade">${[cas.molecular_trigger, cas.cellular_dysfunction, cas.organ_hemodynamic_defect].filter(Boolean).map((s) => `<li>${esc(au(s))}</li>`).join("")}</ol></div></div>`;
-    }
-  } else if (tab === "clinician") {
-    if (m.clinician_questions?.length) {
-      html += `<div class="dossier-block"><h3 class="block-title">Questions for your GP</h3><ol class="question-list">${m.clinician_questions.map((q) => `<li>${esc(au(q))}</li>`).join("")}</ol></div>`;
-    }
-    const paired = (m.paired_followup_tests || []).filter((c) => state.byCode[c] && c !== m.code);
-    if (paired.length) {
-      html += `<div class="dossier-block"><h3 class="block-title">Paired follow-up labs</h3><div class="marker-links">${paired.map(markerChip).join("")}</div></div>`;
-    }
-    if (m.lifestyle_levers?.length) {
-      html += `<div class="dossier-block"><h3 class="block-title">Modifiable levers</h3><ul class="plain-list">${m.lifestyle_levers.map((l) => `<li>${esc(au(l))}</li>`).join("")}</ul></div>`;
-    }
-  } else {
-    const badges = (state.knowledge.provenance_sources || []).map((s) => `<span class="source-badge">${esc(SOURCE_INFO[s.source_id] || s.name)}</span>`).join("");
-    html += `<div class="dossier-block"><h3 class="block-title">Data sources</h3><div class="provenance">${badges}</div></div>`;
-    html += `<div class="dossier-block"><p class="prose">${esc(au(state.knowledge.disclaimer || ""))}</p></div>`;
-  }
+  if (tab === "overview") html = overviewPanelHTML(m, meta);
+  else if (tab === "biology") html = biologyPanelHTML(m, meta);
+  else if (tab === "clinician") html = clinicianPanelHTML(m);
+  else html = sourcesPanelHTML(m, meta);
   $("#sheet-panel").innerHTML = html;
 
-  const visibleCodes = $$("#mob-marker-groups .marker-row").filter((r) => !r.parentElement.hidden).map((r) => r.dataset.marker);
-  const idx = visibleCodes.indexOf(m.code);
-  $("#sheet-pos").textContent = idx >= 0 ? `${idx + 1} of ${visibleCodes.length}` : "";
+  const queue = state.sheet.queue.length ? state.sheet.queue : [m.code];
+  const idx = queue.indexOf(m.code);
+  $("#sheet-pos").textContent = idx >= 0 ? `${idx + 1} / ${queue.length}` : "";
   $("#sheet-prev").disabled = idx <= 0;
-  $("#sheet-next").disabled = idx < 0 || idx >= visibleCodes.length - 1;
+  $("#sheet-next").disabled = idx < 0 || idx >= queue.length - 1;
+  syncSheetPinButton();
 }
 
-function openSheet(code) {
+function queueForTrigger(trig, code) {
+  const qKind = trig?.dataset?.queue || "";
+  if (qKind === "review") {
+    return {
+      queue: $$("#mob-review-list .review-card").map((el) => el.dataset.marker).filter((c) => state.evalByCode[c]),
+      label: "Needs review",
+    };
+  }
+  if (qKind === "changed") {
+    return {
+      queue: $$("#mob-delta-strip .delta-chip").map((el) => el.dataset.marker).filter((c) => state.evalByCode[c]),
+      label: "Changed since baseline",
+    };
+  }
+  if (qKind === "pattern") {
+    const card = trig.closest(".pattern-card");
+    const codes = card ? $$("[data-marker]", card).map((el) => el.dataset.marker).filter((c) => state.evalByCode[c]) : [code];
+    return { queue: [...new Set(codes)], label: "Pattern markers" };
+  }
+  if (qKind === "critical") {
+    const codes = $$("#mob-critical-links [data-marker]").map((el) => el.dataset.marker).filter((c) => state.evalByCode[c]);
+    return { queue: [...new Set(codes)], label: "Urgent review" };
+  }
+  if (qKind === "index") {
+    const codes = $$("#mob-index-detail [data-marker]").map((el) => el.dataset.marker).filter((c) => state.evalByCode[c]);
+    return { queue: [...new Set(codes)], label: "Index inputs" };
+  }
+  if (qKind === "paired") {
+    if (state.sheet.queue.includes(code)) return { queue: state.sheet.queue, label: state.sheet.queueLabel };
+    const parent = trig.closest(".marker-links");
+    const codes = parent ? $$("[data-marker]", parent).map((el) => el.dataset.marker).filter((c) => state.evalByCode[c]) : [code];
+    return { queue: [...new Set(codes)], label: "Paired follow-up labs" };
+  }
+  const visible = $$("#mob-marker-groups .marker-row")
+    .filter((r) => !r.parentElement.hidden && !r.closest(".system-group")?.hidden)
+    .map((r) => r.dataset.marker)
+    .filter((c) => state.evalByCode[c]);
+  if (visible.includes(code)) return { queue: visible, label: "Every marker" };
+  return { queue: state.report.evaluatedMarkers.map((m) => m.code), label: "All markers" };
+}
+
+function openSheet(code, opts = {}) {
   if (!state.evalByCode[code]) return;
+  const wasOpen = state.sheet.open;
+  if (!wasOpen) state.sheet.trigger = opts.trigger || document.activeElement;
+  if (Array.isArray(opts.queue) && opts.queue.length) {
+    state.sheet.queue = opts.queue.filter((c) => !!state.evalByCode[c]);
+    state.sheet.queueLabel = opts.queueLabel || state.sheet.queueLabel;
+  } else if (!wasOpen || opts.trigger) {
+    const resolved = queueForTrigger(opts.trigger, code);
+    state.sheet.queue = resolved.queue.includes(code) ? resolved.queue : [code];
+    state.sheet.queueLabel = resolved.label;
+  }
+  if (!state.sheet.queue.includes(code)) state.sheet.queue = [code];
+
   state.sheet.code = code;
   state.sheet.open = true;
   fillSheet();
   $("#sheet-scroll").scrollTop = 0;
+
   const s = $("#marker-sheet");
+  const bd = $("#sheet-backdrop");
+  s.classList.remove("is-dragging");
+  s.style.transform = "";
+  bd.style.opacity = "";
   s.classList.add("is-open");
-  $("#sheet-backdrop").classList.add("is-open");
+  bd.classList.add("is-open");
   s.removeAttribute("inert");
   s.setAttribute("aria-hidden", "false");
+  if (!wasOpen) s.focus({ preventScroll: true });
 }
 
-function closeSheet() {
+function closeSheet(opts = {}) {
   if (!state.sheet.open) return;
   state.sheet.open = false;
   const s = $("#marker-sheet");
+  const bd = $("#sheet-backdrop");
+  s.classList.remove("is-dragging");
+  s.style.transform = "";
+  bd.style.opacity = "";
   s.classList.remove("is-open");
-  $("#sheet-backdrop").classList.remove("is-open");
+  bd.classList.remove("is-open");
   s.setAttribute("inert", "");
   s.setAttribute("aria-hidden", "true");
+  if (!opts.noFocus && state.sheet.trigger?.isConnected) {
+    state.sheet.trigger.focus({ preventScroll: true });
+  }
 }
 
-// ─── Input Controls ────────────────────────────────────────────────────────
+function stepSheet(dir) {
+  const queue = state.sheet.queue;
+  const i = queue.indexOf(state.sheet.code);
+  const next = queue[i + dir];
+  if (i < 0 || !next) return;
+  haptic(6);
+  openSheet(next, { queue, queueLabel: state.sheet.queueLabel });
+}
+
+function focusables(root) {
+  return $$(
+    'a[href], button:not([disabled]), summary, input:not([disabled]), textarea, select, [tabindex]:not([tabindex="-1"])',
+    root
+  ).filter((el) => el.tabIndex >= 0 && !el.closest("[hidden]") && el.getClientRects().length > 0);
+}
+
+function onSheetKeydown(e) {
+  if (!state.sheet.open) return;
+  if (document.querySelector("dialog[open]")) return;
+  const sheet = $("#marker-sheet");
+  if (e.key === "Escape") {
+    e.preventDefault();
+    closeSheet();
+    return;
+  }
+  if (e.key === "Tab") {
+    const list = focusables(sheet);
+    if (!list.length) return;
+    const first = list[0];
+    const last = list[list.length - 1];
+    const active = document.activeElement;
+    if (!sheet.contains(active)) {
+      e.preventDefault();
+      first.focus();
+    } else if (e.shiftKey && (active === first || active === sheet)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && active === last) {
+      e.preventDefault();
+      first.focus();
+    }
+    return;
+  }
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    const t = e.target;
+    if (t.closest?.('[role="tablist"]') || t.matches?.("input, textarea, select")) return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    stepSheet(e.key === "ArrowLeft" ? -1 : 1);
+  }
+}
+
+function wireSheetGestures() {
+  const dragZone = $("#sheet-drag-zone");
+  const sheet = $("#marker-sheet");
+  const backdrop = $("#sheet-backdrop");
+  if (dragZone && sheet && backdrop) {
+    let activeId = null;
+    let startY = 0;
+    let startT = 0;
+    let lastY = 0;
+    let lastT = 0;
+    let moved = false;
+
+    const finishDrag = (e, cancelled) => {
+      if (activeId === null || (e && e.pointerId !== activeId)) return;
+      try {
+        dragZone.releasePointerCapture(activeId);
+      } catch (_) {}
+      activeId = null;
+      const dy = e ? Math.max(0, e.clientY - startY) : 0;
+      const now = performance.now();
+      const instVel = e ? (e.clientY - lastY) / Math.max(1, now - lastT) : 0;
+      const avgVel = dy / Math.max(1, now - startT);
+      sheet.classList.remove("is-dragging");
+      sheet.style.transform = "";
+      backdrop.style.opacity = "";
+      if (!cancelled && moved && (dy > 90 || (dy > 35 && Math.max(instVel, avgVel) > 0.55))) {
+        closeSheet();
+      }
+      moved = false;
+    };
+
+    dragZone.addEventListener("pointerdown", (e) => {
+      if (!state.sheet.open) return;
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      if (e.target.closest("button, a, input")) return;
+      activeId = e.pointerId;
+      startY = lastY = e.clientY;
+      startT = lastT = performance.now();
+      moved = false;
+      try {
+        dragZone.setPointerCapture(e.pointerId);
+      } catch (_) {}
+    });
+
+    dragZone.addEventListener("pointermove", (e) => {
+      if (activeId === null || e.pointerId !== activeId) return;
+      const dy = Math.max(0, e.clientY - startY);
+      if (dy > 4) moved = true;
+      if (!moved) return;
+      sheet.classList.add("is-dragging");
+      sheet.style.transform = `translateY(${dy}px)`;
+      backdrop.style.opacity = String(Math.max(0.15, 1 - dy / 420));
+      lastY = e.clientY;
+      lastT = performance.now();
+    });
+
+    dragZone.addEventListener("pointerup", (e) => finishDrag(e, false));
+    dragZone.addEventListener("pointercancel", (e) => finishDrag(e, true));
+  }
+
+  // Horizontal swipe on .sheet-summary for stepping Prev/Next without hijacking vertical scroll
+  const summary = $("#sheet-summary");
+  if (summary) {
+    let sx = 0;
+    let sy = 0;
+    let tracking = false;
+    summary.addEventListener("pointerdown", (e) => {
+      if (!state.sheet.open) return;
+      if (e.target.closest("button, a, input")) return;
+      sx = e.clientX;
+      sy = e.clientY;
+      tracking = true;
+    });
+    summary.addEventListener("pointerup", (e) => {
+      if (!tracking) return;
+      tracking = false;
+      const dx = e.clientX - sx;
+      const dy = e.clientY - sy;
+      if (Math.abs(dx) > 55 && Math.abs(dx) > 2 * Math.abs(dy)) {
+        stepSheet(dx < 0 ? 1 : -1);
+      }
+    });
+    summary.addEventListener("pointercancel", () => {
+      tracking = false;
+    });
+  }
+}
+
+// ─── Input Controls (Add Labs) ─────────────────────────────────────────────
 
 function setStatus(el, txt, kind) {
+  if (!el) return;
   el.textContent = txt || "";
   if (kind) el.dataset.state = kind;
   else el.removeAttribute("data-state");
 }
 
+function validateAge() {
+  const raw = String(state.input.age || "").trim();
+  const input = $("#mob-profile-age");
+  const errEl = $("#mob-age-error");
+  if (!raw) {
+    input?.removeAttribute("aria-invalid");
+    if (errEl) {
+      errEl.hidden = true;
+      errEl.textContent = "";
+    }
+    return { valid: true, value: null };
+  }
+  const n = Number(raw);
+  const ok = Number.isInteger(n) && n >= 18 && n <= 110;
+  if (!ok) {
+    input?.setAttribute("aria-invalid", "true");
+    if (errEl) {
+      errEl.hidden = false;
+      errEl.textContent = "Enter an adult age between 18 and 110, or leave blank.";
+    }
+    return { valid: false, value: null };
+  }
+  input?.removeAttribute("aria-invalid");
+  if (errEl) {
+    errEl.hidden = true;
+    errEl.textContent = "";
+  }
+  return { valid: true, value: n };
+}
+
 function setSex(sex) {
   state.input.sex = sex === "male" ? "male" : "female";
-  for (const b of $$("#mob-profile-sex [role='radio']")) b.setAttribute("aria-checked", String(b.dataset.sex === state.input.sex));
+  for (const b of $$("#mob-profile-sex [role='radio']")) {
+    b.setAttribute("aria-checked", String(b.dataset.sex === state.input.sex));
+  }
+  refreshManualHintsAndDots();
+}
+
+function syncProfileInputs() {
+  for (const b of $$("#mob-profile-sex [role='radio']")) {
+    b.setAttribute("aria-checked", String(b.dataset.sex === state.input.sex));
+  }
+  const ageEl = $("#mob-profile-age");
+  if (ageEl) ageEl.value = state.input.age;
+  validateAge();
+}
+
+function syncSaveBaselineToggle() {
+  const wrap = $("#mob-save-baseline-wrap");
+  if (!wrap) return;
+  wrap.hidden = !(state.userPanel && Object.keys(state.userPanel.values || {}).length > 0);
 }
 
 function buildManualFields() {
@@ -837,11 +2106,15 @@ function buildManualFields() {
   $("#mob-manual-fields").innerHTML = groups
     .map(
       ([id, list]) =>
-        `<fieldset class="manual-group"><legend>${esc(SYSTEM_NAMES[id])}</legend>` +
+        `<fieldset class="manual-group" data-group="${esc(id)}"><legend>${esc(SYSTEM_NAMES[id])}</legend>` +
         list
           .map(
             (meta) =>
-              `<label class="manual-field"><span>${esc(au(meta.short_name || meta.name))}</span>` +
+              `<label class="manual-field" data-search="${esc([meta.name, au(meta.name), meta.short_name, ...(meta.aliases || [])].join(" ").toLowerCase())}">` +
+              `<span class="manual-label-col">` +
+              `<span class="manual-name-row"><span class="status-dot" data-dot-for="${esc(meta.code)}" data-status="unknown"></span><span>${esc(au(meta.short_name || meta.name))}</span></span>` +
+              `<span class="manual-hint" data-hint-for="${esc(meta.code)}"></span>` +
+              `</span>` +
               `<input type="number" inputmode="decimal" step="any" min="0" data-marker="${esc(meta.code)}">` +
               `<span class="manual-unit">${esc(prettyUnit(meta[state.units].unit))}</span></label>`
           )
@@ -849,18 +2122,62 @@ function buildManualFields() {
         `</fieldset>`
     )
     .join("");
-  setSex(state.input.sex);
-  $("#mob-profile-age").value = state.input.age;
+  syncProfileInputs();
   refreshManualUnits();
 }
 
-function refreshManualUnits() {
-  for (const input of $$("#mob-manual-fields input[data-marker]")) {
+function updateManualDot(code) {
+  const dot = $(`[data-dot-for="${CSS.escape(code)}"]`, $("#mob-manual-fields"));
+  if (!dot) return;
+  const canon = state.input.manualCanon[code];
+  const meta = state.byCode[code];
+  if (!meta || !isNum(canon)) {
+    dot.dataset.status = "unknown";
+    return;
+  }
+  const ev = evaluateMarker(meta, Number(canon), state.input.sex);
+  dot.dataset.status = sevOf(ev);
+}
+
+function refreshManualHintsAndDots() {
+  const host = $("#mob-manual-fields");
+  if (!host || !host.children.length) return;
+  for (const input of $$("input[data-marker]", host)) {
     const code = input.dataset.marker;
     const meta = state.byCode[code];
-    input.parentElement.querySelector(".manual-unit").textContent = prettyUnit(meta[state.units].unit);
+    if (!meta) continue;
+    const band = getReferenceBand(meta, state.input.sex);
+    const optStr = formatBandRange(band, meta, state.units, { kind: "optimal" });
+    const hint = $(`[data-hint-for="${CSS.escape(code)}"]`, host);
+    if (hint) hint.textContent = `opt ${optStr}`;
+    updateManualDot(code);
+  }
+}
+
+function refreshManualUnits() {
+  const host = $("#mob-manual-fields");
+  if (!host || !host.children.length) return;
+  for (const input of $$("input[data-marker]", host)) {
+    const code = input.dataset.marker;
+    const meta = state.byCode[code];
+    if (!meta) continue;
+    const unitEl = input.parentElement.querySelector(".manual-unit");
+    if (unitEl) unitEl.textContent = prettyUnit(meta[state.units].unit);
     const canon = state.input.manualCanon[code];
     input.value = isNum(canon) ? fmtTrim(convertValue(code, canon, "si", state.units, meta), meta[state.units].decimals + 1) : "";
+  }
+  refreshManualHintsAndDots();
+}
+
+function filterManualFields() {
+  const q = state.manualSearch.trim().toLowerCase();
+  const host = $("#mob-manual-fields");
+  if (!host) return;
+  for (const field of $$(".manual-field", host)) {
+    field.hidden = Boolean(q && !(field.dataset.search || "").includes(q));
+  }
+  for (const grp of $$(".manual-group", host)) {
+    grp.hidden = $$(".manual-field", grp).every((f) => f.hidden);
   }
 }
 
@@ -872,24 +2189,119 @@ function activeInputValues() {
 
 function updateApplyState() {
   const n = Object.keys(activeInputValues()).length;
-  $("#mob-apply-labs").disabled = n === 0;
-  setStatus($("#mob-input-status"), n ? `${n} ${plural(n, "marker")} ready` : "", n ? "ok" : null);
+  const ageOk = validateAge().valid;
+  $("#mob-apply-labs").disabled = n === 0 || !ageOk;
+  const footer = $("#mob-add-footer");
+  if (footer) footer.classList.toggle("is-sticky", n > 0);
+  if (!ageOk) {
+    setStatus($("#mob-input-status"), "Fix age (18–110) before analysing", "error");
+  } else {
+    setStatus($("#mob-input-status"), n ? `${n} ${plural(n, "marker")} ready` : "", n ? "ok" : null);
+  }
 }
 
-function renderPreview(parse) {
-  const list = $("#mob-preview-list");
+function pastePreviewEls() {
+  return {
+    listEl: $("#mob-preview-list"),
+    countEl: $("#mob-parse-count"),
+    emptyEl: $("#mob-preview-empty"),
+    extrasEl: $("#mob-preview-extras"),
+  };
+}
+
+function renderPreviewInto(parse, els) {
   const det = parse?.detected || [];
-  list.innerHTML = det
+  els.listEl.innerHTML = det
     .map((d) => {
       const meta = state.byCode[d.code];
+      if (!meta) return "";
       const u = meta[state.units].unit;
       const v = convertValue(d.code, d.canonicalValue, "si", state.units, meta);
-      return `<li><span>${esc(au(meta.name))}</span><strong class="mono">${esc(fmt(v, meta[state.units].decimals))} ${esc(prettyUnit(u))}</strong></li>`;
+      const dispStr = `${fmt(v, meta[state.units].decimals)} ${prettyUnit(u)}`;
+      const badges = [];
+      if (d.converted) {
+        const rawStr = `${d.qualifier || ""}${d.rawValue}${d.rawUnit ? ` ${prettyUnit(d.rawUnit)}` : ""}`;
+        badges.push(`<span class="preview-badge">${esc(rawStr)} → ${esc(dispStr)}</span>`);
+      }
+      if (d.confidence === "unit_inferred") {
+        badges.push(`<span class="preview-badge" data-kind="inferred">unit inferred — verify</span>`);
+      }
+      return (
+        `<li>` +
+        `<div class="preview-row-main"><span>${esc(au(meta.name))}</span><strong class="mono">${esc(dispStr)}</strong></div>` +
+        (badges.length ? `<div class="preview-row-meta">${badges.join("")}</div>` : "") +
+        `</li>`
+      );
     })
     .join("");
-  $("#mob-parse-count").textContent = String(det.length);
-  $("#mob-preview-empty").hidden = det.length > 0;
+  if (els.countEl) els.countEl.textContent = String(det.length);
+  if (els.emptyEl) els.emptyEl.hidden = det.length > 0;
+
+  if (els.extrasEl) {
+    const detailed = parse?.unrecognizedDetailed || [];
+    const skipped = detailed.filter((u) => u.kind === "header_or_note");
+    const issues = detailed.filter((u) => u.kind !== "header_or_note");
+    const extraParts = [];
+    if (issues.length) {
+      extraParts.push(
+        `<div class="preview-unparsed"><div class="preview-unparsed-title">Could not parse (${issues.length})</div>` +
+          `<ul class="preview-unparsed-list">${issues
+            .map(
+              (u) =>
+                `<li class="preview-unparsed-item"><span class="preview-unparsed-line">${esc(u.line)}</span>` +
+                `<span class="preview-unparsed-hint">${esc(au(u.hint || ""))}</span></li>`
+            )
+            .join("")}</ul></div>`
+      );
+    }
+    if (skipped.length) {
+      extraParts.push(
+        `<details class="preview-skipped disclosure"><summary>Skipped headers &amp; notes (${skipped.length})</summary>` +
+          `<ul class="preview-skipped-list">${skipped.map((u) => `<li>${esc(u.line)}</li>`).join("")}</ul></details>`
+      );
+    }
+    els.extrasEl.innerHTML = extraParts.join("");
+  }
 }
+
+function renderUploadPreview(parse) {
+  const wrap = $("#mob-upload-preview");
+  if (!wrap) return;
+  if (!parse || (!parse.detected?.length && !parse.unrecognizedDetailed?.length)) {
+    wrap.hidden = true;
+    return;
+  }
+  wrap.hidden = false;
+  renderPreviewInto(parse, {
+    listEl: $("#mob-upload-list"),
+    countEl: $("#mob-upload-count"),
+    emptyEl: null,
+    extrasEl: $("#mob-upload-extras"),
+  });
+}
+
+async function handleUploadedFile(file) {
+  const statusEl = $("#mob-upload-status");
+  if (!file) return;
+  if (file.size > MAX_UPLOAD_BYTES) {
+    setStatus(statusEl, "File exceeds 2 MB limit. Upload a plain CSV, TSV, TXT, or JSON lab file.", "error");
+    return;
+  }
+  try {
+    const text = await file.text();
+    const parse = parseLabInputText(text, state.knowledge);
+    state.input.upload = { parse, name: file.name };
+    setStatus(statusEl, `${file.name} · ${parse.detected.length} ${plural(parse.detected.length, "marker")} read`, parse.detected.length ? "ok" : "error");
+    renderUploadPreview(parse);
+    Object.assign(state.input.manualCanon, parse.values);
+    refreshManualUnits();
+    updateApplyState();
+  } catch (_) {
+    setStatus(statusEl, "Could not read that file. Please try another CSV or JSON export.", "error");
+  }
+}
+
+// ─── Event Wiring ──────────────────────────────────────────────────────────
 
 function wire() {
   try {
@@ -898,11 +2310,15 @@ function wire() {
     $("#phone-share-url").textContent = u.toString();
   } catch (_) {}
 
+  try {
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", syncThemeMeta);
+  } catch (_) {}
+
   $("#copy-phone-url")?.addEventListener("click", async (e) => {
     const btn = e.currentTarget;
     try {
       await navigator.clipboard.writeText($("#phone-share-url").textContent);
-      btn.textContent = "Copied!";
+      btn.textContent = "Copied";
     } catch (_) {
       btn.textContent = "Copy failed";
     }
@@ -917,20 +2333,74 @@ function wire() {
 
   $("#mob-tabbar").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-pane]");
-    if (b) setPane(b.dataset.pane);
+    if (!b) return;
+    haptic(6);
+    setPane(b.dataset.pane);
+  });
+
+  // Scroll fade cues
+  $("#mob-persona-switch").addEventListener("scroll", (e) => syncScrollFade(e.currentTarget), { passive: true });
+  $("#mob-delta-strip").addEventListener("scroll", (e) => syncScrollFade(e.currentTarget), { passive: true });
+  window.addEventListener("resize", () => {
+    syncScrollFade($("#mob-persona-switch"));
+    syncScrollFade($("#mob-delta-strip"));
   });
 
   $("#mob-persona-switch").addEventListener("click", (e) => {
     const c = e.target.closest(".chip[data-persona]");
-    if (c) selectPersona(c.dataset.persona);
+    if (c) {
+      haptic(6);
+      selectPersona(c.dataset.persona);
+    }
   });
 
   $("#mob-snapshot-switch").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-snapshot]");
     if (!b || !PERSONAL_SNAPSHOTS?.[b.dataset.snapshot]) return;
+    haptic(6);
     loadUserSnapshot(b.dataset.snapshot);
     store("session", SS_USER, JSON.stringify(state.userPanel));
     selectPersona("user");
+  });
+
+  $("#mob-compare-toggle").addEventListener("click", () => {
+    state.compare = !state.compare;
+    haptic(8);
+    render();
+  });
+
+  // Tappable tallies -> jump straight to filtered Markers pane
+  $("#mob-tallies").addEventListener("click", (e) => {
+    const btn = e.target.closest("button.tally[data-tally-filter]");
+    if (!btn) return;
+    state.filter = btn.dataset.tallyFilter === "optimal" ? "optimal" : "attention";
+    state.system = "all";
+    state.search = "";
+    const searchEl = $("#mob-search");
+    if (searchEl) searchEl.value = "";
+    applyFilters();
+    haptic(8);
+    setPane("markers", { scrollTop: 0 });
+  });
+
+  // Interactive Derived Indices tap-to-explain
+  $("#mob-indices-grid").addEventListener("click", (e) => {
+    const cell = e.target.closest("button.index-cell[data-index-id]");
+    if (!cell) return;
+    const id = cell.dataset.indexId;
+    state.selectedIndexId = state.selectedIndexId === id ? null : id;
+    haptic(6);
+    syncDerivedIndexExpanded();
+    if (state.selectedIndexId) {
+      $("#mob-index-detail")?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+    }
+  });
+
+  $("#mob-index-detail").addEventListener("click", (e) => {
+    if (e.target.closest("#mob-index-close")) {
+      state.selectedIndexId = null;
+      syncDerivedIndexExpanded();
+    }
   });
 
   $("#mob-systems-strip").addEventListener("click", (e) => {
@@ -938,7 +2408,8 @@ function wire() {
     if (!p || p.disabled) return;
     state.system = p.dataset.system === "all" ? "all" : p.dataset.system;
     applyFilters();
-    setPane("markers");
+    haptic(6);
+    setPane("markers", { scrollTop: 0 });
   });
 
   $("#mob-sys-clear").addEventListener("click", () => {
@@ -954,27 +2425,56 @@ function wire() {
     }
   });
 
+  $("#mob-sort").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-sort]");
+    if (!b || b.hidden) return;
+    state.sort = b.dataset.sort;
+    haptic(6);
+    renderMarkersPane();
+  });
+
   $("#mob-search").addEventListener("input", (e) => {
     state.search = e.target.value;
     applyFilters();
   });
 
-  document.addEventListener("click", (e) => {
-    const trig = e.target.closest("[data-marker]");
-    if (trig && state.evalByCode[trig.dataset.marker]) openSheet(trig.dataset.marker);
+  $("#mob-search-clear").addEventListener("click", () => {
+    state.search = "";
+    const inp = $("#mob-search");
+    if (inp) {
+      inp.value = "";
+      inp.focus();
+    }
+    applyFilters();
   });
 
-  $("#sheet-close").addEventListener("click", closeSheet);
-  $("#sheet-backdrop").addEventListener("click", closeSheet);
-  $("#sheet-prev").addEventListener("click", () => {
-    const codes = $$("#mob-marker-groups .marker-row").filter((r) => !r.parentElement.hidden).map((r) => r.dataset.marker);
-    const i = codes.indexOf(state.sheet.code);
-    if (i > 0) openSheet(codes[i - 1]);
+  $("#mob-reset-filters").addEventListener("click", () => {
+    state.filter = "all";
+    state.system = "all";
+    state.search = "";
+    const inp = $("#mob-search");
+    if (inp) inp.value = "";
+    applyFilters();
   });
-  $("#sheet-next").addEventListener("click", () => {
-    const codes = $$("#mob-marker-groups .marker-row").filter((r) => !r.parentElement.hidden).map((r) => r.dataset.marker);
-    const i = codes.indexOf(state.sheet.code);
-    if (i >= 0 && i < codes.length - 1) openSheet(codes[i + 1]);
+
+  // Open sheet from any marker trigger
+  document.addEventListener("click", (e) => {
+    const trig = e.target.closest("[data-marker]");
+    if (!trig || trig.tagName === "INPUT") return;
+    if (state.evalByCode[trig.dataset.marker]) {
+      openSheet(trig.dataset.marker, { trigger: trig });
+    }
+  });
+
+  // Sheet controls & gestures
+  $("#sheet-close").addEventListener("click", () => closeSheet());
+  $("#sheet-backdrop").addEventListener("click", () => closeSheet());
+  $("#sheet-prev").addEventListener("click", () => stepSheet(-1));
+  $("#sheet-next").addEventListener("click", () => stepSheet(1));
+  $("#sheet-pin").addEventListener("click", () => {
+    if (!state.sheet.code) return;
+    togglePinMarkerPrimary(state.sheet.code);
+    if (state.sheet.tab === "clinician") fillSheet();
   });
   $("#sheet-tabs").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-tab]");
@@ -983,8 +2483,22 @@ function wire() {
       fillSheet();
     }
   });
+  $("#sheet-panel").addEventListener("change", (e) => {
+    const cb = e.target.closest(".q-pin-check[data-pin-marker]");
+    if (!cb) return;
+    const pinned = togglePinQuestion(cb.dataset.pinMarker, cb.dataset.pinQ);
+    const row = cb.closest(".q-pin-row");
+    if (row) {
+      row.dataset.pinned = String(pinned);
+      const tag = row.querySelector(".q-pin-tag");
+      if (tag) tag.textContent = pinned ? "Pinned" : "Pin";
+    }
+  });
 
-  // Input tabs
+  document.addEventListener("keydown", onSheetKeydown);
+  wireSheetGestures();
+
+  // Input tabs & dropzone
   $("#mob-input-tabs").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-tab]");
     if (!b) return;
@@ -994,44 +2508,93 @@ function wire() {
     updateApplyState();
   });
 
-  $("#mob-file-input").addEventListener("change", async (e) => {
+  const dz = $("#mob-dropzone");
+  if (dz) {
+    const prevent = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    dz.addEventListener("dragenter", (e) => {
+      prevent(e);
+      dz.classList.add("is-dragover");
+    });
+    dz.addEventListener("dragover", (e) => {
+      prevent(e);
+      dz.classList.add("is-dragover");
+    });
+    dz.addEventListener("dragleave", (e) => {
+      prevent(e);
+      if (!dz.contains(e.relatedTarget)) dz.classList.remove("is-dragover");
+    });
+    dz.addEventListener("drop", (e) => {
+      prevent(e);
+      dz.classList.remove("is-dragover");
+      const file = e.dataTransfer?.files?.[0];
+      if (file) handleUploadedFile(file);
+    });
+  }
+
+  $("#mob-file-input").addEventListener("change", (e) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const parse = parseLabInputText(await file.text(), state.knowledge);
-    state.input.upload = { parse, name: file.name };
-    setStatus($("#mob-upload-status"), `${file.name} · ${parse.detected.length} markers read`, parse.detected.length ? "ok" : "error");
-    Object.assign(state.input.manualCanon, parse.values);
-    refreshManualUnits();
-    updateApplyState();
+    if (file) handleUploadedFile(file);
   });
 
   $("#mob-load-sample-csv").addEventListener("click", async () => {
-    const res = await fetch("../assets/samples/blood_panel_sample.csv", { cache: "no-store" });
-    const parse = parseLabInputText(await res.text(), state.knowledge);
-    state.input.upload = { parse, name: "blood_panel_sample.csv" };
-    setStatus($("#mob-upload-status"), `Sample loaded · ${parse.detected.length} markers`, "ok");
-    Object.assign(state.input.manualCanon, parse.values);
-    refreshManualUnits();
-    updateApplyState();
+    const statusEl = $("#mob-upload-status");
+    setStatus(statusEl, "Loading sample CSV…", null);
+    try {
+      const res = await fetch("../assets/samples/blood_panel_sample.csv", { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const parse = parseLabInputText(await res.text(), state.knowledge);
+      state.input.upload = { parse, name: "blood_panel_sample.csv" };
+      setStatus(statusEl, `Sample loaded · ${parse.detected.length} markers`, "ok");
+      renderUploadPreview(parse);
+      Object.assign(state.input.manualCanon, parse.values);
+      refreshManualUnits();
+      updateApplyState();
+    } catch (_) {
+      setStatus(statusEl, "Could not load sample CSV. Try uploading a local file instead.", "error");
+    }
   });
 
   const handlePaste = () => {
     const txt = $("#mob-paste-text").value;
     if (!txt.trim()) {
       state.input.paste = null;
-      renderPreview(null);
+      renderPreviewInto(null, pastePreviewEls());
       setStatus($("#mob-paste-status"), "", null);
       return updateApplyState();
     }
     const parse = parseLabInputText(txt, state.knowledge);
     state.input.paste = { parse };
-    renderPreview(parse);
-    setStatus($("#mob-paste-status"), `${parse.detected.length} markers recognised`, parse.detected.length ? "ok" : "error");
+    renderPreviewInto(parse, pastePreviewEls());
+    setStatus($("#mob-paste-status"), `${parse.detected.length} ${plural(parse.detected.length, "marker")} recognised`, parse.detected.length ? "ok" : "error");
     Object.assign(state.input.manualCanon, parse.values);
     refreshManualUnits();
     updateApplyState();
   };
   $("#mob-paste-text").addEventListener("input", handlePaste);
+
+  $("#mob-paste-clipboard").addEventListener("click", async () => {
+    const statusEl = $("#mob-paste-status");
+    if (!navigator.clipboard?.readText) {
+      setStatus(statusEl, "Clipboard reading is unavailable here — tap the box and paste manually.", "error");
+      return;
+    }
+    try {
+      const text = await navigator.clipboard.readText();
+      if (!text.trim()) {
+        setStatus(statusEl, "Clipboard is empty.", "error");
+        return;
+      }
+      $("#mob-paste-text").value = text;
+      handlePaste();
+      haptic(8);
+    } catch (_) {
+      setStatus(statusEl, "Clipboard permission denied — tap the box and paste manually.", "error");
+    }
+  });
+
   $("#mob-load-au-example").addEventListener("click", () => {
     $("#mob-paste-text").value = AU_EXAMPLE;
     handlePaste();
@@ -1041,7 +2604,14 @@ function wire() {
     const b = e.target.closest("[role='radio']");
     if (b) setSex(b.dataset.sex);
   });
-  $("#mob-profile-age").addEventListener("input", (e) => (state.input.age = e.target.value));
+  $("#mob-profile-age").addEventListener("input", (e) => {
+    state.input.age = e.target.value;
+    updateApplyState();
+  });
+  $("#mob-manual-filter").addEventListener("input", (e) => {
+    state.manualSearch = e.target.value;
+    filterManualFields();
+  });
   $("#mob-manual-fields").addEventListener("input", (e) => {
     const inp = e.target.closest("input[data-marker]");
     if (!inp) return;
@@ -1049,34 +2619,92 @@ function wire() {
     const raw = inp.value.trim();
     if (raw === "" || !Number.isFinite(Number(raw)) || Number(raw) < 0) delete state.input.manualCanon[code];
     else state.input.manualCanon[code] = convertValue(code, Number(raw), state.units, "si", state.byCode[code]);
+    updateManualDot(code);
     updateApplyState();
   });
 
   $("#mob-apply-labs").addEventListener("click", () => {
     const vals = activeInputValues();
     if (!Object.keys(vals).length) return;
-    const age = String(state.input.age || "").trim();
+    const ageCheck = validateAge();
+    if (!ageCheck.valid) return;
+
+    const saveBase = $("#mob-save-baseline")?.checked && state.userPanel?.values && Object.keys(state.userPanel.values).length > 0;
+    if (saveBase) {
+      const prevLabel = state.userSnapshotId && PERSONAL_SNAPSHOTS?.[state.userSnapshotId]
+        ? shortSnapshotLabel(PERSONAL_SNAPSHOTS[state.userSnapshotId], state.userSnapshotId)
+        : state.userPanel.profile?.context || "previous panel";
+      state.userBaseline = {
+        values: { ...state.userPanel.values },
+        profile: { ...(state.userPanel.profile || {}) },
+        label: prevLabel,
+      };
+      store("session", SS_USER_BASELINE, JSON.stringify(state.userBaseline));
+      state.compare = true;
+    }
+
     state.userSnapshotId = null;
-    state.userPanel = { values: { ...vals }, profile: { sex: state.input.sex, age: age ? Number(age) : null, context: "" } };
+    state.userPanel = {
+      values: { ...vals },
+      profile: { sex: state.input.sex, age: ageCheck.value, context: "Entered panel" },
+    };
     store("session", SS_USER, JSON.stringify(state.userPanel));
+    haptic(10);
     buildPersonaChips();
     selectPersona("user");
-    setPane("summary");
+    setPane("summary", { scrollTop: 0 });
+  });
+
+  // Doctor Brief actions
+  $("#mob-share-brief").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const text = buildBriefPlainText();
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: "Genesis Blood Intelligence — Doctor Brief", text });
+        haptic(8);
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      btn.textContent = "Copied";
+      haptic(8);
+    } catch (_) {
+      btn.textContent = "Share unavailable";
+    }
+    setTimeout(() => (btn.textContent = "Share brief"), 1800);
   });
 
   $("#mob-copy-brief").addEventListener("click", async (e) => {
     const btn = e.currentTarget;
-    const b = briefModel();
-    const lines = ["Doctor visit brief", b.meta, "", b.summary, "", ...b.flagged.map((m) => `- ${au(m.name)}: ${m.displayFormatted} ${prettyUnit(m.displayUnit)}`), "", ...b.questions, "", b.disclaimer];
+    const text = buildBriefPlainText();
     try {
-      await navigator.clipboard.writeText(lines.join("\n"));
-      btn.textContent = "Copied!";
+      await navigator.clipboard.writeText(text);
+      btn.textContent = "Copied";
+      haptic(8);
     } catch (_) {
       btn.textContent = "Copy failed";
     }
     setTimeout(() => (btn.textContent = "Copy text"), 1800);
   });
+
   $("#mob-print-brief").addEventListener("click", () => window.print());
+  window.addEventListener("beforeprint", () => {
+    if (state.report) renderBriefPane();
+  });
+
+  $("#mob-brief-note").addEventListener("input", (e) => {
+    setPanelNote(e.target.value);
+  });
+
+  $("#mob-brief-sheet").addEventListener("click", (e) => {
+    const unpin = e.target.closest("button[data-unpin-q]");
+    if (!unpin) return;
+    togglePinQuestion(unpin.dataset.unpinCode, unpin.dataset.unpinQ);
+  });
 
   // Unlock modal wiring
   $("#unlock-modal")?.addEventListener("click", (e) => {
@@ -1093,7 +2721,8 @@ function wire() {
     setStatus(st, "Decrypting locally…", null);
     try {
       await decryptPersonalSnapshots(pass);
-      loadUserSnapshot("latest");
+      const keys = snapshotKeys();
+      if (keys.length) loadUserSnapshot(keys[0]);
       store("session", SS_USER, JSON.stringify(state.userPanel));
       $("#unlock-modal")?.close();
       if (input) input.value = "";
@@ -1114,6 +2743,7 @@ function wire() {
 }
 
 async function boot() {
+  syncThemeMeta();
   const savedU = load("local", LS_UNITS);
   state.units = savedU === "us" ? "us" : document.documentElement.dataset.units === "us" ? "us" : "si";
   syncUnitUI();
