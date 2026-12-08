@@ -64,7 +64,45 @@
     </div>
 
     <h1 class="headline" id="synthesis-headline">Reading the sample panel.</h1>
-    <div class="synthesis-line" id="synthesis-line" role="group" aria-label="Filter results by status"></div>
+    <div class="synthesis-bar">
+      <div class="synthesis-line" id="synthesis-line" role="group" aria-label="Filter results by status"></div>
+      <button type="button" class="context-toggle" id="context-toggle" aria-expanded="false" aria-controls="context-panel">
+        <span class="context-toggle-plus" aria-hidden="true">+</span><span>Context</span>
+      </button>
+    </div>
+    <div class="context-active-bar" id="context-active-bar" hidden></div>
+    <section class="context-panel" id="context-panel" aria-label="Panel context and focus lens" hidden>
+      <div class="context-panel-head">
+        <div class="context-panel-title-wrap">
+          <h2 class="context-panel-title">Panel context &amp; focus</h2>
+          <span class="context-panel-sub">Adds context to notes without changing clinical flags</span>
+        </div>
+        <div class="context-panel-actions">
+          <button type="button" class="link-reset" id="context-clear" hidden>Clear all</button>
+          <button type="button" class="icon-btn" id="context-close" aria-label="Close context panel"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+        </div>
+      </div>
+      <div class="context-panel-body">
+        <div class="context-row">
+          <span class="context-row-label" id="ctx-events-label">Draw context</span>
+          <div class="context-chip-group" id="ctx-events" role="group" aria-labelledby="ctx-events-label"></div>
+        </div>
+        <div class="context-row">
+          <span class="context-row-label" id="ctx-goal-label">Focus lens</span>
+          <div class="context-chip-group" id="ctx-goal" role="group" aria-labelledby="ctx-goal-label"></div>
+        </div>
+        <div class="context-fields">
+          <div class="context-field" id="ctx-cycle-wrap">
+            <label class="context-row-label" for="ctx-cycle">Cycle phase (optional)</label>
+            <select class="select ctx-select" id="ctx-cycle"></select>
+          </div>
+          <div class="context-field context-field-note">
+            <label class="context-row-label" for="ctx-note">Custom context note (optional)</label>
+            <input class="input ctx-note-input" id="ctx-note" type="text" maxlength="160" autocomplete="off" placeholder="e.g. 10h fasted, morning draw, recent travel or symptoms">
+          </div>
+        </div>
+      </div>
+    </section>
 
     <div class="critical-alert-banner" id="critical-alert" role="alert" hidden>
       <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2 14.5 13.5h-13ZM8 6.5v3.5M8 11.8v.2"/></svg>
@@ -112,6 +150,7 @@
         <div class="segmented" id="marker-filter" role="group" aria-label="Filter markers">
           <button type="button" data-filter="all" aria-pressed="true">All<span class="count">0</span></button>
           <button type="button" data-filter="attention" aria-pressed="false">Needs attention<span class="count">0</span></button>
+          <button type="button" data-filter="changed" aria-pressed="false" hidden>Changed<span class="count">0</span></button>
           <button type="button" data-filter="optimal" aria-pressed="false">Optimal<span class="count">0</span></button>
         </div>
         <div class="segmented segmented-compact" id="marker-sort" role="group" aria-label="Sort markers">
@@ -151,6 +190,7 @@
       <p class="drawer-system" id="drawer-system"></p>
       <h2 class="drawer-title" id="drawer-title">Marker</h2>
       <p class="drawer-sub" id="drawer-sub"></p>
+      <p class="drawer-measured" id="drawer-measured" hidden></p>
       <div class="drawer-reading">
         <span class="drawer-value" id="drawer-value"></span><span class="drawer-unit" id="drawer-unit"></span>
         <span class="status-pill status-pill-lg" id="drawer-status" data-status="unknown"></span>
@@ -194,6 +234,10 @@
     <div class="profile-bar-group">
       <label class="profile-bar-label" for="profile-age">Age</label>
       <input class="input profile-age-input" id="profile-age" type="number" inputmode="numeric" min="18" max="110" placeholder="Years">
+    </div>
+    <div class="profile-bar-group">
+      <label class="profile-bar-label" for="profile-date">Draw date</label>
+      <input class="input profile-date-input" id="profile-date" type="date" aria-label="Draw date (optional)">
     </div>
     <span class="profile-bar-note">Applies sex-specific ranges and CKD-EPI eGFR across all tabs</span>
   </fieldset>

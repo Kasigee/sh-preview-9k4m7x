@@ -102,14 +102,51 @@
           </div>
         </details>
 
+        <div class="context-wrap" id="mob-context-wrap">
+          <details class="context-bar disclosure" id="mob-context-bar">
+            <summary class="context-bar-summary">
+              <span class="context-bar-title">Draw context</span>
+              <span class="context-bar-state" id="mob-context-state">Balanced view</span>
+            </summary>
+            <div class="context-body">
+              <div class="context-group">
+                <span class="field-label" id="mob-goal-label">Focus lens <span class="field-hint">(within severity tier)</span></span>
+                <div class="ctx-chip-grid" id="mob-goal-chips" role="group" aria-labelledby="mob-goal-label"></div>
+              </div>
+              <div class="context-group">
+                <span class="field-label" id="mob-events-label">Before this blood draw</span>
+                <div class="ctx-chip-grid" id="mob-event-chips" role="group" aria-labelledby="mob-events-label"></div>
+              </div>
+              <div class="context-group" id="mob-cycle-wrap">
+                <label class="field-label" for="mob-cycle-phase">Cycle phase (optional)</label>
+                <select class="select" id="mob-cycle-phase"></select>
+              </div>
+              <div class="context-group">
+                <label class="field-label" for="mob-context-note">One-line context note (optional)</label>
+                <input class="input context-note-input" id="mob-context-note" type="text" maxlength="160" autocomplete="off" placeholder="e.g. 12h fasted, 3 days post-race">
+              </div>
+              <div class="context-actions" id="mob-context-actions" hidden>
+                <button type="button" class="btn btn-sm" id="mob-context-clear">Clear all</button>
+              </div>
+            </div>
+          </details>
+          <div class="context-active-pills" id="mob-context-active-pills" role="group" aria-label="Active draw context" hidden></div>
+        </div>
+
         <div class="mob-section" id="mob-delta-section" hidden>
           <div class="mob-sec-head">
             <h3>Changed since baseline</h3>
             <span class="sec-meta" id="mob-delta-meta"></span>
           </div>
-          <p class="delta-headline" id="mob-delta-headline"></p>
-          <div class="delta-strip-wrap">
-            <div class="delta-strip" id="mob-delta-strip" role="list" aria-label="Changed markers"></div>
+          <div class="delta-card">
+            <p class="delta-backfill-note" id="mob-delta-backfill" hidden></p>
+            <p class="delta-headline" id="mob-delta-headline"></p>
+            <div class="delta-breakdown" id="mob-delta-breakdown"></div>
+            <p class="delta-rcv-note" id="mob-delta-rcv-note"></p>
+            <div class="mob-div-wrap" id="mob-delta-div-bars" hidden></div>
+            <div class="delta-strip-wrap">
+              <div class="delta-strip" id="mob-delta-strip" role="list" aria-label="Changed markers"></div>
+            </div>
           </div>
         </div>
 
@@ -160,6 +197,7 @@
             <div class="segmented segmented-compact" id="mob-filter" role="group" aria-label="Filter markers">
               <button type="button" data-filter="all" aria-pressed="true">All <span class="seg-count">0</span></button>
               <button type="button" data-filter="attention" aria-pressed="false">Review <span class="seg-count">0</span></button>
+              <button type="button" data-filter="changed" aria-pressed="false" hidden>Changed <span class="seg-count">0</span></button>
               <button type="button" data-filter="optimal" aria-pressed="false">Optimal <span class="seg-count">0</span></button>
             </div>
             <button type="button" class="sys-clear-chip" id="mob-sys-clear" hidden></button>
@@ -200,6 +238,10 @@
             <div>
               <label class="field-label" for="mob-profile-age">Age (18–110)</label>
               <input class="input age-input" id="mob-profile-age" type="number" inputmode="numeric" min="18" max="110" placeholder="Optional" aria-describedby="mob-age-error">
+            </div>
+            <div class="profile-date-field">
+              <label class="field-label" for="mob-profile-date">Draw date (optional)</label>
+              <input class="input date-input" id="mob-profile-date" type="date">
             </div>
           </div>
           <p class="field-error" id="mob-age-error" role="alert" hidden></p>
@@ -275,7 +317,7 @@
           <summary><span class="gp-note-title">Add a note for your GP</span><span class="gp-note-state" id="mob-gp-note-state">Optional</span></summary>
           <div class="gp-note-body">
             <label class="sr-only" for="mob-brief-note">Context note for your GP</label>
-            <textarea class="textarea gp-note-input" id="mob-brief-note" rows="3" placeholder="e.g. Fasted 12 hours, rested 4 days after training, or questions on retest timing"></textarea>
+            <textarea class="textarea gp-note-input" id="mob-brief-note" rows="3" maxlength="200" placeholder="e.g. Fasted 12 hours, rested 4 days after training, or questions on retest timing"></textarea>
             <span class="gp-note-hint">Saved locally for this session and included in Share, Copy and Print.</span>
           </div>
         </details>
@@ -337,6 +379,7 @@
             <span class="status-pill" id="sheet-status" data-status="unknown"></span>
           </div>
           <span class="unit-equiv" id="sheet-equiv"></span>
+          <p class="sheet-measured" id="sheet-measured" hidden></p>
           <div class="spectrum-zoom" id="sheet-spectrum"></div>
           <div class="sheet-delta-box" id="sheet-delta-box" hidden></div>
         </header>

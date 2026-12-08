@@ -14,10 +14,20 @@ import {
   parseLabInputText,
   convertValue,
   comparePanels,
+  getChangedMarkers,
   prioritizeMarkers,
   getDerivedIndexDetail,
   formatBandRange,
   formatDerivedIndexValue,
+  getBiomarkerUncertainty,
+  PANEL_CONTEXT_EVENTS,
+  CYCLE_PHASE_OPTIONS,
+  GOAL_PROFILES,
+  getContextNotesForMarker,
+  getDerivedIndexContextCaveat,
+  isValidIsoDate,
+  extractCollectionDate,
+  formatRecencyLabel,
 } from "./blood_engine.js";
 import {
   computeSpectrumGeometry,
@@ -26,6 +36,7 @@ import {
   renderSpectrumFlagHTML,
   renderSpectrumLegendHTML,
   renderSpectrumRangeSummaryHTML,
+  renderChangeBreakdownBarSVG,
   renderSystemsConstellationSVG,
 } from "./blood_viz.js";
 
@@ -40,6 +51,12 @@ const SS_UNLOCKED = "gbi-unlocked-snapshots";
 const SS_PINS = "gbi-pinned-questions";
 const SS_EXCLUDED = "gbi-excluded-questions";
 const SS_GP_NOTE = "gbi-gp-note";
+const SS_CONTEXT = "gbi-panel-context";
+
+const VALID_EVENT_IDS = new Set(PANEL_CONTEXT_EVENTS.map((e) => e.id));
+const VALID_CYCLE_IDS = new Set(CYCLE_PHASE_OPTIONS.map((c) => c.id));
+const VALID_GOAL_IDS = new Set(GOAL_PROFILES.map((g) => g.id));
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const SYSTEM_ORDER = [
   "cardiovascular_lipids",
@@ -102,7 +119,7 @@ const PERSONA_CONTEXT = {
 };
 
 let PERSONAL_SNAPSHOTS = null;
-const ENCRYPTED_PERSONAL_SNAPSHOTS = {"v":1,"alg":"AES-256-GCM","kdf":"PBKDF2-SHA256","iter":600000,"salt":"OvAvp1IOtucaoO/csa5Whg==","iv":"ku0hGtQ1WFxY4+1y","ct":"WGQ84RhCubXV1n+XNldp7mjiriJxwNgMA/ZCoBBR4H2CCnlmEAZ0CZHrsr9EFJF6Buo+fhDYycKr1Y2rQN/hu1zAEedSIsYX6OMk7Cvm7XGSkG5PgfAFNr2JX8HFg+Mm9SMjx+c5yN4k83nMcAqnNRodxqctydOG2wifBVy/8ErPQGEZGwD4GpGnzBak95x5VXNu7khfRjgmS3e9uWkCHYR09/jQ8U5K9VAyd0Z2gqiauPHGdx4zl9/p6LpZujtAfwc8t7TijfOEkk4bAUeFa1EZtAiB7VlKuwsng5tYp8ADCGE/7NUfPT8i+rseZHvuk+xhEasaVLjUUh4Wyn1Bh5B/DoodrfXBdfT3GxgoKcYBz+NapIte535wCk9lbsAcp9vttFkTEtTOG7WRQT4sCqs3HRQNT03Wh4NyXTN5omoAUEfUtw0JwxygEhcGTFjgzOj1DZiVv+XvK6mRWkkk628d0v9zYdfF+0oXLOQ/rjrJlRfwtHZPV4DiaD5T9D5aYHFBqdiJH7q4/Cir5CyK6lb+JDLS/lXp7sbuDHF8I0jIgrPk4r2/ksw6To82zG4PNhJS/p62MoBd36GKorCfDGbrrbrY2UEHNtra7vEiMyh+yHbcHhZ4nwzHH2akggv35bxohf4zvx5kjHzPLYeS6GgqMQ+7dKIfj4tB2gZdm1O8oHRRPZyQPKj1N2chaMwSv6J68xq3woYit44OuN8bdQGvVUXq+qlJbVnr+4NoOl5mkVfZGjlOewkoNSyuw7fm/gLLOz1quJKgPY5+uk9OdxNWFEehkU0a7oYuNSyidehqVR829ZGjsU3Ihnvj1Nv+06MNcQnuQTWbP/eg5phGEBqe1KNtUm7+5C+wiMvVD4YiWFSMVl5Tpy8xNV4jZbizIVJ5h5wvQZrehmk6WTFRZLpHoKqMGutz3cX8d3Ox1WPF4Kgt17WGp3Psp86ElhQBR00VcE59BntZ2jnlgPgKm6q7raUzmWfbgPKIVj1aUwen0CioLfOW3pJZRgkb1W/PQ7G1/DjE/MNNn1zzbWXwkNK2Mlbd03EZDRnzcTgSrouCDRI5vhNhx1EY2LpnxC8x9DDSb/rfqBq62lVJFaJanY7rjEgzDYQI9VKM/JhZJUcjGlkK8isPtm06jVs="};
+const ENCRYPTED_PERSONAL_SNAPSHOTS = {"v":1,"alg":"AES-256-GCM","kdf":"PBKDF2-SHA256","iter":600000,"salt":"IAgmg5LIVvC+e2UWngDNhA==","iv":"qqML+5FRqwAJNo+y","ct":"z/7Kquyp/TcKLrHd3MdoKMna8/eCL8+OURf3jJ0PQ2fihlNKAw2mmQw2NNttHdvjVFU/GD1s+s+qzwbIuDp0BaE72BKadppMJEEoOMgIdz0XadWUDFlCB56N6yaNvQJ4NawxNiI5a1OY2uHuKpnlE15ipGYhx1e20uLH4J0H87IYA2g5VRpTEmZMFj3tS4Ir8YkV0Ld2vff/LZvj5crMdASYxOmEZhSJePXj91cJ9qOLNZ9hLCalCmJXyJ/Y6j1TVs54gRsg8iWBuTXC+FUOWz2tK1KniX3ffRiD0ojsojOhZreHCvulUmQ8Od7+t8N9U641+5oPIDDjpnEwu4/rgrFOReso03t6Mpm0Ga8XwTMEq0ZgtdxOsBEihX7ep/6lstmcRC7P752zcHaVLeROsmR84TJ4381j5gPh3UXQmiH/NMJ64j4eNx2THCeK/iHr45Gkmvz42X2BtRJosD0dc5mbUJH0aM+hmcVM31ElCkpKPZveGeyP679wUhHFH1YgSafqnWkeQEFt+BF91viuY2joh9C0fRl6mJIviEC+OchJkowzZ26/Eo9zBZaHGoLQLpUNEgUN2SbaZIJXT9goYppA59MoOE9XRoXlYL0cKpH4YyEwmhBXWT7pEqjQrFJsl5+osRhXjhg0s4aANK/wfZ8y8NUDKSryBA3wYui7g7FyvOgok3RkbjvmRx++/ozvmgGK993XHYegAtPhkdR/cuq7Q9QAZRWU19fAec2KN35RtsbS/Bi9dMQ7KUKbzvDMtk4EZkzZ2/NrFscvnWCdtirB/KqdDEy80TvI9s+scM1j6kd8VSMaVKoRhGvhPSEe2sK4hEOE1BH2r8qlRLviFIH8UD95z4ihoKzgw2EWEqZAPN6EJFvJQuBbwri8aSaNA5dBiUdwEx/P/C4w5ExbvM+rSUkF7900mAjU0dQW3FVDPpNCh1WbO2FPF8Aw4QdmidvisEDgJUqLCAdL4kCoF7xLqpuoKU9QTo85hOcwPvAxBbrUdsdojz7UFDCkbwQ6PnoQEccIrskQ1CHRDIPSjaHLjjQbp8F9aexun4uQLf9kPHCks/fXmxpz5RZbN/lWrDfSGOAp9AGhJOyBGFrBfs7OTChtWLxuoCupfYG5sCmWyksMWnxFTXILRjY="};
 
 const PATTERN_TITLES = {
   URGENT_CARDIORENAL_ANEMIA_SYNDROME: "Heart, kidney and blood results are in urgent ranges together",
@@ -338,10 +355,79 @@ function snapshotShortLabel(snap, key) {
 function deltaTone(delta) {
   if (!delta) return "neutral";
   if (delta.transition === "entered_optimal" || delta.transition === "improved") return "good";
-  if (delta.transition === "shifted_critical") return "critical";
+  if (delta.transition === "shifted_critical" || delta.transition === "still_critical") return "critical";
   if (delta.transition === "shifted_attention") return "warn";
   if (delta.transition === "shifted_watch") return "watch";
   return "neutral";
+}
+
+function validIsoDate(s) {
+  const str = String(s || "").trim();
+  return isValidIsoDate(str) ? str : "";
+}
+
+function detectDrawDateFromText(rawText) {
+  return extractCollectionDate(String(rawText || ""));
+}
+
+function inferDateHintFromLabel(label) {
+  const str = String(label || "").trim();
+  if (!str) return { iso: "", label: "" };
+  const iso = /\b(\d{4}-\d{2}-\d{2})\b/.exec(str);
+  if (iso) return { iso: iso[1], label: "" };
+  const mdy = /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{1,2})(?:,?\s+(20\d{2}))?\b/i.exec(str);
+  if (mdy) return { iso: "", label: mdy[0].replace(/\s+/g, " ") };
+  const my = /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(20\d{2})\b/i.exec(str);
+  if (my) return { iso: "", label: my[0].replace(/\s+/g, " ") };
+  return { iso: "", label: "" };
+}
+
+function formatBriefDate(isoDate, fallbackText = "") {
+  const clean = validIsoDate(isoDate);
+  if (clean) return formatRecencyLabel(clean).split(" · ")[0];
+  return fallbackText || "–";
+}
+
+function markerSpecOpts(m, delta) {
+  const unit = prettyUnit(m.displayUnit);
+  const unc = getBiomarkerUncertainty(m.code, m.displayValue, {
+    decimals: m.displayDecimals,
+    unit,
+  });
+  const opts = { status: m.status };
+  if (delta && delta.direction !== "flat" && isNum(delta.prevValue)) {
+    opts.previousValue = delta.prevValue;
+    opts.previousStatus = delta.prevStatus;
+  }
+  if (isNum(unc.low) && isNum(unc.high)) {
+    opts.errorLow = unc.low;
+    opts.errorHigh = unc.high;
+  }
+  return { opts, unc };
+}
+
+function formatRowDelta(delta) {
+  if (!delta) return { html: "", speech: "" };
+  if (delta.transition === "new") {
+    return { html: `<span class="marker-delta" data-tone="neutral">New</span>`, speech: " Newly measured." };
+  }
+  if (delta.transition === "still_critical") {
+    const txt = delta.direction === "flat" ? "Still critical" : `${delta.displayDeltaText} · still critical`;
+    return { html: `<span class="marker-delta" data-tone="critical">${esc(txt)}</span>`, speech: " Remains in critical range." };
+  }
+  if (delta.direction === "flat") {
+    return { html: `<span class="marker-delta" data-tone="neutral">Steady</span>`, speech: " Steady since baseline." };
+  }
+  if (delta.withinError) {
+    return {
+      html: `<span class="marker-delta" data-tone="neutral">${esc(delta.displayDeltaText)} · within error</span>`,
+      speech: ` Changed from ${delta.prevFormatted}, within estimated variation.`,
+    };
+  }
+  return {
+    html: `<span class="marker-delta" data-tone="${deltaTone(delta)}">${esc(delta.displayDeltaText)} from ${esc(delta.prevFormatted)}</span>`,
+    speech: ` Changed from ${delta.prevFormatted}.`,
+  };
 }
 
 // ─── State ──────────────────────────────────────────────────────────────────
@@ -360,6 +446,7 @@ const state = {
   baselineLabel: null,
   comparison: null,
   priority: { ranked: [], topPriorities: [] },
+  goalMatchSet: new Set(),
   evalByCode: {},
   searchText: new Map(),
   filter: "all",
@@ -367,11 +454,25 @@ const state = {
   sort: "system",
   search: "",
   openIndexId: null,
+  contextOpen: false,
+  contextByPanel: {},
   pinnedByPanel: {},
   excludedByPanel: {},
   gpNoteByPanel: {},
+  lockEpoch: 0,
+  uploadEpoch: 0,
   drawer: { open: false, code: null, tab: "overview", trigger: null },
-  input: { tab: "upload", upload: null, paste: null, manualCanon: {}, sex: "female", age: "" },
+  input: {
+    tab: "upload",
+    upload: null,
+    paste: null,
+    manualCanon: {},
+    manualQualifiers: {},
+    sex: "female",
+    age: "",
+    dateByTab: { upload: "", paste: "", manual: "" },
+    manualDateByTab: { upload: false, paste: false, manual: false },
+  },
 };
 
 // ─── Theme and units ────────────────────────────────────────────────────────
@@ -448,7 +549,41 @@ function currentPanel() {
 }
 
 function currentPanelKey() {
-  return state.personaId === "user" ? `user:${state.userSnapshotId || "custom"}` : String(state.personaId || "default");
+  if (state.personaId !== "user") return String(state.personaId || "default");
+  if (state.userSnapshotId) return `user:${state.userSnapshotId}`;
+  return `user:custom:${state.userPanel?.drawId || "current"}`;
+}
+
+function makeDrawId() {
+  return `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function getActivePanelMeta(panel = currentPanel()) {
+  const snap =
+    panel?.id === "user" && state.userSnapshotId && PERSONAL_SNAPSHOTS?.[state.userSnapshotId]
+      ? PERSONAL_SNAPSHOTS[state.userSnapshotId]
+      : null;
+  let drawDate = validIsoDate(panel?.profile?.drawDate || snap?.drawDate || snap?.date || "");
+  let dateHint = "";
+  if (!drawDate) {
+    const inferred = inferDateHintFromLabel(snap?.label || panel?.profile?.context || "");
+    drawDate = inferred.iso;
+    dateHint = inferred.label;
+  }
+  const explicitSource = String(panel?.profile?.source || snap?.source || "").trim();
+  const source = explicitSource
+    ? explicitSource
+    : panel?.id === "user" && snap
+      ? "Saved snapshot"
+      : panel?.id === "user"
+        ? "Local entry"
+        : "Sample profile";
+  const recencyText = drawDate ? formatRecencyLabel(drawDate) : dateHint;
+  const measuredLine = recencyText ? `Measured · ${recencyText} · ${source}` : `Measured · ${source}`;
+  const briefDate = drawDate
+    ? formatBriefDate(drawDate)
+    : dateHint || (panel?.id === "user" ? "Not dated" : "Sample");
+  return { drawDate, dateHint, source, recencyText, measuredLine, briefDate };
 }
 
 function activeBaseline(panel) {
@@ -537,14 +672,19 @@ function loadUserSnapshot(snapId) {
   const snap = PERSONAL_SNAPSHOTS?.[snapId];
   if (!snap) return;
   state.userSnapshotId = snapId;
+  const drawDate = validIsoDate(snap.drawDate || snap.date || snap.profile?.drawDate || "");
+  const source = String(snap.source || snap.profile?.source || "").trim();
   state.userPanel = {
     values: { ...snap.values },
-    profile: { ...snap.profile },
+    profile: { ...snap.profile, ...(drawDate ? { drawDate } : {}), ...(source ? { source } : {}) },
     snapshotId: snapId,
   };
   state.input.sex = snap.profile.sex === "male" ? "male" : "female";
   state.input.age = isNum(snap.profile.age) ? String(snap.profile.age) : "";
+  state.input.dateByTab.manual = drawDate;
+  state.input.manualDateByTab.manual = false;
   state.input.manualCanon = { ...snap.values };
+  state.input.manualQualifiers = {};
   if ($("#manual-fields")?.children.length) refreshManualUnits();
 }
 
@@ -621,14 +761,149 @@ function syncBriefBadge() {
   const btn = $("#open-brief");
   if (!btn) return;
   const n = getPinnedQuestions().length;
-  btn.innerHTML = n > 0 ? `Doctor Brief<span class="count" aria-label="${n} pinned">${n}</span>` : "Doctor Brief";
+  btn.innerHTML = n > 0 ? `Doctor Brief<span class="count">${n}<span class="sr-only"> pinned</span></span>` : "Doctor Brief";
+}
+
+// ─── Panel context & goal focus helpers ─────────────────────────────────────
+
+function defaultPanelContext() {
+  return { events: [], cyclePhase: "none", note: "", goal: "all" };
+}
+
+function getPanelContext(key = currentPanelKey()) {
+  const raw = state.contextByPanel[key];
+  if (!raw || typeof raw !== "object") return defaultPanelContext();
+  const events = Array.isArray(raw.events) ? [...new Set(raw.events.filter((id) => VALID_EVENT_IDS.has(id)))] : [];
+  const cyclePhase = VALID_CYCLE_IDS.has(raw.cyclePhase) ? raw.cyclePhase : "none";
+  // Migrate legacy mobile `customNote` cleanly into unified `note` schema
+  const rawNote = typeof raw.note === "string" ? raw.note : typeof raw.customNote === "string" ? raw.customNote : "";
+  const note = rawNote.slice(0, 160);
+  const goal = VALID_GOAL_IDS.has(raw.goal) ? raw.goal : "all";
+  return { events, cyclePhase, note, goal };
+}
+
+function effectivePanelContext(panel = currentPanel(), key = currentPanelKey()) {
+  const ctx = getPanelContext(key);
+  const isFemale = panel?.profile?.sex === "female";
+  return isFemale ? ctx : { ...ctx, cyclePhase: "none" };
+}
+
+function savePanelContext(nextCtx, key = currentPanelKey()) {
+  const clean = {
+    events: [...new Set((nextCtx.events || []).filter((id) => VALID_EVENT_IDS.has(id)))],
+    cyclePhase: VALID_CYCLE_IDS.has(nextCtx.cyclePhase) ? nextCtx.cyclePhase : "none",
+    note: String(nextCtx.note ?? nextCtx.customNote ?? "").slice(0, 160),
+    goal: VALID_GOAL_IDS.has(nextCtx.goal) ? nextCtx.goal : "all",
+  };
+  const empty = !clean.events.length && clean.cyclePhase === "none" && !clean.note.trim() && clean.goal === "all";
+  if (empty) delete state.contextByPanel[key];
+  else state.contextByPanel[key] = clean;
+  store("session", SS_CONTEXT, JSON.stringify(state.contextByPanel));
+}
+
+function goalLabelById(id) {
+  return GOAL_PROFILES.find((g) => g.id === id)?.label || "Balanced view";
+}
+
+function eventLabelById(id) {
+  return PANEL_CONTEXT_EVENTS.find((e) => e.id === id)?.label || id;
+}
+
+function cycleLabelById(id) {
+  return CYCLE_PHASE_OPTIONS.find((c) => c.id === id)?.label || "";
+}
+
+function buildContextControls() {
+  const evHost = $("#ctx-events");
+  if (evHost) {
+    evHost.innerHTML = PANEL_CONTEXT_EVENTS.map(
+      (ev) => `<button type="button" class="ctx-chip" data-ctx-event="${esc(ev.id)}" aria-pressed="false">${esc(ev.label)}</button>`
+    ).join("");
+  }
+  const goalHost = $("#ctx-goal");
+  if (goalHost) {
+    goalHost.innerHTML = GOAL_PROFILES.map(
+      (g) => `<button type="button" class="ctx-chip" data-goal="${esc(g.id)}" aria-pressed="${g.id === "all"}">${esc(g.label)}</button>`
+    ).join("");
+  }
+  const cycHost = $("#ctx-cycle");
+  if (cycHost) {
+    cycHost.innerHTML = CYCLE_PHASE_OPTIONS.map((c) => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join("");
+  }
+}
+
+function renderContextControls() {
+  const panel = currentPanel();
+  const isFemale = panel?.profile?.sex === "female";
+  const ctx = effectivePanelContext(panel);
+  const activeItems = [];
+  if (ctx.goal !== "all") activeItems.push({ kind: "goal", text: `Focus: ${goalLabelById(ctx.goal)}` });
+  for (const id of ctx.events) activeItems.push({ kind: "event", text: eventLabelById(id) });
+  if (isFemale && ctx.cyclePhase !== "none") activeItems.push({ kind: "cycle", text: `Cycle: ${cycleLabelById(ctx.cyclePhase)}` });
+  if (ctx.note.trim()) activeItems.push({ kind: "note", text: ctx.note.trim() });
+
+  const n = activeItems.length;
+  const toggle = $("#context-toggle");
+  if (toggle) {
+    toggle.setAttribute("aria-expanded", String(state.contextOpen));
+    toggle.dataset.active = n > 0 ? "true" : "false";
+    toggle.innerHTML =
+      n > 0
+        ? `<span>Context</span><span class="count">${n}<span class="sr-only"> active</span></span>`
+        : `<span class="context-toggle-plus" aria-hidden="true">+</span><span>Context</span>`;
+  }
+  const panelEl = $("#context-panel");
+  if (panelEl) panelEl.hidden = !state.contextOpen;
+  const clearBtn = $("#context-clear");
+  if (clearBtn) clearBtn.hidden = n === 0;
+  const cycleWrap = $("#ctx-cycle-wrap");
+  if (cycleWrap) cycleWrap.hidden = !isFemale;
+
+  for (const b of $$("#ctx-events .ctx-chip[data-ctx-event]")) {
+    b.setAttribute("aria-pressed", String(ctx.events.includes(b.dataset.ctxEvent)));
+  }
+  for (const b of $$("#ctx-goal .ctx-chip[data-goal]")) {
+    b.setAttribute("aria-pressed", String(b.dataset.goal === ctx.goal));
+  }
+  const cycEl = $("#ctx-cycle");
+  if (cycEl && cycEl.value !== ctx.cyclePhase) cycEl.value = ctx.cyclePhase;
+  const noteEl = $("#ctx-note");
+  if (noteEl && document.activeElement !== noteEl && noteEl.value !== ctx.note) {
+    noteEl.value = ctx.note;
+  }
+
+  const bar = $("#context-active-bar");
+  if (bar) {
+    if (!n) {
+      bar.hidden = true;
+      bar.innerHTML = "";
+    } else {
+      bar.hidden = false;
+      bar.setAttribute("role", "group");
+      bar.setAttribute("aria-label", "Active draw context");
+      bar.innerHTML =
+        `<span class="ctx-active-label">Context</span>` +
+        activeItems
+          .map((it) => {
+            const titleAttr = it.kind === "note" ? ` title="${esc(it.text)}"` : "";
+            return `<span class="ctx-active-tag" data-kind="${esc(it.kind)}"${titleAttr}>${esc(it.text)}</span>`;
+          })
+          .join("") +
+        `<button type="button" class="link-reset" data-clear-context>Clear all</button>`;
+    }
+  }
+}
+
+function changedMarkerCodeSet() {
+  return new Set(getChangedMarkers(state.comparison).map((d) => d.code));
 }
 
 // ─── Main render ────────────────────────────────────────────────────────────
 
 function render() {
   const panel = currentPanel();
-  state.report = evaluatePanel(panel.values, panel.profile, state.knowledge, state.units);
+  const panelCtx = effectivePanelContext(panel);
+  state.report = evaluatePanel(panel.values, panel.profile, state.knowledge, state.units, panelCtx);
   state.evalByCode = Object.fromEntries(state.report.evaluatedMarkers.map((m) => [m.code, m]));
 
   const base = activeBaseline(panel);
@@ -640,17 +915,23 @@ function render() {
     state.baselineReport = null;
     state.comparison = null;
   }
-  if (!state.comparison?.hasComparison && state.sort === "changed") {
-    state.sort = "system";
+  if (!state.comparison?.hasComparison) {
+    if (state.sort === "changed") state.sort = "system";
+    if (state.filter === "changed") state.filter = "all";
   }
 
   state.priority = prioritizeMarkers(
     state.report.evaluatedMarkers,
-    state.comparison?.hasComparison ? state.comparison : null
+    state.comparison?.hasComparison ? state.comparison : null,
+    { goal: panelCtx.goal }
+  );
+  state.goalMatchSet = new Set(
+    panelCtx.goal !== "all" ? (state.priority.ranked || []).filter((m) => m.goalMatch).map((m) => m.code) : []
   );
 
   renderPersonaBar(panel, base);
   renderSynthesis();
+  renderContextControls();
   renderCritical();
   renderTriageStrip();
   renderSystems();
@@ -740,7 +1021,10 @@ function renderPersonaBar(panel, base) {
     const n = Object.keys(panel.values || {}).length;
     facts.push(`${n} ${plural(n, "result")}`);
     // Avoid duplicating the snapshot label when the snapshot switch is already visible.
-    if (!showSnap && panel.context && panel.context !== "Your results") facts.push(panel.context);
+    if (!showSnap) {
+      if (validIsoDate(p.drawDate)) facts.push(formatBriefDate(p.drawDate));
+      else if (panel.context && panel.context !== "Your results") facts.push(panel.context);
+    }
   } else {
     facts.push(panel.context);
   }
@@ -837,24 +1121,93 @@ function renderTriageStrip() {
   }
 
   const comp = state.comparison?.hasComparison ? state.comparison : null;
+  const panelCtx = getPanelContext();
+  const activeGoalLabel = panelCtx.goal !== "all" ? goalLabelById(panelCtx.goal) : "";
   const parts = [];
 
   if (comp) {
-    const notable = (comp.summary.changed || []).slice(0, 4);
-    const chips = notable
+    const bd = comp.summary.changeBreakdown || {};
+    const changedList = getChangedMarkers(comp);
+    const meaningful = changedList.filter((d) => d.barTone && d.barTone !== "none").slice(0, 5);
+    const hasOnlyWatchAdverse =
+      (bd.shiftedWorseCount || 0) > 0 &&
+      (comp.summary.shiftedWorse || []).every((d) => d.transition === "shifted_watch");
+    const counts = [
+      `<span class="chg-count" data-chg="improved"><b>${bd.improvedCount || 0}</b> improved</span>`,
+    ];
+    if ((bd.stillCriticalCount || 0) > 0) {
+      counts.push(`<span class="chg-count" data-chg="critical"><b>${bd.stillCriticalCount}</b> still critical</span>`);
+    }
+    counts.push(
+      `<span class="chg-count" data-chg="${hasOnlyWatchAdverse ? "watch" : "attention"}"><b>${bd.shiftedWorseCount || 0}</b> shifted for review</span>`
+    );
+    if ((bd.inRangeShiftCount || 0) > 0) {
+      counts.push(`<span class="chg-count" data-chg="in_range"><b>${bd.inRangeShiftCount}</b> in-range shift</span>`);
+    }
+    counts.push(`<span class="chg-count" data-chg="within_error"><b>${bd.withinErrorCount || 0}</b> within error</span>`);
+
+    const divRows = meaningful
       .map((d) => {
-        const tone = deltaTone(d);
-        const arrow = d.direction === "up" ? "↑" : d.direction === "down" ? "↓" : "";
+        const isAdverse = d.barTone === "watch" || d.barTone === "attention" || d.barTone === "critical";
+        const tone =
+          d.barTone === "improved"
+            ? "good"
+            : d.barTone === "watch"
+              ? "watch"
+              : d.barTone === "attention"
+                ? "warn"
+                : d.barTone === "critical"
+                  ? "critical"
+                  : "in_range";
+        const wPct = isNum(d.barMagnitudePct)
+          ? Math.max(0, Math.min(100, Math.round(Number(d.barMagnitudePct))))
+          : isNum(d.variationRatio)
+            ? Math.round(Math.min(1, Math.max(0.08, Number(d.variationRatio) / 2)) * 100)
+            : 25;
+        const valBadge = isNum(d.pctDelta) ? `${d.pctDelta > 0 ? "+" : ""}${Math.round(d.pctDelta)}%` : d.displayDeltaText;
+        const leftBar = isAdverse ? `<span class="div-fill" data-tone="${tone}" style="--w:${wPct}%"></span>` : "";
+        const rightBar = !isAdverse ? `<span class="div-fill" data-tone="${tone}" style="--w:${wPct}%"></span>` : "";
+        const dirWords = isAdverse
+          ? "moved away from optimal"
+          : d.barTone === "improved"
+            ? "moved toward optimal"
+            : "shifted within optimal range";
+        const zeroNote = d.variationRatio === null ? " Relative variation ratio omitted for zero value." : "";
+        const ariaDesc = `${au(d.short_name || d.name)}: ${dirWords}, ${d.prevFormatted} to ${d.currentFormatted} ${d.unit || ""} (${valBadge}).${zeroNote} Open dossier.`;
         return (
-          `<button type="button" class="delta-chip" data-marker="${esc(d.code)}" data-tone="${tone}">` +
-          `${esc(au(d.short_name || d.name))} <b>${esc(d.prevFormatted)}→${esc(d.currentFormatted)}${arrow ? ` ${arrow}` : ""}</b></button>`
+          `<button type="button" class="div-bar-row" data-marker="${esc(d.code)}" data-tone="${tone}" aria-haspopup="dialog" aria-controls="marker-drawer" aria-label="${esc(ariaDesc)}">` +
+            `<span class="div-name">${esc(au(d.short_name || d.name))}</span>` +
+            `<span class="div-track" aria-hidden="true">` +
+              `<span class="div-half div-half-left">${leftBar}</span>` +
+              `<span class="div-half div-half-right">${rightBar}</span>` +
+            `</span>` +
+            `<span class="div-vals">${esc(d.prevFormatted)}→${esc(d.currentFormatted)}<b>${esc(valBadge)}</b></span>` +
+          `</button>`
         );
       })
       .join("");
+
+    const backfillNote =
+      !state.userSnapshotId && state.userBaseline?.backfillNote
+        ? `<p class="triage-backfill-note">${esc(state.userBaseline.backfillNote)}</p>`
+        : "";
+
     parts.push(
       `<div class="triage-delta-bar">` +
-        `<p class="triage-delta-text"><strong>Since ${esc(state.baselineLabel || "baseline")}:</strong>${esc(au(comp.summary.headline))}</p>` +
-        (chips ? `<div class="triage-delta-chips">${chips}</div>` : "") +
+        backfillNote +
+        `<div class="triage-delta-top">` +
+          `<p class="triage-delta-text"><strong>Since ${esc(state.baselineLabel || "baseline")}:</strong> ${esc(au(comp.summary.headline))}</p>` +
+          (changedList.length > 0
+            ? `<button type="button" class="link-reset" data-tally-filter="changed">Filter ${changedList.length} changed</button>`
+            : "") +
+        `</div>` +
+        renderChangeBreakdownBarSVG(bd) +
+        `<div class="triage-delta-counts">${counts.join("")}</div>` +
+        `<p class="triage-delta-note">Within error means a same-zone shift smaller than estimated biological and lab variation (excluding acute clinical thresholds).</p>` +
+        (divRows
+          ? `<div class="div-bars-key" aria-hidden="true"><span>← away from optimal</span><span>toward optimal →</span></div>` +
+            `<div class="div-bars" role="group" aria-label="Meaningful shifts since baseline">${divRows}</div>`
+          : "") +
       `</div>`
     );
   }
@@ -865,7 +1218,7 @@ function renderTriageStrip() {
   if (top.length > 0) {
     parts.push(
       `<div class="triage-head">` +
-        `<span class="triage-head-title">Start here · top ${top.length} ${plural(top.length, "marker")} to review</span>` +
+        `<span class="triage-head-title">Start here · top ${top.length} ${plural(top.length, "marker")} to review${activeGoalLabel ? ` · ${esc(activeGoalLabel)} focus` : ""}</span>` +
         (reviewTotal > top.length
           ? `<button type="button" class="link-reset" data-tally-filter="attention">View all ${reviewTotal} flagged</button>`
           : `<span>Select any marker to open its dossier</span>`) +
@@ -876,20 +1229,13 @@ function renderTriageStrip() {
         const sev = sevOf(m);
         const unit = prettyUnit(m.displayUnit);
         const delta = comp ? comp.byCode[m.code] : null;
-        const specOpts = { status: m.status };
-        if (delta && delta.direction !== "flat" && isNum(delta.prevValue)) {
-          specOpts.previousValue = delta.prevValue;
-          specOpts.previousStatus = delta.prevStatus;
-        }
-        const deltaHtml =
-          delta && delta.transition !== "new"
-            ? `<span class="marker-delta" data-tone="${deltaTone(delta)}">${esc(
-                delta.direction === "flat" ? "Steady" : `${delta.displayDeltaText} from ${delta.prevFormatted}`
-              )}</span>`
-            : "";
+        const { opts: specOpts } = markerSpecOpts(m, delta);
+        const { html: deltaHtml } = delta && delta.transition !== "new" ? formatRowDelta(delta) : { html: "" };
+        const goalBadge = activeGoalLabel && m.goalMatch ? `<span class="goal-tag">${esc(activeGoalLabel)}</span>` : "";
+        const cardTitle = goalBadge ? au(m.short_name || m.name) : au(m.name);
         return (
           `<button type="button" class="triage-card" data-marker="${esc(m.code)}" data-status="${sev}" aria-haspopup="dialog" aria-controls="marker-drawer">` +
-            `<div class="triage-card-top"><span class="triage-card-name">${esc(au(m.name))}</span><span class="status-pill" data-status="${sev}">${PILL[sev]}</span></div>` +
+            `<div class="triage-card-top"><span class="triage-card-name">${esc(cardTitle)}</span><span class="triage-card-badges">${goalBadge}<span class="status-pill" data-status="${sev}">${PILL[sev]}</span></span></div>` +
             `<div class="triage-card-reading"><span class="triage-card-val">${esc(m.displayFormatted)}</span><span class="triage-card-unit">${esc(unit)}</span>${deltaHtml}</div>` +
             `<span class="spectrum-slot" aria-hidden="true">${renderSpectrumSVG(m.displayBand, m.displayValue, specOpts)}</span>` +
             `<span class="triage-card-note">${esc(au(m.plainZoneNote || ""))}</span>` +
@@ -996,7 +1342,11 @@ function indexCells() {
       cells.push({ id, name, idx: null, status: "unknown", value: "–", unit: "", note: opts.missing });
       return;
     }
-    const sev = SEV_RANK[idx.severity] !== undefined ? idx.severity : "unknown";
+    const sev = idx.uninterpretable
+      ? "unknown"
+      : SEV_RANK[idx.severity] !== undefined
+        ? idx.severity
+        : "unknown";
     const f = formatDerivedIndexValue(idx, state.units);
     cells.push({
       id,
@@ -1005,9 +1355,13 @@ function indexCells() {
       status: sev,
       value: opts.value ? opts.value(idx, f) : f.formatted,
       unit: opts.unit !== undefined ? opts.unit : "",
-      note: sev === "optimal" ? opts.what : opts.threshold || `Optimal ${f.optimalRange}`,
-      ref: f.optimalRange,
-      direction: DIRECTION[idx.status] || PILL[sev],
+      note: idx.uninterpretable
+        ? "Not graded · non-fasted draw"
+        : sev === "optimal"
+          ? opts.what
+          : opts.threshold || `Optimal ${f.optimalRange}`,
+      ref: idx.uninterpretable ? "Requires 8–12h fasted draw" : f.optimalRange,
+      direction: idx.uninterpretable ? "Not graded" : DIRECTION[idx.status] || PILL[sev],
     });
   };
 
@@ -1077,7 +1431,7 @@ function renderIndices() {
       return (
         `<button type="button" class="index-cell" data-index-id="${esc(c.id)}" data-status="${c.status}" aria-expanded="${open}" aria-controls="index-detail">` +
         `<span class="index-name"><span class="status-dot" data-status="${c.status}"></span>${esc(c.name)}</span>` +
-        `<span class="index-value">${esc(c.value)}${c.unit && c.status !== "unknown" ? `<small>${esc(c.unit)}</small>` : ""}</span>` +
+        `<span class="index-value">${esc(c.value)}${c.unit && c.idx ? `<small>${esc(c.unit)}</small>` : ""}</span>` +
         `<span class="index-note">${esc(c.note)}</span>` +
         `</button>`
       );
@@ -1116,13 +1470,16 @@ function renderIndexDetail(cells) {
   const inputChips = (detail.inputs || [])
     .map((inp) => (inp.present ? markerChip(inp.code) : `<span class="marker-chip">${esc(au(inp.short_name || inp.name))} <b>not measured</b></span>`))
     .join("");
+  const ctxCaveat = getDerivedIndexContextCaveat(active.id, effectivePanelContext());
+
+  const pillLabel = detail.uninterpretable ? "Not graded (non-fasted)" : PILL[sev] || "Not measured";
 
   host.innerHTML =
     `<div class="index-detail-head">` +
       `<div class="index-detail-title">` +
         `<h3>${esc(au(detail.name))}</h3>` +
         `<span class="index-detail-val">${esc(valStr)}</span>` +
-        `<span class="status-pill" data-status="${sev}">${PILL[sev] || "Not measured"}</span>` +
+        `<span class="status-pill" data-status="${sev}">${esc(pillLabel)}</span>` +
       `</div>` +
       `<button type="button" class="icon-btn" id="close-index-detail" aria-label="Close index detail">` +
         `<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>` +
@@ -1138,6 +1495,7 @@ function renderIndexDetail(cells) {
         `<div class="index-meta-row"><span class="index-meta-label">Optimal target</span><span>${esc(au(detail.optimalRange || "–"))}</span></div>` +
       `</div>` +
     `</div>` +
+    (ctxCaveat ? `<p class="index-context-caveat"><strong>Panel context:</strong> ${esc(au(ctxCaveat))}</p>` : "") +
     `<div class="index-detail-inputs">` +
       `<span class="index-detail-inputs-label">Input markers</span>` +
       `<div class="marker-links">${inputChips}</div>` +
@@ -1161,36 +1519,24 @@ function rowHTML(m, showSystemPrefix = false) {
   const unit = prettyUnit(m.displayUnit);
   const name = au(m.name);
   const delta = state.comparison?.hasComparison ? state.comparison.byCode[m.code] : null;
-  const specOpts = { status: m.status };
-  if (delta && delta.direction !== "flat" && isNum(delta.prevValue)) {
-    specOpts.previousValue = delta.prevValue;
-    specOpts.previousStatus = delta.prevStatus;
-  }
-
-  let deltaHtml = "";
-  let deltaSpeech = "";
-  if (delta) {
-    if (delta.transition === "new") {
-      deltaHtml = `<span class="marker-delta" data-tone="neutral">New</span>`;
-      deltaSpeech = " Newly measured.";
-    } else if (delta.direction === "flat") {
-      deltaHtml = `<span class="marker-delta" data-tone="neutral">Steady</span>`;
-      deltaSpeech = " Steady since baseline.";
-    } else {
-      deltaHtml = `<span class="marker-delta" data-tone="${deltaTone(delta)}">${esc(delta.displayDeltaText)} from ${esc(delta.prevFormatted)}</span>`;
-      deltaSpeech = ` Changed from ${delta.prevFormatted}.`;
-    }
-  }
+  const { opts: specOpts } = markerSpecOpts(m, delta);
+  const { html: deltaHtml, speech: deltaSpeech } = formatRowDelta(delta);
 
   const subParts = [];
   if (showSystemPrefix) subParts.push(SYSTEM_STRIP_NAMES[m.system_group_id] || SYSTEM_NAMES[m.system_group_id] || "");
   if (m.plain_subtitle) subParts.push(au(m.plain_subtitle));
   const subText = subParts.filter(Boolean).join(" · ");
 
+  const panelCtx = getPanelContext();
+  const goalBadge =
+    panelCtx.goal !== "all" && state.goalMatchSet.has(m.code)
+      ? `<span class="goal-tag">${esc(goalLabelById(panelCtx.goal))}</span>`
+      : "";
+
   const label = `${name}, ${m.displayFormatted} ${speakUnit(unit)}, ${PILL[sev].toLowerCase()}.${deltaSpeech} Open dossier.`;
   return (
     `<li><button type="button" class="marker-row" data-marker="${esc(m.code)}" data-status="${sev}" data-system="${esc(m.system_group_id)}" aria-haspopup="dialog" aria-controls="marker-drawer" aria-label="${esc(label)}">` +
-    `<span class="marker-id"><span class="marker-name">${esc(name)}</span><span class="marker-sub">${esc(subText)}</span></span>` +
+    `<span class="marker-id"><span class="marker-name-row"><span class="marker-name">${esc(name)}</span>${goalBadge}</span><span class="marker-sub">${esc(subText)}</span></span>` +
     `<span class="marker-reading"><span class="marker-reading-main"><span class="marker-value">${esc(m.displayFormatted)}</span><span class="marker-unit">${esc(unit)}</span></span>${deltaHtml}</span>` +
     `<span class="spectrum-slot" aria-hidden="true">${renderSpectrumSVG(m.displayBand, m.displayValue, specOpts)}</span>` +
     `<span class="status-pill" data-status="${sev}">${PILL[sev]}</span>` +
@@ -1202,16 +1548,16 @@ function rowHTML(m, showSystemPrefix = false) {
 function sortedByChange(ms) {
   const comp = state.comparison;
   if (!comp?.hasComparison) return ms.slice();
-  const changedOrder = new Map((comp.summary.changed || []).map((d, i) => [d.code, i]));
+  const changedOrder = new Map(getChangedMarkers(comp).map((d, i) => [d.code, i]));
   return ms.slice().sort((a, b) => {
     const ia = changedOrder.has(a.code) ? changedOrder.get(a.code) : 1000;
     const ib = changedOrder.has(b.code) ? changedOrder.get(b.code) : 1000;
     if (ia !== ib) return ia - ib;
     const da = comp.byCode[a.code];
     const db = comp.byCode[b.code];
-    const pa = Math.abs(da?.pctDelta || 0);
-    const pb = Math.abs(db?.pctDelta || 0);
-    if (pb !== pa) return pb - pa;
+    const ra = isNum(da?.variationRatio) ? Number(da.variationRatio) : 0;
+    const rb = isNum(db?.variationRatio) ? Number(db.variationRatio) : 0;
+    if (rb !== ra) return rb - ra;
     return SEV_RANK[sevOf(b)] - SEV_RANK[sevOf(a)];
   });
 }
@@ -1240,8 +1586,8 @@ function renderMarkers() {
       `<ul class="marker-list">${ordered.map((m) => rowHTML(m, true)).join("")}</ul></section>`;
   } else if (state.sort === "changed" && state.comparison?.hasComparison) {
     const ordered = sortedByChange(ms);
-    const nChanged = (state.comparison.summary.changed || []).length;
-    const meta = `${nChanged} shifted · ${ordered.length} measured`;
+    const nChanged = getChangedMarkers(state.comparison).length;
+    const meta = `${nChanged} meaningfully changed · ${ordered.length} measured`;
     $("#marker-groups").innerHTML =
       `<section class="system-group" id="group-changed" data-system="all">` +
       `<header class="group-head"><h3>Sorted by change since ${esc(state.baselineLabel || "baseline")}</h3><span class="group-meta">${esc(meta)}</span></header>` +
@@ -1301,23 +1647,36 @@ function applyFilters() {
   const searchWrap = $("#marker-search-wrap");
   if (searchWrap) searchWrap.dataset.hasValue = q ? "true" : "false";
 
-  const counts = { all: 0, attention: 0, optimal: 0 };
+  const hasComp = !!state.comparison?.hasComparison;
+  const changedFilterBtn = $('#marker-filter button[data-filter="changed"]');
+  if (changedFilterBtn) changedFilterBtn.hidden = !hasComp;
+  if (!hasComp && state.filter === "changed") state.filter = "all";
+  const changedSet = hasComp ? changedMarkerCodeSet() : new Set();
+
+  const counts = { all: 0, attention: 0, changed: 0, optimal: 0 };
   let visible = 0;
   let total = 0;
   for (const row of $$("#marker-groups .marker-row")) {
     total++;
     const li = row.parentElement;
     const sev = row.dataset.status;
+    const code = row.dataset.marker;
     const inScope =
       (state.system === "all" || row.dataset.system === state.system) &&
-      (!q || (state.searchText.get(row.dataset.marker) || "").includes(q));
+      (!q || (state.searchText.get(code) || "").includes(q));
     if (inScope) {
       counts.all++;
       if (REVIEW.has(sev)) counts.attention++;
+      if (changedSet.has(code)) counts.changed++;
       if (sev === "optimal") counts.optimal++;
     }
     const passes =
-      state.filter === "all" || (state.filter === "attention" ? REVIEW.has(sev) : sev === "optimal");
+      state.filter === "all" ||
+      (state.filter === "attention"
+        ? REVIEW.has(sev)
+        : state.filter === "changed"
+          ? changedSet.has(code)
+          : sev === "optimal");
     li.hidden = !(inScope && passes);
     if (!li.hidden) visible++;
   }
@@ -1328,6 +1687,14 @@ function applyFilters() {
     b.setAttribute("aria-pressed", String(b.dataset.filter === state.filter));
     const c = b.querySelector(".count");
     if (c) c.textContent = String(counts[b.dataset.filter] ?? 0);
+  }
+  const chgGroupMeta = $("#group-changed .group-meta");
+  if (chgGroupMeta && hasComp) {
+    const panelChanged = changedSet.size;
+    const scoped = state.system !== "all" || Boolean(q);
+    chgGroupMeta.textContent = scoped
+      ? `${counts.changed} matching changed · ${panelChanged} total`
+      : `${counts.changed} meaningfully changed · ${total} measured`;
   }
   for (const p of $$("#systems-strip .system-pill")) {
     p.setAttribute("aria-pressed", String(p.dataset.system === state.system));
@@ -1388,24 +1755,43 @@ function overviewPanel(m, meta) {
         .join("")}</ul></div>`
     : "";
 
+  const panelCtx = effectivePanelContext();
+  const ctxNotes = getContextNotesForMarker(m.code, panelCtx);
+  const customNote = panelCtx.note.trim();
+  const contextCardHtml = ctxNotes.length
+    ? `<div class="panel-context-card" id="panel-context-card">` +
+        `<h5 class="panel-context-title">Panel context</h5>` +
+        `<ul class="panel-context-list">${ctxNotes
+          .map((n) => `<li class="panel-context-item"><strong>${esc(au(n.label))}</strong><span>${esc(au(n.note))}</span></li>`)
+          .join("")}</ul>` +
+        (customNote ? `<p class="panel-context-custom"><strong>Your note:</strong> ${esc(customNote)}</p>` : "") +
+      `</div>`
+    : "";
+
   const pre = m.pre_analytical_factors || [];
   let worryHtml = "";
-  if (pre.length) {
-    const grouped = new Map();
-    const extra = [];
-    for (const s of pre) {
-      const n = factorName(s);
-      if (n) grouped.set(n, [...(grouped.get(n) || []), s]);
-      else extra.push(s);
+  if (pre.length || contextCardHtml) {
+    let innerWorry = "";
+    if (pre.length) {
+      const grouped = new Map();
+      const extra = [];
+      for (const s of pre) {
+        const n = factorName(s);
+        if (n) grouped.set(n, [...(grouped.get(n) || []), s]);
+        else extra.push(s);
+      }
+      const items = FACTOR_RULES.filter(([n]) => grouped.has(n)).map(([n]) => [n, grouped.get(n).join(" ")]);
+      if (extra.length) items.push(["Also worth knowing", extra.join(" ")]);
+      innerWorry =
+        `<div class="worry-card" id="worry-card">${contextCardHtml}<h4 class="worry-title">Before you worry</h4>` +
+        `<p class="worry-intro">Results shift for ordinary reasons. Check these before reading too much into one number.</p>` +
+        `<ul class="factor-list">${items
+          .map(([n, note]) => `<li class="factor"><span class="factor-name">${esc(n)}</span><span class="factor-note">${esc(au(note))}</span></li>`)
+          .join("")}</ul></div>`;
+    } else {
+      innerWorry = contextCardHtml;
     }
-    const items = FACTOR_RULES.filter(([n]) => grouped.has(n)).map(([n]) => [n, grouped.get(n).join(" ")]);
-    if (extra.length) items.push(["Also worth knowing", extra.join(" ")]);
-    worryHtml =
-      `<div class="dossier-block"><div class="worry-card" id="worry-card"><h4 class="worry-title">Before you worry</h4>` +
-      `<p class="worry-intro">Results shift for ordinary reasons. Check these before reading too much into one number.</p>` +
-      `<ul class="factor-list">${items
-        .map(([n, note]) => `<li class="factor"><span class="factor-name">${esc(n)}</span><span class="factor-note">${esc(au(note))}</span></li>`)
-        .join("")}</ul></div></div>`;
+    worryHtml = `<div class="dossier-block">${innerWorry}</div>`;
   }
 
   // Flagged results elevate calm reassurance ("Before you worry") above possible causes.
@@ -1676,16 +2062,38 @@ function renderDrawerDelta(delta, unit) {
     box.hidden = false;
     return;
   }
+  const tone = delta.withinError ? "neutral" : deltaTone(delta);
+  const varTag = delta.variationLabel
+    ? `<span class="delta-var-tag" data-tone="${tone}">${esc(delta.variationLabel)}</span>`
+    : "";
   const pct =
-    isNum(delta.pctDelta) && delta.direction !== "flat"
-      ? `<span class="drawer-delta-pct" data-tone="${deltaTone(delta)}">${delta.pctDelta > 0 ? "+" : ""}${delta.pctDelta}%</span>`
-      : `<span class="drawer-delta-pct">Steady</span>`;
+    delta.direction === "flat"
+      ? `<span class="drawer-delta-pct">Steady</span>`
+      : isNum(delta.pctDelta)
+        ? `<span class="drawer-delta-pct" data-tone="${tone}">${delta.pctDelta > 0 ? "+" : ""}${delta.pctDelta}%</span>`
+        : `<span class="drawer-delta-pct" data-tone="${tone}">${esc(delta.displayDeltaText)}</span>`;
+  let rcvNote = "";
+  const threshTxt = delta.rcvThresholdText || (isNum(delta.rcvPct) ? `±${Math.round(delta.rcvPct)}%` : "");
+  if (delta.acuteDeltaFlag && delta.acuteNote) {
+    rcvNote = `<p class="drawer-delta-rcv">${esc(au(delta.acuteNote))}</p>`;
+  } else if (delta.withinError && threshTxt) {
+    rcvNote = `<p class="drawer-delta-rcv">Within estimated single-draw variation (change needed to be meaningful: ${esc(threshTxt)}).</p>`;
+  } else if (delta.variationLabel === "Worsening out-of-range shift" && threshTxt) {
+    rcvNote = `<p class="drawer-delta-rcv">Already out of range and moving further away from optimal — kept visible for review even below the two-draw variation threshold (${esc(threshTxt)}).</p>`;
+  } else if (delta.variationLabel === "Above typical variation" && threshTxt) {
+    rcvNote = `<p class="drawer-delta-rcv">Exceeds estimated change needed to be meaningful (${esc(threshTxt)}).</p>`;
+  } else if (delta.variationLabel === "Absolute shift (zero baseline)") {
+    rcvNote = `<p class="drawer-delta-rcv">Percentage reference-change threshold omitted when baseline is 0; evaluate absolute shift directly.</p>`;
+  } else if (delta.variationLabel === "Absolute shift (dropped to zero)") {
+    rcvNote = `<p class="drawer-delta-rcv">Percentage reference-change threshold omitted when reading drops to 0; evaluate absolute shift directly.</p>`;
+  }
   box.innerHTML =
     `<div class="drawer-delta-head">` +
-      `<span class="drawer-delta-title">${esc(title)}</span>` +
+      `<span class="drawer-delta-title"><span>${esc(title)}</span>${varTag}</span>` +
       `<span class="drawer-delta-figures">${esc(delta.prevFormatted)} → ${esc(delta.currentFormatted)} ${esc(unit)}${pct}</span>` +
     `</div>` +
-    `<p class="drawer-delta-line">${esc(au(delta.summaryLine))}</p>`;
+    `<p class="drawer-delta-line">${esc(au(delta.summaryLine))}</p>` +
+    rcvNote;
   box.hidden = false;
 }
 
@@ -1701,32 +2109,39 @@ function fillDrawer() {
   $("#drawer-system").textContent = SYSTEM_NAMES[m.system_group_id] || m.system_group_label || "";
   $("#drawer-title").textContent = au(m.name);
   $("#drawer-sub").textContent = au(m.plain_subtitle || "");
+  const panelMeta = getActivePanelMeta(currentPanel());
+  const measEl = $("#drawer-measured");
+  if (measEl) {
+    measEl.textContent = panelMeta.measuredLine;
+    measEl.hidden = !panelMeta.measuredLine;
+  }
   $("#drawer-value").textContent = m.displayFormatted;
   $("#drawer-unit").textContent = unit;
   const pill = $("#drawer-status");
   pill.dataset.status = sev;
   pill.textContent = DRAWER_STATUS[m.status] || PILL[sev];
 
-  const siVal = fmt(m.canonicalValue, meta.si.decimals);
-  const usVal = fmt(convertValue(code, m.canonicalValue, "si", "us", meta), meta.us.decimals);
+  const qPrefix = m.qualifier || "";
+  const siVal = `${qPrefix}${fmt(m.canonicalValue, meta.si.decimals)}`;
+  const usVal = `${qPrefix}${fmt(convertValue(code, m.canonicalValue, "si", "us", meta), meta.us.decimals)}`;
   $("#drawer-equiv").innerHTML =
     `<span data-units="si"><i>SI</i>${esc(siVal)} ${esc(prettyUnit(meta.si.unit))}</span>` +
     `<span data-units="us"><i>US</i>${esc(usVal)} ${esc(prettyUnit(meta.us.unit))}</span>`;
 
   const delta = state.comparison?.hasComparison ? state.comparison.byCode[code] : null;
-  const geomOpts = { status: m.status };
-  if (delta && delta.direction !== "flat" && isNum(delta.prevValue)) {
-    geomOpts.previousValue = delta.prevValue;
-    geomOpts.previousStatus = delta.prevStatus;
-  }
+  const { opts: geomOpts, unc } = markerSpecOpts(m, delta);
   const geom = computeSpectrumGeometry(m.displayBand, m.displayValue, geomOpts);
   const dec = m.displayDecimals ?? 1;
+  const varHtml = unc.formattedErr
+    ? `<p class="spectrum-variation">Single-test variation <span class="mono">${esc(unc.formattedErr)}</span> (±${Math.round(unc.measureErrPct)}% est. biological &amp; lab range)</p>`
+    : `<p class="spectrum-variation">${esc(unc.label)}</p>`;
   $("#drawer-spectrum").innerHTML =
     renderSpectrumFlagHTML(geom, m.displayFormatted) +
     renderSpectrumSVG(m.displayBand, m.displayValue, { size: "lg", ...geomOpts, geometry: geom }) +
     renderSpectrumScaleHTML(geom, (v) => fmtTrim(v, dec)) +
     renderSpectrumLegendHTML(geom) +
-    renderSpectrumRangeSummaryHTML(geom, m.displayBand, (v) => fmtTrim(v, dec), unit, m.status);
+    renderSpectrumRangeSummaryHTML(geom, m.displayBand, (v) => fmtTrim(v, dec), unit, m.status) +
+    varHtml;
 
   renderDrawerDelta(delta, unit);
 
@@ -1953,15 +2368,17 @@ function refText(m) {
   });
 }
 
-// One A4 page at the print stylesheet's 10 pt: rough heights in CSS px, checked against PDFs.
-const BRIEF_PAGE_BUDGET = 920;
-function estimateBrief({ summary, gpNote, flagged, more, indices, questions }) {
+// One A4 page at the print stylesheet's 9 pt: conservative heights in CSS px, verified against worst-case PDFs.
+const BRIEF_PAGE_BUDGET = 790;
+function estimateBrief({ summary, gpNote, contextTags, flagged, more, indices, questions }) {
   const lines = (s, perLine) => Math.max(1, Math.ceil(String(s).length / perLine));
-  let h = 62 + 59; // head + disclaimer
-  h += 45 + 21 * lines(summary, 90) + (gpNote ? 28 + 18 * lines(gpNote, 86) : 0);
-  h += 45 + (flagged ? 33 + 30 * flagged : 22) + (more ? 22 : 0);
-  h += 45 + (indices ? 33 + 30 * indices : 22);
-  h += 45 + questions.reduce((a, q) => a + (String(q).length > 88 ? 50 : 30), 0);
+  const tagChars = (contextTags || []).reduce((a, t) => a + String(t).length + 5, 0);
+  const tagRows = contextTags && contextTags.length ? Math.max(1, Math.ceil(tagChars / 62)) : 0;
+  let h = 64 + (tagRows ? 8 + tagRows * 22 : 0) + 64; // head + wrapped tags + disclaimer
+  h += 38 + 20 * lines(summary, 84) + (gpNote ? 28 + 20 * lines(gpNote, 72) : 0);
+  h += 38 + (flagged ? 28 + 32 * flagged : 20) + (more ? 20 : 0);
+  h += 38 + (indices ? 28 + 26 * indices : 20);
+  h += 38 + questions.reduce((a, q) => a + Math.max(24, lines(q, 80) * 20), 0);
   return h;
 }
 
@@ -2002,12 +2419,28 @@ function briefQuestionCandidates(flagged) {
 function briefModel() {
   const r = state.report;
   const panel = currentPanel();
+  const panelMeta = getActivePanelMeta(panel);
+  const panelCtx = effectivePanelContext(panel);
   const p = r.profile || {};
   const sc = r.summaryCounts;
   const flagged = sortFlagged(r.evaluatedMarkers);
   const date = new Date().toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
   const metaParts = [`Prepared ${date}`, `${sexLabel(p.sex)}${isNum(p.age) ? `, ${p.age} y` : ""}`, `${state.units === "us" ? "US" : "SI"} units`];
-  if (panel.context) metaParts.push(panel.id === "user" && panel.context === "Your results" ? "patient-entered results" : panel.id === "user" ? panel.context : `sample profile: ${panel.context.toLowerCase()}`);
+  if (panelMeta.recencyText) metaParts.push(`Measured ${panelMeta.briefDate}`);
+  if (panel.context) {
+    const ctxText =
+      panel.id === "user" && panel.context === "Your results"
+        ? "patient-entered results"
+        : panel.id === "user"
+          ? panel.context
+          : `sample profile: ${panel.context.toLowerCase()}`;
+    const dupDate = panelMeta.briefDate && ctxText.toLowerCase().includes(panelMeta.briefDate.toLowerCase());
+    if (!dupDate) metaParts.push(ctxText);
+  }
+
+  const contextTags = [];
+  for (const id of panelCtx.events) contextTags.push(eventLabelById(id));
+  if (p.sex === "female" && panelCtx.cyclePhase !== "none") contextTags.push(`Cycle: ${cycleLabelById(panelCtx.cyclePhase)}`);
 
   const sentences = [];
   if (sc.critical) {
@@ -2045,40 +2478,52 @@ function briefModel() {
         result: d.id === "TG_HDL_RATIO" && state.units === "si"
           ? `${f.formatted} (molar)`
           : `${f.formatted}${d.id === "CKD_EPI_2021_EGFR" ? " mL/min/1.73m²" : ""}`,
-        ref: f.optimalRange,
-        status: SEV_RANK[d.severity] !== undefined ? d.severity : "unknown",
-        label: DIRECTION[d.status] || "–",
+        ref: d.uninterpretable ? "Requires 8–12h fasted draw" : f.optimalRange,
+        status: d.uninterpretable ? "unknown" : SEV_RANK[d.severity] !== undefined ? d.severity : "unknown",
+        label: d.uninterpretable ? "Not graded (non-fasted)" : DIRECTION[d.status] || "–",
       };
     });
 
-  const gpNote = getGpNote().trim();
+  const rawGpNote = getGpNote().trim();
+  const ctxCustomNote = panelCtx.note.trim();
+  const gpNote = [rawGpNote, ctxCustomNote && ctxCustomNote !== rawGpNote ? ctxCustomNote : ""].filter(Boolean).join(" · ");
   let shownFlagged = flagged.slice(0, 12);
   let shownIdx = indices.slice();
+  let omittedOptimalIndices = 0;
   let shownQ = questions.slice(0, 6);
   const summaryText = sentences.join(" ");
   const est = () =>
     estimateBrief({
       summary: summaryText,
       gpNote,
+      contextTags,
       flagged: shownFlagged.length,
       more: flagged.length - shownFlagged.length,
       indices: shownIdx.length,
       questions: shownQ,
     });
+  const criticalCount = flagged.filter((m) => sevOf(m) === "critical").length;
+  const minFlagged = Math.max(4, criticalCount);
   while (est() > BRIEF_PAGE_BUDGET && shownQ.length > 3) shownQ.pop();
   while (est() > BRIEF_PAGE_BUDGET && shownIdx.some((i) => i.status === "optimal")) {
     shownIdx.splice(shownIdx.map((i) => i.status).lastIndexOf("optimal"), 1);
+    omittedOptimalIndices += 1;
   }
-  while (est() > BRIEF_PAGE_BUDGET && shownFlagged.length > 6) shownFlagged.pop();
+  while (est() > BRIEF_PAGE_BUDGET && shownFlagged.length > Math.max(6, minFlagged)) shownFlagged.pop();
   while (est() > BRIEF_PAGE_BUDGET && shownQ.length > 2) shownQ.pop();
+  while (est() > BRIEF_PAGE_BUDGET && shownFlagged.length > minFlagged) shownFlagged.pop();
 
   return {
     meta: metaParts.join(" · "),
+    measuredDate: panelMeta.briefDate,
+    hasMixedDates: false,
+    contextTags,
     summary: summaryText,
     gpNote,
     flagged: shownFlagged,
     more: Math.max(0, flagged.length - shownFlagged.length),
     indices: shownIdx,
+    omittedOptimalIndices,
     questions: shownQ,
     candidates: cand,
     excluded,
@@ -2115,22 +2560,56 @@ function rebuildBrief() {
   if (!state.report) return;
   const b = briefModel();
   renderBriefCustomiser(b);
+  const flaggedRow = (name, result, ref, measured, status, label) =>
+    `<tr><td>${esc(name)}</td><td class="num">${esc(result)}</td><td class="num">${esc(ref)}</td>` +
+    `<td class="brief-date">${esc(measured)}</td>` +
+    `<td><span class="brief-status" data-status="${status}"><span class="status-dot" data-status="${status}"></span>${esc(label)}</span></td></tr>`;
   const row = (name, result, ref, status, label) =>
     `<tr><td>${esc(name)}</td><td class="num">${esc(result)}</td><td class="num">${esc(ref)}</td>` +
     `<td><span class="brief-status" data-status="${status}"><span class="status-dot" data-status="${status}"></span>${esc(label)}</span></td></tr>`;
+  const flaggedHead = `<thead><tr><th>Marker</th><th>Result</th><th>Reference</th><th>Measured</th><th>Status</th></tr></thead>`;
   const head = `<thead><tr><th>Marker</th><th>Result</th><th>Reference</th><th>Status</th></tr></thead>`;
   const flaggedHTML = b.flagged.length
-    ? `<table class="brief-table">${head}<tbody>${b.flagged
-        .map((m) => row(au(m.name), `${m.displayFormatted} ${prettyUnit(m.displayUnit)}`, refText(m), sevOf(m), DIRECTION[m.status]))
-        .join("")}</tbody></table>${b.more ? `<p>Plus ${b.more} more ${plural(b.more, "marker")} outside the optimal range.</p>` : ""}`
+    ? b.hasMixedDates
+      ? `<table class="brief-table brief-table-flagged">${flaggedHead}<tbody>${b.flagged
+          .map((m) =>
+            flaggedRow(
+              au(m.name),
+              `${m.displayFormatted} ${prettyUnit(m.displayUnit)}`,
+              refText(m),
+              b.measuredDate,
+              sevOf(m),
+              DIRECTION[m.status]
+            )
+          )
+          .join("")}</tbody></table>${b.more ? `<p>Plus ${b.more} more ${plural(b.more, "marker")} outside the optimal range.</p>` : ""}`
+      : `<table class="brief-table">${head}<tbody>${b.flagged
+          .map((m) =>
+            row(
+              au(m.name),
+              `${m.displayFormatted} ${prettyUnit(m.displayUnit)}`,
+              refText(m),
+              sevOf(m),
+              DIRECTION[m.status]
+            )
+          )
+          .join("")}</tbody></table>${b.more ? `<p>Plus ${b.more} more ${plural(b.more, "marker")} outside the optimal range.</p>` : ""}`
     : `<p>No measured marker falls outside its optimal range.</p>`;
   const indicesHTML = b.indices.length
-    ? `<table class="brief-table">${head}<tbody>${b.indices.map((i) => row(i.name, i.result, i.ref, i.status, i.label)).join("")}</tbody></table>`
-    : `<p>No derived indices could be calculated from this panel.</p>`;
+    ? `<table class="brief-table">${head}<tbody>${b.indices.map((i) => row(i.name, i.result, i.ref, i.status, i.label)).join("")}</tbody></table>` +
+      (b.omittedOptimalIndices ? `<p>${b.omittedOptimalIndices} derived ${plural(b.omittedOptimalIndices, "index", "indices")} in optimal range omitted for 1-page fit.</p>` : "")
+    : b.omittedOptimalIndices
+      ? `<p>${b.omittedOptimalIndices} derived ${plural(b.omittedOptimalIndices, "index", "indices")} in optimal range omitted for 1-page fit.</p>`
+      : `<p>No derived indices could be calculated from this panel.</p>`;
+  const tagsHTML = b.contextTags.length
+    ? `<div class="brief-context-tags" id="brief-context-tags">${b.contextTags
+        .map((t) => `<span class="brief-ctx-tag">${esc(t)}</span>`)
+        .join("")}</div>`
+    : "";
   const noteHTML = b.gpNote ? `<p class="brief-gp-note"><strong>Patient context:</strong> ${esc(b.gpNote)}</p>` : "";
   $("#brief-sheet").innerHTML =
     `<header class="brief-head"><div><h1 class="brief-title">Blood panel summary for clinical review</h1>` +
-    `<p class="brief-meta" id="brief-meta">${esc(b.meta)}</p></div>` +
+    `<p class="brief-meta" id="brief-meta">${esc(b.meta)}</p>${tagsHTML}</div>` +
     `<img class="brief-logo brand-wordmark-light" src="../assets/brand/logo-wordmark-light.png" alt="Genesis">` +
     `<img class="brief-logo brand-wordmark-dark" src="../assets/brand/logo-wordmark-dark.png" alt=""></header>` +
     `<section class="brief-section" id="brief-summary"><h2>Summary</h2><p>${esc(b.summary)}</p>${noteHTML}</section>` +
@@ -2144,12 +2623,14 @@ function rebuildBrief() {
 
 function briefPlainText() {
   const b = briefModel();
-  const lines = ["Blood panel summary for clinical review", b.meta, "", "Summary", b.summary];
+  const lines = ["Blood panel summary for clinical review", b.meta];
+  if (b.contextTags.length) lines.push(`Panel context: ${b.contextTags.join(" · ")}`);
+  lines.push("", "Summary", b.summary);
   if (b.gpNote) lines.push(`Patient context: ${b.gpNote}`);
   lines.push("", "Flagged findings");
   if (b.flagged.length) {
     for (const m of b.flagged) {
-      lines.push(`- ${au(m.name)}: ${m.displayFormatted} ${prettyUnit(m.displayUnit)} (reference ${refText(m)}) · ${DIRECTION[m.status]}`);
+      lines.push(`- ${au(m.name)}: ${m.displayFormatted} ${prettyUnit(m.displayUnit)} (reference ${refText(m)}, measured ${b.measuredDate}) · ${DIRECTION[m.status]}`);
     }
     if (b.more) lines.push(`- Plus ${b.more} more`);
   } else {
@@ -2184,7 +2665,7 @@ function updateManualFieldHint(field, code) {
   if (optEl) optEl.textContent = `opt ${optText}`;
   const dot = field.querySelector(".manual-dot");
   const canon = state.input.manualCanon[code];
-  if (isNum(canon)) {
+  if (isNum(canon) && Number(canon) >= 0) {
     const ev = evaluateMarker(meta, Number(canon), state.input.sex);
     field.dataset.entered = "true";
     if (dot) dot.dataset.status = sevOf(ev);
@@ -2256,9 +2737,14 @@ function filterManualFields(query) {
   }
 }
 
-function mergeIntoManual(values) {
+function mergeIntoManual(values, qualifiers = null) {
   for (const [code, v] of Object.entries(values || {})) {
-    if (state.byCode[code] && isNum(v)) state.input.manualCanon[code] = Number(v);
+    if (state.byCode[code] && isNum(v) && Number(v) >= 0) {
+      state.input.manualCanon[code] = Number(v);
+      const q = qualifiers?.[code];
+      if (q === ">" || q === ">=" || q === "<" || q === "<=") state.input.manualQualifiers[code] = q;
+      else delete state.input.manualQualifiers[code];
+    }
   }
   refreshManualUnits();
 }
@@ -2288,15 +2774,28 @@ function updateApplyState() {
   else setStatus(status, "", null);
 }
 
+function syncInputDateField() {
+  const dateEl = $("#profile-date");
+  if (dateEl) dateEl.value = state.input.dateByTab[state.input.tab] || "";
+}
+
 function handleUploadText(text, name) {
   const parse = parseLabInputText(String(text || ""), state.knowledge);
-  state.input.upload = { parse, name };
+  const detectedDate = detectDrawDateFromText(text);
+  state.input.upload = { parse, name, detectedDate };
+  if (detectedDate) {
+    state.input.dateByTab.upload = detectedDate;
+    state.input.manualDateByTab.upload = false;
+  } else if (!state.input.manualDateByTab.upload) {
+    state.input.dateByTab.upload = "";
+  }
+  syncInputDateField();
   const n = parse.detected.length;
   const st = $("#upload-status");
   if (n) {
     const skipped = parse.unrecognized.length;
     setStatus(st, `${name} · ${n} ${plural(n, "marker")} read${skipped ? ` · ${skipped} ${plural(skipped, "line")} skipped` : ""}`, "ok");
-    mergeIntoManual(parse.values);
+    mergeIntoManual(parse.values, parse.qualifiers);
   } else {
     setStatus(st, `No markers found in ${name}. Use columns named Biomarker, Value and Unit, or a JSON object of marker names and values.`, "error");
   }
@@ -2309,9 +2808,14 @@ async function readFile(file) {
     setStatus($("#upload-status"), `${file.name} is larger than 2 MB. Export only the results table as CSV or JSON.`, "error");
     return;
   }
+  const uEpoch = ++state.uploadEpoch;
+  const lEpoch = state.lockEpoch;
   try {
-    handleUploadText(await file.text(), file.name);
+    const text = await file.text();
+    if (uEpoch !== state.uploadEpoch || lEpoch !== state.lockEpoch) return;
+    handleUploadText(text, file.name);
   } catch (_) {
+    if (uEpoch !== state.uploadEpoch || lEpoch !== state.lockEpoch) return;
     setStatus($("#upload-status"), `${file.name} could not be read. Try saving it again as CSV or JSON.`, "error");
   }
 }
@@ -2323,6 +2827,7 @@ function previewUnmatchedReason(item) {
     return m ? `Unsupported unit ${m[0]}` : "Unsupported unit";
   }
   if (item.kind === "censored_limit") return "Censored limit · read on lab report";
+  if (item.kind === "invalid_value") return "Negative value — check sign";
   if (item.kind === "missing_value") return au(item.hint || "No numeric result found");
   return "Not in catalogue";
 }
@@ -2393,18 +2898,34 @@ function renderPreview(parse) {
   $("#preview-empty").hidden = rows.length > 0 || skippedHeaders.length > 0;
 }
 
+let pasteDebounceTimer = null;
+
 function parsePaste() {
+  if (pasteDebounceTimer) {
+    clearTimeout(pasteDebounceTimer);
+    pasteDebounceTimer = null;
+  }
   const text = $("#paste-text").value;
   const st = $("#paste-status");
   if (!text.trim()) {
     state.input.paste = null;
+    if (!state.input.manualDateByTab.paste) state.input.dateByTab.paste = "";
+    syncInputDateField();
     renderPreview(null);
     setStatus(st, "", null);
     updateApplyState();
     return;
   }
   const parse = parseLabInputText(text, state.knowledge);
-  state.input.paste = { parse };
+  const detectedDate = detectDrawDateFromText(text);
+  state.input.paste = { parse, detectedDate };
+  if (detectedDate) {
+    state.input.dateByTab.paste = detectedDate;
+    state.input.manualDateByTab.paste = false;
+  } else if (!state.input.manualDateByTab.paste) {
+    state.input.dateByTab.paste = "";
+  }
+  syncInputDateField();
   renderPreview(parse);
   const detailed = Array.isArray(parse.unrecognizedDetailed) ? parse.unrecognizedDetailed : [];
   const headersCount = detailed.filter((u) => u.kind === "header_or_note").length;
@@ -2415,7 +2936,7 @@ function parsePaste() {
     if (headersCount) bits.push(`${headersCount} ${plural(headersCount, "note")} skipped`);
     if (otherUnrec > 0) bits.push(`${otherUnrec} to check`);
     setStatus(st, bits.join(" · "), "ok");
-    mergeIntoManual(parse.values);
+    mergeIntoManual(parse.values, parse.qualifiers);
   } else {
     setStatus(st, "No markers recognised. Each line needs a marker name followed by a number, for example: Ferritin 45 ug/L.", "error");
   }
@@ -2441,10 +2962,21 @@ function openInput(tab) {
   } else {
     setSex(state.input.sex);
   }
+  // Isolate draw date cleanly per input tab so undated uploads never inherit a paste date
+  state.input.dateByTab = {
+    upload: "",
+    paste: state.input.paste?.detectedDate || "",
+    manual: prof ? validIsoDate(prof.drawDate || "") : "",
+  };
+  state.input.manualDateByTab = { upload: false, paste: false, manual: false };
+  state.input.upload = null;
+  if ($("#upload-status")) setStatus($("#upload-status"), "", null);
   if (!Object.keys(state.input.manualCanon).length && state.userPanel?.values) {
-    mergeIntoManual(state.userPanel.values);
+    mergeIntoManual(state.userPanel.values, state.userPanel.profile?.qualifiers);
   }
   $("#profile-age").value = state.input.age;
+  if (tab) state.input.tab = selectTab($("#input-tabs"), tab, false);
+  syncInputDateField();
   const keepWrap = $("#keep-baseline-wrap");
   if (keepWrap) {
     keepWrap.hidden = !(state.userPanel && Object.keys(state.userPanel.values || {}).length > 0);
@@ -2454,12 +2986,14 @@ function openInput(tab) {
     mf.value = "";
     filterManualFields("");
   }
-  if (tab) state.input.tab = selectTab($("#input-tabs"), tab, false);
   updateApplyState();
   if (!dlg.open) dlg.showModal();
 }
 
 function applyLabs() {
+  // Flush any pending paste debounce synchronously regardless of active tab so immediate Apply
+  // (including Paste -> Manual -> Apply before 150ms) always uses the latest pasted input.
+  if (state.input.tab === "paste" || pasteDebounceTimer) parsePaste();
   const vals = activeSourceValues();
   const n = Object.keys(vals).length;
   if (!n) {
@@ -2469,26 +3003,95 @@ function applyLabs() {
   if (ageProblem()) return updateApplyState();
 
   const keepBox = $("#keep-baseline");
-  if (keepBox?.checked && state.userPanel && Object.keys(state.userPanel.values || {}).length) {
-    const prevLabel =
+  const age = String(state.input.age || "").trim();
+  const drawDate = validIsoDate(state.input.dateByTab[state.input.tab] || "");
+  const manualQuals = {};
+  for (const [k, q] of Object.entries(state.input.manualQualifiers || {})) {
+    if (vals[k] !== undefined && (q === ">" || q === ">=" || q === "<" || q === "<=")) manualQuals[k] = q;
+  }
+  const sourceQualifiers =
+    state.input.tab === "upload"
+      ? { ...(state.input.upload?.parse?.qualifiers || {}) }
+      : state.input.tab === "paste"
+        ? { ...(state.input.paste?.parse?.qualifiers || {}) }
+        : manualQuals;
+  const sourceLabel =
+    state.input.tab === "upload"
+      ? /\.json$/i.test(state.input.upload?.name || "")
+        ? "JSON upload"
+        : "CSV upload"
+      : state.input.tab === "paste"
+        ? "Pasted report"
+        : "Manual entry";
+
+  const incomingPanel = {
+    drawId: makeDrawId(),
+    values: { ...vals },
+    profile: {
+      sex: state.input.sex,
+      age: age ? Number(age) : null,
+      context: "",
+      drawDate,
+      source: sourceLabel,
+      ...(Object.keys(sourceQualifiers).length ? { qualifiers: sourceQualifiers } : {}),
+    },
+  };
+
+  const hasExisting = Boolean(state.userPanel && Object.keys(state.userPanel.values || {}).length);
+  if (keepBox?.checked && hasExisting) {
+    const existingMeta = getActivePanelMeta({
+      id: "user",
+      values: state.userPanel.values,
+      profile: state.userPanel.profile || {},
+    });
+    const existingDate = validIsoDate(existingMeta.drawDate || state.userPanel.profile?.drawDate || "");
+    const existingLabel =
       state.userSnapshotId && PERSONAL_SNAPSHOTS?.[state.userSnapshotId]
         ? snapshotShortLabel(PERSONAL_SNAPSHOTS[state.userSnapshotId], state.userSnapshotId)
-        : state.userPanel.profile?.context || "Previous panel";
+        : existingDate
+          ? formatBriefDate(existingDate)
+          : state.userPanel.profile?.context || "Previous panel";
+
+    // Chronological safeguard: if incoming draw has an EARLIER confirmed date than the current draw,
+    // treat it as a backfilled baseline so longitudinal deltas ALWAYS compare newer vs older!
+    if (drawDate && existingDate && drawDate < existingDate) {
+      const olderLabel = formatBriefDate(drawDate);
+      const newerLabel = formatBriefDate(existingDate);
+      state.userBaseline = {
+        label: olderLabel,
+        values: { ...incomingPanel.values },
+        profile: { ...incomingPanel.profile },
+        backfillNote: `Backfilled ${olderLabel} as earlier baseline · comparing ${newerLabel} against ${olderLabel}.`,
+      };
+      // Promote existing panel to custom user panel if it was a snapshot so userBaseline applies cleanly
+      state.userSnapshotId = null;
+      state.userPanel = {
+        drawId: state.userPanel.drawId || makeDrawId(),
+        values: { ...state.userPanel.values },
+        profile: { ...state.userPanel.profile, drawDate: existingDate },
+      };
+      store("session", SS_USER_BASELINE, JSON.stringify(state.userBaseline));
+      store("session", SS_USER, JSON.stringify(state.userPanel));
+      state.compare = true;
+      $("#input-modal").close();
+      selectPersona("user");
+      return;
+    }
+
     state.userBaseline = {
-      label: prevLabel,
+      label: existingLabel,
       values: { ...state.userPanel.values },
-      profile: { ...state.userPanel.profile },
+      profile: { ...state.userPanel.profile, ...(existingDate ? { drawDate: existingDate } : {}) },
     };
     store("session", SS_USER_BASELINE, JSON.stringify(state.userBaseline));
     state.compare = true;
+  } else {
+    state.userBaseline = null;
+    store("session", SS_USER_BASELINE, null);
   }
 
-  const age = String(state.input.age || "").trim();
   state.userSnapshotId = null;
-  state.userPanel = {
-    values: { ...vals },
-    profile: { sex: state.input.sex, age: age ? Number(age) : null, context: "" },
-  };
+  state.userPanel = incomingPanel;
   store("session", SS_USER, JSON.stringify(state.userPanel));
   $("#input-modal").close();
   selectPersona("user");
@@ -2507,14 +3110,62 @@ function openUnlock() {
   input?.focus();
 }
 
+function purgePersonalSessionContext() {
+  for (const map of [state.contextByPanel, state.gpNoteByPanel, state.pinnedByPanel, state.excludedByPanel]) {
+    for (const k of Object.keys(map || {})) {
+      if (k.startsWith("user:")) delete map[k];
+    }
+  }
+  store("session", SS_CONTEXT, JSON.stringify(state.contextByPanel));
+  store("session", SS_GP_NOTE, JSON.stringify(state.gpNoteByPanel));
+  store("session", SS_PINS, JSON.stringify(state.pinnedByPanel));
+  store("session", SS_EXCLUDED, JSON.stringify(state.excludedByPanel));
+  // Also scrub any personal entries stored by the companion Phone Edition in this tab
+  try {
+    const mobNotes = loadJson("session", "gbi-brief-notes", null);
+    if (mobNotes && typeof mobNotes === "object") {
+      let changed = false;
+      for (const k of Object.keys(mobNotes)) {
+        if (k.startsWith("user:")) {
+          delete mobNotes[k];
+          changed = true;
+        }
+      }
+      if (changed) store("session", "gbi-brief-notes", JSON.stringify(mobNotes));
+    }
+  } catch (_) {}
+}
+
 function lockPersonalPanel() {
   if (!ENCRYPTED_PERSONAL_SNAPSHOTS) return;
+  state.lockEpoch += 1;
+  state.uploadEpoch += 1;
   PERSONAL_SNAPSHOTS = null;
   state.userPanel = null;
   state.userSnapshotId = null;
   state.userBaseline = null;
+  if (pasteDebounceTimer) {
+    clearTimeout(pasteDebounceTimer);
+    pasteDebounceTimer = null;
+  }
+  state.input.upload = null;
+  state.input.paste = null;
   state.input.manualCanon = {};
+  state.input.manualQualifiers = {};
+  state.input.dateByTab = { upload: "", paste: "", manual: "" };
+  state.input.manualDateByTab = { upload: false, paste: false, manual: false };
+  const pasteEl = $("#paste-text");
+  if (pasteEl) pasteEl.value = "";
+  const fileEl = $("#file-input");
+  if (fileEl) fileEl.value = "";
+  const dateEl = $("#profile-date");
+  if (dateEl) dateEl.value = "";
+  if ($("#upload-status")) setStatus($("#upload-status"), "", null);
+  if ($("#paste-status")) setStatus($("#paste-status"), "", null);
+  renderPreview(null);
   if ($("#manual-fields")?.children.length) refreshManualUnits();
+  updateApplyState();
+  purgePersonalSessionContext();
   store("session", SS_UNLOCKED, null);
   store("session", SS_USER, null);
   store("session", SS_USER_BASELINE, null);
@@ -2617,17 +3268,86 @@ function wire() {
     openInput();
   });
 
+  // Context & focus lens inline panel
+  $("#context-toggle")?.addEventListener("click", () => {
+    state.contextOpen = !state.contextOpen;
+    renderContextControls();
+    if (state.contextOpen) $("#ctx-events .ctx-chip")?.focus();
+  });
+  $("#context-close")?.addEventListener("click", () => {
+    state.contextOpen = false;
+    renderContextControls();
+    $("#context-toggle")?.focus();
+  });
+  $("#context-clear")?.addEventListener("click", () => {
+    savePanelContext(defaultPanelContext());
+    render();
+  });
+  $("#context-panel")?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      state.contextOpen = false;
+      renderContextControls();
+      $("#context-toggle")?.focus();
+    }
+  });
+  $("#ctx-events")?.addEventListener("click", (e) => {
+    const b = e.target.closest(".ctx-chip[data-ctx-event]");
+    if (!b) return;
+    const ctx = getPanelContext();
+    const evId = b.dataset.ctxEvent;
+    const set = new Set(ctx.events);
+    if (set.has(evId)) set.delete(evId);
+    else set.add(evId);
+    savePanelContext({ ...ctx, events: [...set] });
+    render();
+  });
+  $("#ctx-goal")?.addEventListener("click", (e) => {
+    const b = e.target.closest(".ctx-chip[data-goal]");
+    if (!b) return;
+    const ctx = getPanelContext();
+    if (ctx.goal === b.dataset.goal) return;
+    savePanelContext({ ...ctx, goal: b.dataset.goal });
+    render();
+  });
+  $("#ctx-cycle")?.addEventListener("change", (e) => {
+    const ctx = getPanelContext();
+    savePanelContext({ ...ctx, cyclePhase: e.target.value });
+    render();
+  });
+  $("#ctx-note")?.addEventListener("input", (e) => {
+    const ctx = getPanelContext();
+    savePanelContext({ ...ctx, note: e.target.value });
+    renderContextControls();
+    rebuildBrief();
+    if (state.drawer.open && state.evalByCode[state.drawer.code]) {
+      const m = state.evalByCode[state.drawer.code];
+      $("#panel-overview").innerHTML = overviewPanel(m, state.byCode[m.code]);
+    }
+  });
+
   // Clickable tally shortcuts in #synthesis-line and #triage-strip
   document.addEventListener("click", (e) => {
     const tallyBtn = e.target.closest("[data-tally-filter]");
     if (tallyBtn) {
-      state.filter = tallyBtn.dataset.tallyFilter === "optimal" ? "optimal" : "attention";
+      const target = tallyBtn.dataset.tallyFilter;
+      state.filter =
+        target === "optimal"
+          ? "optimal"
+          : target === "changed" && state.comparison?.hasComparison
+            ? "changed"
+            : "attention";
       state.system = "all";
       state.search = "";
       const s = $("#marker-search");
       if (s) s.value = "";
       applyFilters();
       $("#markers")?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+      return;
+    }
+    if (e.target.closest("[data-clear-context]")) {
+      savePanelContext(defaultPanelContext());
+      render();
       return;
     }
     if (e.target.closest("[data-reset-filters]") || e.target.closest("#empty-reset-filters")) {
@@ -2676,7 +3396,7 @@ function wire() {
 
   $("#marker-filter").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-filter]");
-    if (!b) return;
+    if (!b || b.hidden) return;
     state.filter = b.dataset.filter;
     applyFilters();
   });
@@ -2745,7 +3465,9 @@ function wire() {
   // Input modal
   $("#open-input").addEventListener("click", () => openInput());
   initTabs($("#input-tabs"), (tab) => {
+    if (pasteDebounceTimer) parsePaste();
     state.input.tab = tab;
+    syncInputDateField();
     updateApplyState();
   });
   $("#file-input").addEventListener("change", (e) => {
@@ -2765,23 +3487,32 @@ function wire() {
   });
   $("#load-sample-csv").addEventListener("click", async () => {
     const st = $("#upload-status");
+    const uEpoch = ++state.uploadEpoch;
+    const lEpoch = state.lockEpoch;
     setStatus(st, "Loading sample…", null);
     try {
       const res = await fetch("../assets/samples/blood_panel_sample.csv", { cache: "no-store" });
       if (!res.ok) throw new Error(String(res.status));
-      handleUploadText(await res.text(), "blood_panel_sample.csv");
+      const text = await res.text();
+      if (uEpoch !== state.uploadEpoch || lEpoch !== state.lockEpoch) return;
+      handleUploadText(text, "blood_panel_sample.csv");
     } catch (_) {
+      if (uEpoch !== state.uploadEpoch || lEpoch !== state.lockEpoch) return;
       setStatus(st, "The sample file could not be loaded. Try the paste tab's AU example instead.", "error");
     }
   });
   const paste = $("#paste-text");
-  const debounced = debounce(parsePaste, 150);
-  paste.addEventListener("input", debounced);
+  paste.addEventListener("input", () => {
+    if (pasteDebounceTimer) clearTimeout(pasteDebounceTimer);
+    pasteDebounceTimer = setTimeout(parsePaste, 150);
+  });
   $("#paste-clipboard")?.addEventListener("click", async () => {
     const st = $("#paste-status");
+    const lEpoch = state.lockEpoch;
     try {
       if (!navigator.clipboard?.readText) throw new Error("unavailable");
       const clip = await navigator.clipboard.readText();
+      if (lEpoch !== state.lockEpoch) return;
       if (!clip.trim()) {
         setStatus(st, "Clipboard is empty. Copy your pathology results text first.", "error");
         return;
@@ -2789,6 +3520,7 @@ function wire() {
       paste.value = clip;
       parsePaste();
     } catch (_) {
+      if (lEpoch !== state.lockEpoch) return;
       setStatus(st, "Clipboard access was blocked. Click in the text box and press Ctrl+V or Cmd+V.", "error");
       paste.focus();
     }
@@ -2807,6 +3539,7 @@ function wire() {
     const raw = input.value.trim();
     if (raw === "" || !Number.isFinite(Number(raw)) || Number(raw) < 0) delete state.input.manualCanon[code];
     else state.input.manualCanon[code] = convertValue(code, Number(raw), state.units, "si", state.byCode[code]);
+    delete state.input.manualQualifiers[code];
     updateManualFieldHint(input.closest(".manual-field"), code);
     updateApplyState();
   });
@@ -2825,6 +3558,14 @@ function wire() {
     state.input.age = e.target.value;
     updateApplyState();
   });
+  const dateEl = $("#profile-date");
+  const onDateChange = (e) => {
+    const val = validIsoDate(e.target.value);
+    state.input.dateByTab[state.input.tab] = val;
+    state.input.manualDateByTab[state.input.tab] = Boolean(val);
+  };
+  dateEl?.addEventListener("input", onDateChange);
+  dateEl?.addEventListener("change", onDateChange);
   $("#apply-labs").addEventListener("click", applyLabs);
 
   // Doctor brief
@@ -2867,20 +3608,49 @@ function wire() {
 
 // ─── Boot ───────────────────────────────────────────────────────────────────
 
+function parseStoredMarkerValue(v) {
+  if (typeof v === "number") return Number.isFinite(v) && v >= 0 ? v : null;
+  if (typeof v === "string") {
+    const t = v.trim();
+    if (!t) return null;
+    const n = Number(t);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  }
+  return null;
+}
+
+function cleanStoredQualifiers(raw) {
+  if (!raw || typeof raw !== "object") return {};
+  const out = {};
+  for (const [k, q] of Object.entries(raw)) {
+    if (state.byCode[k] && (q === ">" || q === ">=" || q === "<" || q === "<=")) out[k] = q;
+  }
+  return out;
+}
+
 function restoreUserPanel() {
   restoreUnlockedSnapshots();
+  state.contextByPanel = loadJson("session", SS_CONTEXT, {});
   state.pinnedByPanel = loadJson("session", SS_PINS, {});
   state.excludedByPanel = loadJson("session", SS_EXCLUDED, {});
   state.gpNoteByPanel = loadJson("session", SS_GP_NOTE, {});
   const savedBase = loadJson("session", SS_USER_BASELINE, null);
   if (savedBase?.values && typeof savedBase.values === "object") {
     const values = {};
-    for (const [k, v] of Object.entries(savedBase.values)) if (state.byCode[k] && isNum(v)) values[k] = Number(v);
+    for (const [k, v] of Object.entries(savedBase.values)) {
+      const n = parseStoredMarkerValue(v);
+      if (state.byCode[k] && n !== null) values[k] = n;
+    }
     if (Object.keys(values).length) {
+      const baseQuals = cleanStoredQualifiers(savedBase.profile?.qualifiers);
       state.userBaseline = {
         label: typeof savedBase.label === "string" && savedBase.label ? savedBase.label : "Previous panel",
         values,
-        profile: savedBase.profile || {},
+        profile: {
+          ...(savedBase.profile || {}),
+          ...(Object.keys(baseQuals).length ? { qualifiers: baseQuals } : {}),
+        },
+        ...(typeof savedBase.backfillNote === "string" && savedBase.backfillNote ? { backfillNote: savedBase.backfillNote } : {}),
       };
     }
   }
@@ -2890,19 +3660,30 @@ function restoreUserPanel() {
       const p = JSON.parse(raw);
       if (p && p.values && typeof p.values === "object" && Object.keys(p.values).length) {
         const values = {};
-        for (const [k, v] of Object.entries(p.values)) if (state.byCode[k] && isNum(v)) values[k] = Number(v);
+        for (const [k, v] of Object.entries(p.values)) {
+          const n = parseStoredMarkerValue(v);
+          if (state.byCode[k] && n !== null) values[k] = n;
+        }
         if (Object.keys(values).length) {
           state.userSnapshotId = p.snapshotId && PERSONAL_SNAPSHOTS?.[p.snapshotId] ? p.snapshotId : null;
+          const drawDate = validIsoDate(p.profile?.drawDate || "");
+          const quals = cleanStoredQualifiers(p.profile?.qualifiers);
           state.userPanel = {
+            drawId: typeof p.drawId === "string" && p.drawId ? p.drawId : "current",
             values,
             profile: {
               sex: p.profile?.sex === "male" ? "male" : "female",
               age: isNum(p.profile?.age) ? Number(p.profile.age) : null,
               context: typeof p.profile?.context === "string" ? p.profile.context : "",
+              drawDate,
+              source: typeof p.profile?.source === "string" ? p.profile.source.slice(0, 60) : "",
+              ...(Object.keys(quals).length ? { qualifiers: quals } : {}),
             },
             snapshotId: state.userSnapshotId,
           };
+          state.input.dateByTab.manual = drawDate;
           state.input.manualCanon = { ...values };
+          state.input.manualQualifiers = { ...quals };
           return;
         }
       }
@@ -2947,6 +3728,7 @@ async function boot() {
   }
 
   buildPersonaChips();
+  buildContextControls();
   buildManualFields();
   render();
 

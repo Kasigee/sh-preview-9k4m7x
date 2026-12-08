@@ -245,14 +245,29 @@ function pickInterpretation(meta, status) {
   return map.optimal || null;
 }
 
+function parseStrictFiniteNumber(raw) {
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : NaN;
+  if (typeof raw === "string") {
+    const t = raw.trim();
+    if (!t) return NaN;
+    const n = Number(t);
+    return Number.isFinite(n) ? n : NaN;
+  }
+  return NaN;
+}
+
+function sanitizeQualifier(q) {
+  return q === ">" || q === ">=" || q === "<" || q === "<=" ? q : null;
+}
+
 /**
  * Evaluate a single biomarker value (in canonical SI units) against its sex-aware reference band.
  */
 export function evaluateMarker(meta, canonicalVal, sex = "default") {
   if (!meta) throw new Error("evaluateMarker requires biomarker metadata");
-  const val = Number(canonicalVal);
-  if (!Number.isFinite(val)) {
-    throw new Error(`Invalid numeric value for ${meta.code}: ${canonicalVal}`);
+  const val = parseStrictFiniteNumber(canonicalVal);
+  if (!Number.isFinite(val) || val < 0) {
+    throw new RangeError(`Invalid non-negative numeric value for ${meta.code}: ${canonicalVal}`);
   }
 
   const band = getReferenceBand(meta, sex);
@@ -327,9 +342,25 @@ export function evaluateMarker(meta, canonicalVal, sex = "default") {
  *   TRIGLYCERIDES (mmol/L), HDL_C (mmol/L), LDL_C (mmol/L), APOB (g/L),
  *   AST (U/L), ALT (U/L), CK_MM (U/L), CREATININE (umol/L).
  */
-export function computeDerivedIndices(canonicalValues = {}, profile = {}) {
+export function computeDerivedIndices(canonicalValues = {}, profile = {}, panelContext = null) {
   const vals = canonicalValues || {};
   const indices = [];
+  const isNonFasted = Boolean(
+    panelContext && Array.isArray(panelContext.events) && panelContext.events.includes("non_fasted")
+  );
+  const applyNonFastedGuard = (idx) => {
+    if (!isNonFasted) return idx;
+    return {
+      ...idx,
+      uninterpretable: true,
+      uninterpretableReason: "non_fasted",
+      status: "uninterpretable",
+      severity: "unknown",
+      label: "Not graded (non-fasted)",
+      interpretation:
+        "Not interpretable on a non-fasted draw — requires an 8–12 hour fasted morning sample. Underlying measured glucose, insulin, and triglyceride alerts remain active.",
+    };
+  };
 
   const hasPos = (k) => Number.isFinite(Number(vals[k])) && Number(vals[k]) > 0;
   const num = (k) => Number(vals[k]);
@@ -351,7 +382,7 @@ export function computeDerivedIndices(canonicalValues = {}, profile = {}) {
       severity = "watch";
       summary = "Suggests early compensatory insulin demand before fasting glucose rises sharply.";
     }
-    indices.push({
+    indices.push(applyNonFastedGuard({
       id: "HOMA_IR",
       name: "HOMA-IR (Insulin Resistance Index)",
       short_name: "HOMA-IR",
@@ -364,7 +395,7 @@ export function computeDerivedIndices(canonicalValues = {}, profile = {}) {
       formula: "(Fasting Glucose [mg/dL] × Fasting Insulin [uIU/mL]) ÷ 405",
       inputsUsed: ["FASTING_GLUCOSE", "FASTING_INSULIN"],
       interpretation: summary,
-    });
+    }));
   }
 
   // 2. TyG Index = ln(TG_mgdl * glucose_mgdl / 2)
@@ -384,7 +415,7 @@ export function computeDerivedIndices(canonicalValues = {}, profile = {}) {
       severity = "watch";
       summary = "Mildly elevated TyG index indicating early triglyceride-glucose metabolic drift.";
     }
-    indices.push({
+    indices.push(applyNonFastedGuard({
       id: "TYG_INDEX",
       name: "TyG Index (Triglyceride-Glucose)",
       short_name: "TyG Index",
@@ -397,7 +428,7 @@ export function computeDerivedIndices(canonicalValues = {}, profile = {}) {
       formula: "ln((Triglycerides [mg/dL] × Fasting Glucose [mg/dL]) ÷ 2)",
       inputsUsed: ["TRIGLYCERIDES", "FASTING_GLUCOSE"],
       interpretation: summary,
-    });
+    }));
   }
 
   // 3. TG / HDL-C Ratio (reported in conventional mg/dL ratio + SI molar ratio)
@@ -418,7 +449,7 @@ export function computeDerivedIndices(canonicalValues = {}, profile = {}) {
       severity = "watch";
       summary = "Intermediate TG/HDL ratio; worth tracking alongside ApoB and fasting insulin.";
     }
-    indices.push({
+    indices.push(applyNonFastedGuard({
       id: "TG_HDL_RATIO",
       name: "TG / HDL-C Ratio",
       short_name: "TG/HDL",
@@ -432,7 +463,7 @@ export function computeDerivedIndices(canonicalValues = {}, profile = {}) {
       formula: "Triglycerides [mg/dL] ÷ HDL-C [mg/dL]",
       inputsUsed: ["TRIGLYCERIDES", "HDL_C"],
       interpretation: summary,
-    });
+    }));
   }
 
   // 4. ApoB / LDL-C Concordance Ratio
@@ -800,6 +831,9 @@ export function getDerivedIndexDetail(indexObj, evalByCode = {}, unitSystem = "s
     name: obj.name || spec?.name || id,
     short_name: obj.short_name || spec?.short_name || id,
     available,
+    uninterpretable: Boolean(obj.uninterpretable),
+    uninterpretableReason: obj.uninterpretableReason || null,
+    label: obj.label || null,
     value: fmtIdx.value,
     formattedValue: fmtIdx.formatted,
     unit: fmtIdx.unit,
@@ -885,8 +919,8 @@ export function detectCrossMarkerPatterns(evaluatedMarkers = [], derivedIndices 
   const lipidFlags = ["APOB", "LDL_C", "TRIGLYCERIDES"].filter((c) => isStrictHigh(c));
   if (isStrictLow("HDL_C")) lipidFlags.push("HDL_C");
   const glycemicFlags = ["HBA1C", "FASTING_GLUCOSE", "FASTING_INSULIN"].filter((c) => isStrictHigh(c));
-  const homaHigh = byIdx.HOMA_IR && byIdx.HOMA_IR.value >= 2.5;
-  const tygHigh = byIdx.TYG_INDEX && byIdx.TYG_INDEX.value >= 8.7;
+  const homaHigh = byIdx.HOMA_IR && !byIdx.HOMA_IR.uninterpretable && byIdx.HOMA_IR.value >= 2.5;
+  const tygHigh = byIdx.TYG_INDEX && !byIdx.TYG_INDEX.uninterpretable && byIdx.TYG_INDEX.value >= 8.7;
 
   if (lipidFlags.length > 0 && (glycemicFlags.length > 0 || homaHigh || tygHigh)) {
     const involved = [...new Set([...lipidFlags, ...glycemicFlags, ...(isHigh("HS_CRP") ? ["HS_CRP"] : [])])];
@@ -1112,7 +1146,13 @@ export function detectCrossMarkerPatterns(evaluatedMarkers = [], derivedIndices 
 /**
  * Evaluate a full canonical SI panel and return a comprehensive normalized report.
  */
-export function evaluatePanel(rawCanonicalPanel = {}, profile = {}, knowledge, displayUnitSystem = "si") {
+export function evaluatePanel(
+  rawCanonicalPanel = {},
+  profile = {},
+  knowledge,
+  displayUnitSystem = "si",
+  panelContext = null
+) {
   if (!knowledge || !Array.isArray(knowledge.biomarkers)) {
     throw new Error("evaluatePanel requires blood_knowledge.json object");
   }
@@ -1131,31 +1171,28 @@ export function evaluatePanel(rawCanonicalPanel = {}, profile = {}, knowledge, d
   const canonicalClean = {};
   const evaluatedMarkers = [];
 
+  const qualMap = profile?.qualifiers && typeof profile.qualifiers === "object" ? profile.qualifiers : {};
+
   for (const meta of knowledge.biomarkers) {
-    const raw = rawCanonicalPanel[meta.code];
-    if (
-      raw === null ||
-      raw === undefined ||
-      typeof raw === "boolean" ||
-      String(raw).trim() === "" ||
-      !Number.isFinite(Number(raw))
-    ) {
+    const cVal = parseStrictFiniteNumber(rawCanonicalPanel[meta.code]);
+    if (!Number.isFinite(cVal) || cVal < 0) {
       continue;
     }
-    const cVal = Number(raw);
     canonicalClean[meta.code] = cVal;
     const ev = evaluateMarker(meta, cVal, sex);
     const dispMeta = dispSys === "us" ? meta.us : meta.si;
     const dispVal = convertValue(meta.code, cVal, canonSys, dispSys, meta);
     const dispBand = convertBand(meta, ev.band, canonSys, dispSys);
+    const qualifier = sanitizeQualifier(qualMap[meta.code]);
 
     evaluatedMarkers.push({
       ...ev,
+      qualifier,
       displayUnitSystem: dispSys,
       displayValue: roundTo(dispVal, dispMeta.decimals + 1),
       displayUnit: dispMeta.unit,
       displayDecimals: dispMeta.decimals,
-      displayFormatted: formatValue(dispVal, dispMeta.decimals),
+      displayFormatted: `${qualifier || ""}${formatValue(dispVal, dispMeta.decimals)}`,
       displayBand: dispBand,
     });
   }
@@ -1229,7 +1266,7 @@ export function evaluatePanel(rawCanonicalPanel = {}, profile = {}, knowledge, d
     };
   });
 
-  const derivedIndices = computeDerivedIndices(canonicalClean, cleanProfile);
+  const derivedIndices = computeDerivedIndices(canonicalClean, cleanProfile, panelContext);
   const patterns = detectCrossMarkerPatterns(evaluatedMarkers, derivedIndices);
 
   return {
@@ -1245,6 +1282,391 @@ export function evaluatePanel(rawCanonicalPanel = {}, profile = {}, knowledge, d
     disclaimer: knowledge.disclaimer || DEFAULT_DISCLAIMER,
     _catalogIndexSize: Object.keys(catalogByCode).length,
   };
+}
+
+// ─── BIOLOGICAL & ANALYTICAL VARIATION (EFLM BVD / LOG-NORMAL RCV) ──────────
+// Estimates for stable adult outpatient baselines derived from the EFLM
+// Biological Variation Database (cvI = median intra-individual biological CV%)
+// paired with routine automated central-laboratory analytical imprecision (cvA%).
+// Limitations: actual analytical CV varies by assay/platform and analyte level;
+// estimates do not apply to acute hospital presentations or short-interval serial
+// testing (e.g. acute coronary syndrome or 48h acute kidney injury checks).
+//
+// Formula (Fokkema/Fraser log-normal RCV, Clin Chem):
+//   cvTotal = sqrt(cvI^2 + cvA^2) / 100
+//   sigmaLog = sqrt(ln(1 + cvTotal^2))
+//   rcvLog = 1.96 * sqrt(2) * sigmaLog   (two-sided 95% symmetric log-space RCV)
+//   rcvUpPct = (exp(+rcvLog) - 1) * 100
+//   rcvDownPct = (1 - exp(-rcvLog)) * 100
+const BIOMARKER_VARIATION_CV = {
+  APOB:            { cvI: 6.1,  cvA: 2.5, basis: "EFLM BVD / routine immunoturbidimetric assay" },
+  LDL_C:           { cvI: 7.8,  cvA: 2.5, basis: "EFLM BVD / enzymatic or Friedewald-Sampson" },
+  HDL_C:           { cvI: 5.8,  cvA: 2.5, basis: "EFLM BVD / homogeneous enzymatic assay" },
+  TRIGLYCERIDES:   { cvI: 19.0, cvA: 3.0, basis: "EFLM BVD / fasted enzymatic glycerol-blanked" },
+  LPA:             { cvI: 9.5,  cvA: 3.5, basis: "EFLM BVD / molar isoform-insensitive assay" },
+  NT_PROBNP:       { cvI: 24.0, cvA: 5.0, basis: "EFLM BVD / outpatient electrochemiluminescence" },
+  HS_CTNI:         { cvI: 13.0, cvA: 5.0, basis: "EFLM BVD / healthy baseline hs-cTnI (not ACS rule-out)" },
+  HBA1C:           { cvI: 1.6,  cvA: 1.5, basis: "EFLM BVD / NGSP-certified HPLC/immunoassay" },
+  FASTING_GLUCOSE: { cvI: 4.9,  cvA: 2.0, basis: "EFLM BVD / hexokinase plasma glucose" },
+  FASTING_INSULIN: { cvI: 20.0, cvA: 4.5, basis: "EFLM BVD / fasted chemiluminescent immunoassay" },
+  FERRITIN:        { cvI: 12.8, cvA: 3.5, basis: "EFLM BVD / routine ferritin immunoassay" },
+  HEMOGLOBIN:      { cvI: 2.7,  cvA: 1.2, basis: "EFLM BVD / automated haematology analyser" },
+  WBC:             { cvI: 10.8, cvA: 2.5, basis: "EFLM BVD / automated haematology analyser" },
+  MCV:             { cvI: 1.1,  cvA: 0.8, basis: "EFLM BVD / automated haematology analyser" },
+  PLATELETS:       { cvI: 7.2,  cvA: 2.5, basis: "EFLM BVD / automated impedance/optical count" },
+  HS_CRP:          { cvI: 30.0, cvA: 4.5, basis: "EFLM BVD / high-sensitivity turbidimetric CRP" },
+  EGFR:            { cvI: 5.2,  cvA: 2.0, basis: "Derived from IDMS-traceable creatinine EFLM BVD" },
+  CREATININE:      { cvI: 4.5,  cvA: 2.0, basis: "EFLM BVD / enzymatic IDMS-traceable assay" },
+  CYSTATIN_C:      { cvI: 4.0,  cvA: 2.0, basis: "EFLM BVD / IFCC-standardised nephelometry" },
+  ALT:             { cvI: 15.0, cvA: 3.5, basis: "EFLM BVD / IFCC enzymatic assay" },
+  AST:             { cvI: 9.8,  cvA: 3.0, basis: "EFLM BVD / IFCC enzymatic assay" },
+  GGT:             { cvI: 11.8, cvA: 3.0, basis: "EFLM BVD / IFCC enzymatic assay" },
+  ALBUMIN:         { cvI: 2.6,  cvA: 1.5, basis: "EFLM BVD / bromocresol green/purple assay" },
+  TSH:             { cvI: 17.7, cvA: 3.5, basis: "EFLM BVD / morning third-generation immunoassay" },
+  FREE_T4:         { cvI: 4.9,  cvA: 2.5, basis: "EFLM BVD / chemiluminescent immunoassay" },
+  CORTISOL_AM:     { cvI: 20.5, cvA: 4.0, basis: "EFLM BVD / morning serum cortisol immunoassay" },
+  CK_MM:           { cvI: 21.5, cvA: 3.5, basis: "EFLM BVD / rested IFCC creatine kinase" },
+  VITAMIN_D:       { cvI: 10.5, cvA: 4.0, basis: "EFLM BVD / 25(OH)D LC-MS/MS or immunoassay" },
+  VITAMIN_B12:     { cvI: 10.0, cvA: 3.5, basis: "EFLM BVD / total serum cobalamin immunoassay" },
+  FOLATE:          { cvI: 15.5, cvA: 4.5, basis: "EFLM BVD / serum folate immunoassay" },
+};
+
+/**
+ * Return estimated single-draw biological + analytical variation (`measureErrPct`)
+ * and log-normal directional 95% Reference Change Value (`rcvUpPct`, `rcvDownPct`, `rcvLog`)
+ * for a biomarker. Full precision is retained on `low`/`high` for geometry mapping.
+ */
+export function getBiomarkerUncertainty(code, value = null, opts = {}) {
+  const cv = BIOMARKER_VARIATION_CV[code] || { cvI: 8.0, cvA: 3.0, basis: "General outpatient estimate" };
+  const combinedPct = Math.hypot(cv.cvI, cv.cvA);
+  const cvDec = combinedPct / 100;
+  const sigmaLog = Math.sqrt(Math.log(1 + cvDec * cvDec));
+  const rcvLog = 1.96 * Math.SQRT2 * sigmaLog;
+  const measureErrPct = roundTo(combinedPct, 1);
+  const rcvUpPct = roundTo((Math.exp(rcvLog) - 1) * 100, 1);
+  const rcvDownPct = roundTo((1 - Math.exp(-rcvLog)) * 100, 1);
+  // Symmetric summary RCV (mean of directional up/down bounds for compact display; comparisons use exact rcvLog)
+  const rcvPct = roundTo(2.77 * combinedPct, 1);
+
+  const hasVal =
+    value !== null &&
+    value !== undefined &&
+    value !== "" &&
+    Number.isFinite(Number(value)) &&
+    Number(value) > 0;
+  const v = hasVal ? Number(value) : null;
+  const dec = Number.isInteger(opts.decimals) ? opts.decimals : 1;
+  const unit = opts.unit || "";
+
+  let absErr = null;
+  let low = null;
+  let high = null;
+  let formattedErr = "";
+  let label = `Single-test variation ±${Math.round(measureErrPct)}% (estimated)`;
+
+  if (hasVal) {
+    // Retain full floating-point precision for track geometry; round only for display text.
+    absErr = v * cvDec;
+    low = Math.max(0, v - absErr);
+    high = v + absErr;
+    let errStr = formatValue(absErr, dec);
+    if (Number(errStr) === 0 && absErr > 0) errStr = formatValue(absErr, dec + 1);
+    formattedErr = `±${errStr}${unit ? ` ${unit}` : ""}`;
+    label = `Single-test variation ${formattedErr} (±${Math.round(measureErrPct)}% est.)`;
+  }
+
+  return {
+    code,
+    cvI: cv.cvI,
+    cvA: cv.cvA,
+    basis: cv.basis || "Outpatient EFLM BVD estimate",
+    measureErrPct,
+    rcvPct,
+    rcvUpPct,
+    rcvDownPct,
+    rcvLog,
+    rcvThresholdText: `+${Math.round(rcvUpPct)}% / −${Math.round(rcvDownPct)}%`,
+    absErr,
+    low,
+    high,
+    formattedErr,
+    label,
+  };
+}
+
+// ─── PANEL CONTEXT EVENTS, CYCLE PHASES & GOAL FOCUS LENSES ──────────────────
+
+export const PANEL_CONTEXT_EVENTS = [
+  { id: "hard_training", label: "Hard training / race (<72h)" },
+  { id: "recent_illness", label: "Recent illness / viral" },
+  { id: "non_fasted", label: "Non-fasted draw" },
+  { id: "poor_sleep_travel", label: "Poor sleep / travel" },
+  { id: "new_protocol", label: "New supplement / diet" },
+  { id: "med_change", label: "Medication change" },
+];
+
+export const CYCLE_PHASE_OPTIONS = [
+  { id: "none", label: "Not specified" },
+  { id: "menstrual", label: "Menstrual (Days 1–5)" },
+  { id: "follicular", label: "Follicular (Days 6–13)" },
+  { id: "ovulatory", label: "Ovulatory (Days 14–16)" },
+  { id: "mid_luteal", label: "Mid-luteal (Days 17–28)" },
+  { id: "hormonal_contraception", label: "Hormonal contraception" },
+  { id: "post_menopause", label: "Post-menopause" },
+];
+
+export const GOAL_PROFILES = [
+  { id: "all", label: "Balanced view", markers: [] },
+  {
+    id: "longevity",
+    label: "Longevity",
+    markers: ["APOB", "LPA", "HBA1C", "FASTING_INSULIN", "HS_CRP", "CYSTATIN_C", "EGFR", "ALT", "GGT", "NT_PROBNP", "HS_CTNI"],
+  },
+  {
+    id: "cardiometabolic",
+    label: "Cardiometabolic",
+    markers: ["APOB", "LDL_C", "HDL_C", "TRIGLYCERIDES", "LPA", "HBA1C", "FASTING_GLUCOSE", "FASTING_INSULIN", "HS_CRP", "ALT", "GGT"],
+  },
+  {
+    id: "endurance",
+    label: "Endurance & recovery",
+    markers: ["FERRITIN", "HEMOGLOBIN", "MCV", "CK_MM", "HS_CRP", "CORTISOL_AM", "VITAMIN_D", "VITAMIN_B12", "FOLATE", "TSH", "ALT", "AST"],
+  },
+];
+
+const EVENT_MARKER_NOTES = {
+  hard_training: {
+    markers: ["CK_MM", "ALT", "AST", "HS_CRP", "CREATININE", "FERRITIN", "WBC"],
+    note: "Strenuous exercise or racing within 48–72 hours can transiently raise muscle enzymes (CK, AST, ALT), creatinine, hs-CRP, ferritin, or white cells without necessarily reflecting resting organ injury.",
+  },
+  recent_illness: {
+    markers: ["HS_CRP", "WBC", "PLATELETS", "FERRITIN", "ALT", "AST", "LDL_C", "HDL_C"],
+    note: "A recent viral or inflammatory illness can transiently shift hs-CRP, white cells, platelets, ferritin (an acute-phase protein), liver enzymes, and lipids for 2–4 weeks.",
+  },
+  non_fasted: {
+    markers: ["TRIGLYCERIDES", "FASTING_GLUCOSE", "FASTING_INSULIN", "LDL_C"],
+    note: "A non-fasted sample commonly elevates triglycerides, glucose, and insulin, and can alter calculated LDL-C; a morning 8–12 hour fasted draw gives a cleaner baseline.",
+  },
+  poor_sleep_travel: {
+    markers: ["CORTISOL_AM", "FASTING_GLUCOSE", "FASTING_INSULIN", "HS_CRP", "TSH"],
+    note: "Short sleep, jet lag, or circadian phase shift can acutely raise morning cortisol, fasting glucose, insulin demand, and mild inflammatory markers.",
+  },
+  new_protocol: {
+    markers: ["VITAMIN_D", "VITAMIN_B12", "FOLATE", "FERRITIN", "LDL_C", "APOB", "TRIGLYCERIDES", "ALT", "GGT", "HS_CTNI", "TSH", "FREE_T4"],
+    note: "Recent dietary shifts or new supplements can move nutrient reserves, lipids, or liver enzymes, and high-dose biotin can interfere with some immunoassay platforms — mention them to your GP.",
+  },
+  med_change: {
+    markers: ["LDL_C", "APOB", "TRIGLYCERIDES", "ALT", "AST", "CREATININE", "EGFR", "TSH", "FREE_T4", "PLATELETS", "HBA1C", "FASTING_GLUCOSE"],
+    note: "Recent prescription or dosage changes affect markers on different schedules — some renal or electrolyte checks are reviewed within 1–2 weeks, whereas lipid, thyroid, or HbA1c shifts take longer; follow your prescriber's monitoring plan.",
+  },
+};
+
+const HARD_TRAINING_TROPONIN_NOTE =
+  "Prolonged or intense exercise can sometimes affect high-sensitivity troponin, but its clinical significance always depends on symptoms, draw timing, and assay — never assume an elevated troponin is benign without prompt medical assessment.";
+
+const CYCLE_PHASE_MARKER_NOTES = {
+  menstrual: {
+    markers: ["FERRITIN", "HEMOGLOBIN", "HS_CRP", "LDL_C", "APOB"],
+    note: "Menstrual phase (Days 1–5): transient hs-CRP elevation and lower iron/ferritin stores are common during menses, and LDL-C/ApoB tend to sit slightly higher than in mid-luteal phase.",
+  },
+  follicular: {
+    markers: ["LDL_C", "APOB", "TRIGLYCERIDES", "FASTING_INSULIN", "FERRITIN"],
+    note: "Follicular phase (Days 6–13): baseline insulin sensitivity is typically favourable, while lipids sit near baseline before the mid-cycle oestrogen peak.",
+  },
+  ovulatory: {
+    markers: ["HS_CRP", "LDL_C", "APOB", "WBC"],
+    note: "Ovulatory window (Days 14–16): rising oestrogen can modestly lower LDL-C/ApoB, while periovulatory follicular signalling can produce mild transient shifts in inflammatory or white-cell counts.",
+  },
+  mid_luteal: {
+    markers: ["FASTING_INSULIN", "FASTING_GLUCOSE", "LDL_C", "APOB", "TRIGLYCERIDES", "HS_CRP", "CORTISOL_AM"],
+    note: "Mid-luteal phase (Days 17–28): higher progesterone can mildly reduce insulin sensitivity and shift morning cortisol/hs-CRP, while luteal oestrogen tends to nudge LDL-C and ApoB slightly lower (~5–8%).",
+  },
+  hormonal_contraception: {
+    markers: ["HS_CRP", "TRIGLYCERIDES", "HDL_C", "CORTISOL_AM", "VITAMIN_B12", "FOLATE", "FREE_T4"],
+    note: "Combined hormonal contraception commonly raises binding globulins (which can elevate total morning cortisol), may mildly raise hs-CRP or triglycerides, and can alter folate/B12 status.",
+  },
+  post_menopause: {
+    markers: ["LDL_C", "APOB", "LPA", "TRIGLYCERIDES", "HBA1C", "FERRITIN", "VITAMIN_D"],
+    note: "Post-menopause: lower endogenous oestrogen commonly shifts ApoB, LDL-C, Lp(a), and ferritin upward compared with pre-menopausal baselines — worth tracking longitudinally with your GP.",
+  },
+};
+
+/**
+ * Return calm, non-diagnostic contextual notes for a specific biomarker based on
+ * user-tagged draw events and optional menstrual cycle phase. Never suppresses flags.
+ */
+export function getContextNotesForMarker(code, panelContext = null) {
+  if (!panelContext || typeof panelContext !== "object") return [];
+  const notes = [];
+  const events = Array.isArray(panelContext.events) ? panelContext.events : [];
+  for (const evId of events) {
+    if (evId === "hard_training" && code === "HS_CTNI") {
+      const def = PANEL_CONTEXT_EVENTS.find((e) => e.id === evId);
+      notes.push({
+        kind: "event",
+        id: evId,
+        label: def ? def.label : evId,
+        note: HARD_TRAINING_TROPONIN_NOTE,
+      });
+      continue;
+    }
+    const rule = EVENT_MARKER_NOTES[evId];
+    if (rule && rule.markers.includes(code)) {
+      const def = PANEL_CONTEXT_EVENTS.find((e) => e.id === evId);
+      notes.push({
+        kind: "event",
+        id: evId,
+        label: def ? def.label : evId,
+        note: rule.note,
+      });
+    }
+  }
+  const phase = panelContext.cyclePhase;
+  if (phase && phase !== "none") {
+    const rule = CYCLE_PHASE_MARKER_NOTES[phase];
+    if (rule && rule.markers.includes(code)) {
+      const def = CYCLE_PHASE_OPTIONS.find((c) => c.id === phase);
+      notes.push({
+        kind: "cycle",
+        id: phase,
+        label: def ? `Cycle context · ${def.label}` : phase,
+        note: rule.note,
+      });
+    }
+  }
+  return notes;
+}
+
+/**
+ * Return a concise caveat for derived indices affected by panel context (e.g. non-fasted HOMA-IR/TyG).
+ */
+export function getDerivedIndexContextCaveat(indexId, panelContext = null) {
+  if (!panelContext || typeof panelContext !== "object") return "";
+  const events = Array.isArray(panelContext.events) ? panelContext.events : [];
+  if (events.includes("non_fasted") && (indexId === "HOMA_IR" || indexId === "TYG_INDEX" || indexId === "TG_HDL_RATIO")) {
+    return "Tagged as non-fasted: glucose, insulin, and triglyceride ratios are calibrated for an 8–12 hour fasted morning draw.";
+  }
+  if (events.includes("hard_training") && (indexId === "AST_ALT_RATIO" || indexId === "CKD_EPI_2021_EGFR")) {
+    return "Tagged as recent hard training (<72h): skeletal muscle turnover can transiently shift AST, ALT, and creatinine-based eGFR.";
+  }
+  if (panelContext.cyclePhase === "mid_luteal" && (indexId === "HOMA_IR" || indexId === "TYG_INDEX")) {
+    return "Tagged as mid-luteal phase: progesterone can mildly reduce insulin sensitivity compared with early follicular draws.";
+  }
+  return "";
+}
+
+/**
+ * Validate an ISO YYYY-MM-DD calendar date strictly (rejects impossible dates like 2026-02-31).
+ */
+export function isValidIsoDate(dateStr) {
+  if (!dateStr || typeof dateStr !== "string") return false;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  if (!m) return false;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  if (y < 1900 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+}
+
+/**
+ * Extract a validated collection / draw date (`YYYY-MM-DD`) from pasted lab text,
+ * strictly preferring labelled collection fields and ignoring DOB / birth-date lines.
+ */
+export function extractCollectionDate(rawText) {
+  if (!rawText || typeof rawText !== "string") return "";
+  const monthMap = {
+    jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4,
+    may: 5, jun: 6, june: 6, jul: 7, july: 7, aug: 8, august: 8,
+    sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12,
+  };
+  const toIso = (y, mo, d) => {
+    const s = `${String(y).padStart(4, "0")}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    return isValidIsoDate(s) ? s : "";
+  };
+  const parseDateFragment = (frag) => {
+    const candidates = [];
+    for (const m of frag.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)) {
+      const iso = toIso(Number(m[1]), Number(m[2]), Number(m[3]));
+      if (iso) candidates.push({ idx: m.index, iso });
+    }
+    for (const m of frag.matchAll(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})\b/g)) {
+      // AU/UK DD/MM/YYYY default; flip only if second slot > 12
+      const a = Number(m[1]);
+      const b = Number(m[2]);
+      const y = Number(m[3]);
+      const iso = b > 12 ? toIso(y, a, b) : toIso(y, b, a);
+      if (iso) candidates.push({ idx: m.index, iso });
+    }
+    for (const m of frag.matchAll(/\b(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})\b/g)) {
+      if (monthMap[m[2].toLowerCase()]) {
+        const iso = toIso(Number(m[3]), monthMap[m[2].toLowerCase()], Number(m[1]));
+        if (iso) candidates.push({ idx: m.index, iso });
+      }
+    }
+    for (const m of frag.matchAll(/\b([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})\b/g)) {
+      if (monthMap[m[1].toLowerCase()]) {
+        const iso = toIso(Number(m[3]), monthMap[m[1].toLowerCase()], Number(m[2]));
+        if (iso) candidates.push({ idx: m.index, iso });
+      }
+    }
+    if (!candidates.length) return "";
+    // Prefer the valid date nearest to the collection label
+    candidates.sort((x, y) => x.idx - y.idx);
+    return candidates[0].iso;
+  };
+
+  const lines = rawText.replace(/\r\n/g, "\n").split("\n").slice(0, 60);
+  const labelRe = /\b(?:collected|collection\s*date|sample\s*date|specimen\s*date|draw\s*date|date\s*collected|taken|test\s*date)\b/i;
+  const dobRe = /\b(?:dob|d\.o\.b|date\s*of\s*birth|born|birth\s*date)\b/i;
+
+  for (const line of lines) {
+    if (dobRe.test(line) && !labelRe.test(line)) continue;
+    if (labelRe.test(line)) {
+      const idx = line.search(labelRe);
+      let tail = line.slice(idx);
+      // Never cross into a DOB field placed later on the same line
+      const dobCut = tail.search(dobRe);
+      if (dobCut > 0) tail = tail.slice(0, dobCut);
+      const hit = parseDateFragment(tail);
+      if (hit) return hit;
+    }
+  }
+  return "";
+}
+
+/**
+ * Format a validated ISO draw date (`YYYY-MM-DD`) into calm relative/readable recency text
+ * using the user's local calendar day. Rejects invalid calendar dates cleanly.
+ */
+export function formatRecencyLabel(dateStr, nowDate = null) {
+  if (!dateStr || typeof dateStr !== "string") return "";
+  const trimmed = dateStr.trim();
+  const isoHead = trimmed.slice(0, 10);
+  if (!isValidIsoDate(isoHead)) return "";
+  const y = Number(isoHead.slice(0, 4));
+  const mo = Number(isoHead.slice(5, 7)) - 1;
+  const d = Number(isoHead.slice(8, 10));
+  const dtUtc = Date.UTC(y, mo, d);
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const formatted = `${d} ${months[mo]} ${y}`;
+  const ref = nowDate instanceof Date ? nowDate : new Date();
+  // Use local calendar day so midnight+1h in AU/NZ does not lag behind UTC by a day.
+  const refLocalDayUtc = Date.UTC(ref.getFullYear(), ref.getMonth(), ref.getDate());
+  const diffDays = Math.round((refLocalDayUtc - dtUtc) / 86400000);
+  if (diffDays === 0) return `${formatted} · today`;
+  if (diffDays === 1) return `${formatted} · yesterday`;
+  if (diffDays > 1 && diffDays < 30) return `${formatted} · ${diffDays}d ago`;
+  if (diffDays >= 30 && diffDays < 365) {
+    const mos = Math.round(diffDays / 30);
+    return `${formatted} · ${mos} mo ago`;
+  }
+  if (diffDays >= 365) {
+    const yrs = Math.round(diffDays / 365);
+    return `${formatted} · ${yrs} yr ago`;
+  }
+  return formatted;
 }
 
 // ─── LONGITUDINAL COMPARISON & TRIAGE PRIORITISATION ────────────────────────
@@ -1315,10 +1737,76 @@ function formatShortNameList(items, limit = 3) {
 }
 
 /**
+ * Acute clinical analyte delta safeguards (in canonical SI units).
+ * These deltas MUST NEVER be dismissed as "Within error" when draw timing/assay is unknown.
+ * Uses small floating-point tolerances (1e-3 absolute, 1e-4 relative) so SI<->US conversion
+ * reciprocal rounding never drops an exact threshold like +26 umol/L to 25.99997.
+ */
+function checkAcuteDeltaSafeguard(code, prevSi, curSi, curSev, prevSev = 0) {
+  if (!Number.isFinite(prevSi) || !Number.isFinite(curSi) || prevSi < 0 || curSi < 0) {
+    return { flagged: false, note: "" };
+  }
+  const diff = curSi - prevSi;
+  const ratio = prevSi > 0 ? curSi / prevSi : null;
+
+  if (code === "CREATININE" && (diff >= 26 - 1e-3 || (ratio !== null && ratio >= 1.5 - 1e-4))) {
+    return {
+      flagged: true,
+      note: "Creatinine rose by ≥26 µmol/L (48-hour threshold) or ≥1.5× baseline (7-day threshold) — would meet NICE NG148 acute kidney injury screening criteria if drawn within those windows; confirm draw timing with your clinician.",
+    };
+  }
+  if (
+    code === "HS_CTNI" &&
+    (curSev >= 2 || prevSev >= 2) &&
+    (Math.abs(diff) >= 5 - 1e-3 || (prevSi > 0 && Math.abs(diff / prevSi) >= 0.2 - 1e-4))
+  ) {
+    return {
+      flagged: true,
+      note: "Serial high-sensitivity troponin change above reference requires clinical timing, symptom, and assay correlation — never treat as routine biological variation.",
+    };
+  }
+  if (code === "NT_PROBNP" && prevSi > 0 && diff / prevSi >= 0.3 - 1e-4) {
+    return {
+      flagged: true,
+      note: "NT-proBNP rose by ≥30% from baseline — warrants clinical correlation rather than treating as routine variation.",
+    };
+  }
+  if (code === "EGFR" && diff <= -5 + 1e-3) {
+    return {
+      flagged: true,
+      note: "Estimated filtration (eGFR) dropped by ≥5 mL/min/1.73m² — review draw timing, hydration, and trend with your GP.",
+    };
+  }
+  if (code === "HEMOGLOBIN" && diff <= -10 + 1e-3) {
+    return {
+      flagged: true,
+      note: "Haemoglobin fell by ≥10 g/L — worth prompt clinician review even if still inside the reference interval.",
+    };
+  }
+  if (code === "PLATELETS" && diff <= -20 + 1e-3) {
+    return {
+      flagged: true,
+      note: "Platelets dropped by ≥20 ×10⁹/L — worth discussing trend and repeat timing with your GP.",
+    };
+  }
+  return { flagged: false, note: "" };
+}
+
+/**
+ * Single authoritative list of meaningfully changed markers for both Desktop and Mobile
+ * filter pills, counts, sorting, and navigation queues.
+ */
+export function getChangedMarkers(comparison) {
+  if (!comparison || !comparison.hasComparison || !comparison.summary) return [];
+  return Array.isArray(comparison.summary.meaningfulChanged)
+    ? comparison.summary.meaningfulChanged
+    : [];
+}
+
+/**
  * Compare a current evaluated panel against a previous baseline report.
- * Computes unit-consistent longitudinal deltas, zone transitions, and a calm
- * Australian-English narrative summary. Treats <2% relative change within the
- * same status zone as `flat` ("Steady") so assay noise is not over-interpreted.
+ * Computes unit-consistent longitudinal deltas, symmetric log-normal RCV variation
+ * checks, acute clinical safeguards, and a unified headline/breakdown classification.
  */
 export function comparePanels(currentReport, previousReport, knowledge = null) {
   const empty = {
@@ -1327,10 +1815,23 @@ export function comparePanels(currentReport, previousReport, knowledge = null) {
     summary: {
       improved: [],
       enteredOptimal: [],
+      meaningfulImproved: [],
       shiftedWorse: [],
+      stillCritical: [],
       changed: [],
       stableOptimalCount: 0,
       stableFlaggedCount: 0,
+      withinError: [],
+      withinErrorCount: 0,
+      meaningfulChanged: [],
+      changeBreakdown: {
+        improvedCount: 0,
+        shiftedWorseCount: 0,
+        stillCriticalCount: 0,
+        withinErrorCount: 0,
+        inRangeShiftCount: 0,
+        totalCompared: 0,
+      },
       newCount: 0,
       totalCompared: 0,
       headline: "",
@@ -1356,10 +1857,20 @@ export function comparePanels(currentReport, previousReport, knowledge = null) {
   const byCode = {};
   const enteredOptimal = [];
   const improved = [];
+  const meaningfulImproved = [];
   const shiftedWorse = [];
+  const stillCritical = [];
   const changed = [];
+  const withinErrorList = [];
+  const meaningfulChanged = [];
   let stableOptimalCount = 0;
   let stableFlaggedCount = 0;
+  const inRangeShifted = [];
+  let improvedBucketCount = 0;
+  let shiftedWorseBucketCount = 0;
+  let stillCriticalBucketCount = 0;
+  let withinErrorBucketCount = 0;
+  let inRangeShiftBucketCount = 0;
   let newCount = 0;
   let totalCompared = 0;
 
@@ -1372,11 +1883,15 @@ export function comparePanels(currentReport, previousReport, knowledge = null) {
       ? cur.displayDecimals
       : unitInfo?.decimals ?? 1;
     const unitLabel = cur.displayUnit || unitInfo?.unit || cur.canonicalUnit || "";
-    const curExactDisp = convertValue(code, cur.canonicalValue, curCanonSys, curDispSys, meta);
-    const curFormatted = cur.displayFormatted || formatValue(curExactDisp, dec);
+    const curCanonical = Number(cur.canonicalValue);
+    if (!Number.isFinite(curCanonical) || curCanonical < 0) continue;
+    const curExactDisp = convertValue(code, curCanonical, curCanonSys, curDispSys, meta);
+    const curQual = sanitizeQualifier(cur.qualifier);
+    const curFormatted = cur.displayFormatted || `${curQual || ""}${formatValue(curExactDisp, dec)}`;
     const shortName = cur.short_name || cur.name || code;
 
-    if (!prev) {
+    if (!prev || !Number.isFinite(Number(prev.canonicalValue)) || Number(prev.canonicalValue) < 0) {
+      const unc = getBiomarkerUncertainty(code, curExactDisp, { decimals: dec, unit: unitLabel });
       newCount += 1;
       byCode[code] = {
         code,
@@ -1397,36 +1912,106 @@ export function comparePanels(currentReport, previousReport, knowledge = null) {
         direction: "flat",
         transition: "new",
         movedTowardOptimal: false,
+        withinError: false,
+        acuteDeltaFlag: false,
+        acuteNote: "",
+        barTone: "none",
+        rcvPct: unc.rcvPct,
+        rcvUpPct: unc.rcvUpPct,
+        rcvDownPct: unc.rcvDownPct,
+        rcvThresholdText: unc.rcvThresholdText,
+        measureErrPct: unc.measureErrPct,
+        variationRatio: null,
+        variationLabel: "Newly measured",
         summaryLine: `Newly measured in this panel at ${curFormatted} ${unitLabel}.`.trim(),
       };
       continue;
     }
 
     totalCompared += 1;
-    const prevCanonical = Number(prev.canonicalValue);
-    const curCanonical = Number(cur.canonicalValue);
-    const prevExactDisp = convertValue(code, prevCanonical, prevCanonSys, curDispSys, meta);
+    // Normalize previous canonical value into current report's canonical system AND into SI for safeguards.
+    const prevRawCanon = Number(prev.canonicalValue);
+    const prevCanonicalInCurSys =
+      prevCanonSys === curCanonSys
+        ? prevRawCanon
+        : convertValue(code, prevRawCanon, prevCanonSys, curCanonSys, meta);
+    const prevSi = prevCanonSys === "si" ? prevRawCanon : convertValue(code, prevRawCanon, prevCanonSys, "si", meta);
+    const curSi = curCanonSys === "si" ? curCanonical : convertValue(code, curCanonical, curCanonSys, "si", meta);
+
+    const prevQual = sanitizeQualifier(prev.qualifier);
+    const prevExactDisp = convertValue(code, prevCanonicalInCurSys, curCanonSys, curDispSys, meta);
     const prevValue = roundTo(prevExactDisp, dec + 1);
-    const prevFormatted = formatValue(prevExactDisp, dec);
+    const prevFormatted = `${prevQual || ""}${formatValue(prevExactDisp, dec)}`;
     const rawDispDiff = curExactDisp - prevExactDisp;
     const absDelta = roundTo(rawDispDiff, dec + 1);
-    const canonDiff = curCanonical - prevCanonical;
+    const canonDiff = curCanonical - prevCanonicalInCurSys;
 
+    const bothPositive = prevCanonicalInCurSys > 0 && curCanonical > 0;
     const pctDelta =
-      prevCanonical !== 0
-        ? roundTo((canonDiff / Math.abs(prevCanonical)) * 100, 1)
+      prevCanonicalInCurSys > 0
+        ? roundTo((canonDiff / prevCanonicalInCurSys) * 100, 1)
         : curCanonical === 0
           ? 0
           : null;
 
     const sameZone = cur.status === prev.status;
-    const absPct = pctDelta !== null ? Math.abs(pctDelta) : canonDiff === 0 ? 0 : 100;
-    const isNoiseFlat = canonDiff === 0 || (sameZone && absPct < 2);
+    const absPct = pctDelta !== null ? Math.abs(pctDelta) : null;
 
+    const curSev = SEVERITY_RANK[cur.severity] ?? 0;
+    const prevSev = SEVERITY_RANK[prev.severity] ?? 0;
+    const curDist = distanceToOptimalBand(curCanonical, cur.band);
+    const prevDist = distanceToOptimalBand(prevCanonicalInCurSys, cur.band);
+    const movedFurtherOut = curSev >= 1 && curDist > prevDist + 1e-9;
+    const movedCloserIn = curSev >= 1 && curDist < prevDist - 1e-9;
+
+    // Reporting-limit compatibility check: e.g. baseline eGFR 110 vs new "eGFR >90" is compatible
+    // with an unchanged reading of 110 and MUST NOT fabricate a false acute decline.
+    const censoredCompatible =
+      sameZone &&
+      ((curQual && (curQual === ">" || curQual === ">=") && prevCanonicalInCurSys >= curCanonical - 1e-9) ||
+        (curQual && (curQual === "<" || curQual === "<=") && prevCanonicalInCurSys <= curCanonical + 1e-9) ||
+        (prevQual && (prevQual === ">" || prevQual === ">=") && curCanonical >= prevCanonicalInCurSys - 1e-9) ||
+        (prevQual && (prevQual === "<" || prevQual === "<=") && curCanonical <= prevCanonicalInCurSys + 1e-9));
+
+    const unc = getBiomarkerUncertainty(code, curExactDisp, { decimals: dec, unit: unitLabel });
+    const acute = censoredCompatible
+      ? { flagged: false, note: "" }
+      : checkAcuteDeltaSafeguard(code, prevSi, curSi, curSev, prevSev);
+
+    // Clinical safety rules on flatness and withinError:
+    // 1. Zone crossings NEVER withinError.
+    // 2. Critical markers NEVER withinError.
+    // 3. Acute clinical analyte safeguards (NICE AKI creatinine, serial troponin, etc.) NEVER flat or withinError.
+    // 4. An already out-of-range (attention/critical) marker moving FURTHER away from optimal is NEVER flat or withinError
+    //    (even < 2%, e.g. Ferritin 500 -> 501) when draw timing and assay imprecision are unknown.
+    const attentionWorsening = !censoredCompatible && curSev >= 2 && movedFurtherOut;
+    const isNoiseFlat =
+      censoredCompatible ||
+      canonDiff === 0 ||
+      (sameZone && !acute.flagged && !attentionWorsening && absPct !== null && absPct < 2);
     const direction = isNoiseFlat ? "flat" : canonDiff > 0 ? "up" : "down";
 
-    let displayDeltaText = "Steady";
-    if (direction !== "flat") {
+    // Symmetric log-normal RCV ratio (requires both measurements > 0; omits ratio on zero baseline)
+    const logAbsDiff = bothPositive ? Math.abs(Math.log(curCanonical / prevCanonicalInCurSys)) : null;
+    const variationRatio =
+      censoredCompatible || canonDiff === 0
+        ? 0
+        : logAbsDiff !== null && unc.rcvLog > 0
+          ? roundTo(logAbsDiff / unc.rcvLog, 2)
+          : null;
+    const belowLogRcv = censoredCompatible || canonDiff === 0 || (logAbsDiff !== null && logAbsDiff < unc.rcvLog);
+
+    const withinError =
+      censoredCompatible ||
+      (sameZone &&
+        cur.severity !== "critical" &&
+        prev.severity !== "critical" &&
+        !acute.flagged &&
+        !attentionWorsening &&
+        belowLogRcv);
+
+    let displayDeltaText = censoredCompatible ? "Compatible" : "Steady";
+    if (!censoredCompatible && direction !== "flat") {
       const mag = Math.abs(rawDispDiff);
       let magStr = formatValue(mag, dec);
       if (Number(magStr) === 0 && mag > 0) {
@@ -1435,20 +2020,30 @@ export function comparePanels(currentReport, previousReport, knowledge = null) {
       displayDeltaText = `${direction === "up" ? "↑" : "↓"}${magStr}`;
     }
 
-    const curSev = SEVERITY_RANK[cur.severity] ?? 0;
-    const prevSev = SEVERITY_RANK[prev.severity] ?? 0;
-    const curDist = distanceToOptimalBand(curCanonical, cur.band);
-    const prevDist = distanceToOptimalBand(prevCanonical, prev.band);
-
     let transition;
     let movedTowardOptimal = false;
 
-    if (curSev === 0 && prevSev > 0) {
+    if (cur.severity === "critical" && prev.severity === "critical") {
+      // Separate current critical severity from longitudinal direction:
+      // identical or slightly improved critical stays `still_critical` (never falsely counted as worsening!).
+      if (movedFurtherOut && (direction !== "flat" || acute.flagged)) {
+        transition = "shifted_critical";
+        movedTowardOptimal = false;
+      } else {
+        transition = "still_critical";
+        movedTowardOptimal = !isNoiseFlat && movedCloserIn;
+      }
+    } else if (curSev === 0 && prevSev > 0) {
       transition = "entered_optimal";
       movedTowardOptimal = true;
     } else if (curSev === 0 && prevSev === 0) {
-      transition = "stable_optimal";
-      movedTowardOptimal = false;
+      if (acute.flagged) {
+        transition = code === "CREATININE" || code === "HS_CTNI" ? "shifted_attention" : "shifted_watch";
+        movedTowardOptimal = false;
+      } else {
+        transition = "stable_optimal";
+        movedTowardOptimal = false;
+      }
     } else if (curSev > prevSev) {
       movedTowardOptimal = false;
       if (cur.severity === "critical") transition = "shifted_critical";
@@ -1458,33 +2053,115 @@ export function comparePanels(currentReport, previousReport, knowledge = null) {
       transition = "improved";
       movedTowardOptimal = true;
     } else {
-      // Same non-optimal severity tier
-      if (!isNoiseFlat && curDist < prevDist - 1e-9) {
+      // Same non-optimal, non-critical severity tier (watch or attention).
+      // Any meaningful (beyond-RCV, cross-zone, acute, or out-of-range worsening) shift must be
+      // classified into shifted_watch / shifted_attention so headline and breakdown counts stay 100% identical.
+      if ((!isNoiseFlat || !belowLogRcv) && movedCloserIn && sameZone) {
         transition = "improved";
         movedTowardOptimal = true;
+      } else if (
+        !sameZone ||
+        acute.flagged ||
+        attentionWorsening ||
+        (!belowLogRcv && !movedCloserIn && direction !== "flat")
+      ) {
+        transition = cur.severity === "attention" ? "shifted_attention" : "shifted_watch";
+        movedTowardOptimal = false;
       } else {
         transition = "stable_flagged";
         movedTowardOptimal = false;
       }
     }
 
+    let variationLabel = "Above typical variation";
+    if (censoredCompatible) {
+      variationLabel = "Compatible with reporting limit";
+    } else if (transition === "still_critical") {
+      variationLabel = direction === "flat" ? "Unchanged · still critical" : "Still critical";
+    } else if (acute.flagged) {
+      variationLabel = "Clinically notable shift";
+    } else if (!sameZone) {
+      variationLabel = "Zone shift";
+    } else if (withinError) {
+      variationLabel = "Within error";
+    } else if (attentionWorsening && belowLogRcv) {
+      variationLabel = "Worsening out-of-range shift";
+    } else if (prevCanonicalInCurSys === 0 && curCanonical > 0) {
+      variationLabel = "Absolute shift (zero baseline)";
+    } else if (prevCanonicalInCurSys > 0 && curCanonical === 0) {
+      variationLabel = "Absolute shift (dropped to zero)";
+    } else if (variationRatio === null) {
+      variationLabel = "Absolute shift";
+    }
+
+    // Visual bar tone decoupled cleanly from raw severity
+    let barTone = "none";
+    if (!withinError && transition !== "still_critical") {
+      if (transition === "entered_optimal" || transition === "improved") {
+        barTone = "improved";
+      } else if (
+        transition === "shifted_critical" ||
+        transition === "shifted_attention" ||
+        transition === "shifted_watch" ||
+        (transition === "stable_flagged" && !movedTowardOptimal && direction !== "flat")
+      ) {
+        barTone =
+          transition === "shifted_critical"
+            ? "critical"
+            : transition === "shifted_watch" || cur.severity === "watch"
+              ? "watch"
+              : "attention";
+      } else if (direction !== "flat") {
+        barTone = "in_range";
+      }
+    }
+
+    // Non-arbitrary bar magnitude (0..100): RCV ratio when both values > 0, else reference-span proportion
+    let barMagnitudePct = 0;
+    if (barTone !== "none") {
+      if (variationRatio !== null) {
+        barMagnitudePct = Math.round(Math.min(1, Math.max(0.08, Number(variationRatio) / 2)) * 100);
+      } else {
+        const refSpan =
+          cur.band && Number.isFinite(cur.band.lab_max) && Number.isFinite(cur.band.lab_min) && cur.band.lab_max > cur.band.lab_min
+            ? cur.band.lab_max - cur.band.lab_min
+            : cur.band && Number.isFinite(cur.band.optimal_max) && cur.band.optimal_max > 0
+              ? cur.band.optimal_max
+              : 1;
+        barMagnitudePct = Math.round(Math.min(1, Math.max(0.12, Math.abs(canonDiff) / refSpan)) * 100);
+      }
+    }
+
     const prevZone = zonePhraseForStatus(prev.status);
     const curZone = zonePhraseForStatus(cur.status);
     let summaryLine = "";
-    if (transition === "entered_optimal") {
+    if (censoredCompatible) {
+      summaryLine = `${shortName} (${curFormatted} vs ${prevFormatted} ${unitLabel}) is compatible with an unchanged result within the laboratory's reporting limit.`;
+    } else if (transition === "still_critical") {
+      summaryLine =
+        direction === "flat"
+          ? `Remains ${curZone} at ${curFormatted} ${unitLabel} (unchanged from ${prevFormatted}) — prompt medical review recommended.`
+          : `Moved from ${prevFormatted} to ${curFormatted} ${unitLabel}, remaining ${curZone} — prompt medical review recommended.`;
+    } else if (transition === "entered_optimal") {
       summaryLine = `${shortName} moved from ${prevZone} (${prevFormatted}) into the optimal range (${curFormatted} ${unitLabel}).`;
     } else if (transition === "improved") {
       if (curSev < prevSev) {
         summaryLine = `${shortName} moved closer to optimal, from ${prevFormatted} to ${curFormatted} ${unitLabel} (${prevZone} to ${curZone}).`;
+      } else if (withinError) {
+        summaryLine = `${shortName} shifted from ${prevFormatted} to ${curFormatted} ${unitLabel} (${curZone}) — within typical single-draw variation (${unc.rcvThresholdText}).`;
       } else {
         summaryLine = `${shortName} shifted closer to optimal, from ${prevFormatted} to ${curFormatted} ${unitLabel}.`;
       }
     } else if (transition === "shifted_critical") {
       summaryLine = `${shortName} shifted from ${prevFormatted} to ${curFormatted} ${unitLabel} (now ${curZone}); prompt medical review is recommended.`;
     } else if (transition === "shifted_attention") {
-      summaryLine = `${shortName} shifted from ${prevFormatted} to ${curFormatted} ${unitLabel} (now ${curZone}); worth discussing with your GP.`;
+      summaryLine = acute.flagged
+        ? `${shortName} changed from ${prevFormatted} to ${curFormatted} ${unitLabel} (${displayDeltaText}). ${acute.note}`
+        : `${shortName} shifted from ${prevFormatted} to ${curFormatted} ${unitLabel} (${curZone}); worth discussing with your GP.`;
     } else if (transition === "shifted_watch") {
-      summaryLine = `${shortName} shifted from ${prevFormatted} to ${curFormatted} ${unitLabel} (now ${curZone}).`;
+      summaryLine = acute.flagged
+        ? `${shortName} changed from ${prevFormatted} to ${curFormatted} ${unitLabel} (${displayDeltaText}). ${acute.note}`
+        : `${shortName} shifted from ${prevFormatted} to ${curFormatted} ${unitLabel} (now ${curZone}).`;
     } else if (transition === "stable_optimal") {
       summaryLine =
         direction === "flat"
@@ -1502,7 +2179,7 @@ export function comparePanels(currentReport, previousReport, knowledge = null) {
       name: cur.name,
       short_name: shortName,
       prevValue,
-      prevCanonicalValue: prevCanonical,
+      prevCanonicalValue: prevCanonicalInCurSys,
       prevFormatted,
       prevStatus: prev.status,
       prevSeverity: prev.severity,
@@ -1516,6 +2193,18 @@ export function comparePanels(currentReport, previousReport, knowledge = null) {
       direction,
       transition,
       movedTowardOptimal,
+      withinError,
+      acuteDeltaFlag: acute.flagged,
+      acuteNote: acute.note,
+      barTone,
+      barMagnitudePct,
+      rcvPct: unc.rcvPct,
+      rcvUpPct: unc.rcvUpPct,
+      rcvDownPct: unc.rcvDownPct,
+      rcvThresholdText: unc.rcvThresholdText,
+      measureErrPct: unc.measureErrPct,
+      variationRatio,
+      variationLabel,
       summaryLine: summaryLine.replace(/\s+\./g, ".").trim(),
     };
 
@@ -1523,8 +2212,12 @@ export function comparePanels(currentReport, previousReport, knowledge = null) {
 
     if (transition === "entered_optimal") {
       enteredOptimal.push(entry);
+      meaningfulImproved.push(entry);
     } else if (transition === "improved") {
       improved.push(entry);
+      if (!withinError) meaningfulImproved.push(entry);
+    } else if (transition === "still_critical") {
+      stillCritical.push(entry);
     } else if (
       transition === "shifted_watch" ||
       transition === "shifted_attention" ||
@@ -1537,23 +2230,48 @@ export function comparePanels(currentReport, previousReport, knowledge = null) {
       stableFlaggedCount += 1;
     }
 
+    // Mutually exclusive, exhaustive partition of totalCompared (sums to totalCompared ALWAYS)
+    if (transition === "still_critical") {
+      stillCriticalBucketCount += 1;
+    } else if (withinError) {
+      withinErrorList.push(entry);
+      withinErrorBucketCount += 1;
+    } else {
+      meaningfulChanged.push(entry);
+      if (transition === "entered_optimal" || transition === "improved") {
+        improvedBucketCount += 1;
+      } else if (
+        transition === "shifted_watch" ||
+        transition === "shifted_attention" ||
+        transition === "shifted_critical" ||
+        transition === "stable_flagged"
+      ) {
+        shiftedWorseBucketCount += 1;
+      } else {
+        inRangeShifted.push(entry);
+        inRangeShiftBucketCount += 1;
+      }
+    }
+
     if (direction !== "flat" || !sameZone) {
       changed.push(entry);
     }
   }
 
-  // Sort adverse shifts worst-first, then largest relative change
+  // Sort adverse shifts worst-first, then largest variationRatio / pctDelta
   shiftedWorse.sort((a, b) => {
     const rDiff = (TRANSITION_WORSENED_RANK[b.transition] || 0) - (TRANSITION_WORSENED_RANK[a.transition] || 0);
     if (rDiff !== 0) return rDiff;
-    return Math.abs(b.pctDelta || 0) - Math.abs(a.pctDelta || 0);
+    return (b.variationRatio || 0) - (a.variationRatio || 0) || Math.abs(b.pctDelta || 0) - Math.abs(a.pctDelta || 0);
   });
 
   improved.sort((a, b) => Math.abs(b.pctDelta || 0) - Math.abs(a.pctDelta || 0));
   enteredOptimal.sort((a, b) => Math.abs(b.pctDelta || 0) - Math.abs(a.pctDelta || 0));
+  meaningfulImproved.sort((a, b) => (b.variationRatio || 0) - (a.variationRatio || 0));
 
   const changePriority = (e) => {
-    if (e.transition === "shifted_critical") return 5;
+    if (e.transition === "shifted_critical") return 6;
+    if (e.acuteDeltaFlag) return 5;
     if (e.transition === "shifted_attention") return 4;
     if (e.transition === "shifted_watch") return 3;
     if (e.transition === "entered_optimal") return 2;
@@ -1565,33 +2283,60 @@ export function comparePanels(currentReport, previousReport, knowledge = null) {
     if (pDiff !== 0) return pDiff;
     return Math.abs(b.pctDelta || 0) - Math.abs(a.pctDelta || 0);
   });
+  meaningfulChanged.sort((a, b) => {
+    const pDiff = changePriority(b) - changePriority(a);
+    if (pDiff !== 0) return pDiff;
+    return (b.variationRatio || 0) - (a.variationRatio || 0);
+  });
 
+  // Unified headline driven from the EXACT same RCV-aware buckets as changeBreakdown (zero contradiction!)
+  const improvedNonEnter = meaningfulImproved.filter((e) => e.transition !== "entered_optimal");
   let headline = "";
   if (totalCompared === 0) {
     headline = "No overlapping markers between these two panels.";
   } else if (
     enteredOptimal.length === 0 &&
-    improved.length === 0 &&
+    improvedNonEnter.length === 0 &&
     shiftedWorse.length === 0 &&
+    stillCritical.length === 0 &&
+    inRangeShifted.length === 0 &&
     stableOptimalCount === totalCompared
   ) {
     headline = `All ${totalCompared} compared markers held steady in the optimal range.`;
   } else {
     const clauses = [];
+    if (stillCritical.length > 0) {
+      clauses.push(`${stillCritical.length} still critical (${formatShortNameList(stillCritical)})`);
+    }
     if (enteredOptimal.length > 0) {
       clauses.push(`${enteredOptimal.length} entered optimal (${formatShortNameList(enteredOptimal)})`);
     }
-    if (improved.length > 0) {
-      clauses.push(`${improved.length} improved (${formatShortNameList(improved)})`);
+    if (improvedNonEnter.length > 0) {
+      clauses.push(`${improvedNonEnter.length} improved (${formatShortNameList(improvedNonEnter)})`);
     }
     if (shiftedWorse.length > 0) {
       clauses.push(`${shiftedWorse.length} shifted for review (${formatShortNameList(shiftedWorse)})`);
     }
-    if (stableOptimalCount > 0) {
-      clauses.push(`${stableOptimalCount} held optimal`);
+    if (inRangeShifted.length > 0) {
+      clauses.push(
+        `${inRangeShifted.length} in-range ${inRangeShifted.length === 1 ? "shift" : "shifts"} (${formatShortNameList(inRangeShifted)})`
+      );
+    }
+    const steadyOptimalCount = Math.max(0, stableOptimalCount - inRangeShifted.length);
+    if (withinErrorBucketCount > 0 && clauses.length > 0) {
+      clauses.push(
+        steadyOptimalCount > 0
+          ? `${withinErrorBucketCount} within error (${steadyOptimalCount} held optimal)`
+          : `${withinErrorBucketCount} within error`
+      );
+    } else if (steadyOptimalCount > 0 && clauses.length > 0) {
+      clauses.push(`${steadyOptimalCount} held optimal`);
     }
     if (clauses.length === 0) {
-      headline = `${totalCompared} compared markers remained steady.`;
+      headline =
+        withinErrorBucketCount === totalCompared
+          ? `All ${totalCompared} compared markers stayed within typical single-draw variation.`
+          : `${totalCompared} compared markers remained steady.`;
     } else {
       headline = clauses.join(" · ");
     }
@@ -1603,10 +2348,23 @@ export function comparePanels(currentReport, previousReport, knowledge = null) {
     summary: {
       improved,
       enteredOptimal,
+      meaningfulImproved,
       shiftedWorse,
+      stillCritical,
       changed,
       stableOptimalCount,
       stableFlaggedCount,
+      withinError: withinErrorList,
+      withinErrorCount: withinErrorBucketCount,
+      meaningfulChanged,
+      changeBreakdown: {
+        improvedCount: improvedBucketCount,
+        shiftedWorseCount: shiftedWorseBucketCount,
+        stillCriticalCount: stillCriticalBucketCount,
+        withinErrorCount: withinErrorBucketCount,
+        inRangeShiftCount: inRangeShiftBucketCount,
+        totalCompared,
+      },
       newCount,
       totalCompared,
       headline,
@@ -1656,10 +2414,14 @@ function buildDistanceToOptimalText(marker) {
  * optimal and standard lab edges, and adverse longitudinal transition (when provided).
  * Attaches calm Zikmund-Fisher zone context (`plainZoneNote`) and `distanceToOptimalText`.
  */
-export function prioritizeMarkers(evaluatedMarkers = [], comparison = null) {
+export function prioritizeMarkers(evaluatedMarkers = [], comparison = null, opts = {}) {
   if (!Array.isArray(evaluatedMarkers) || evaluatedMarkers.length === 0) {
     return { ranked: [], topPriorities: [] };
   }
+
+  const goalId = opts && typeof opts.goal === "string" ? opts.goal : "all";
+  const goalDef = GOAL_PROFILES.find((g) => g.id === goalId) || GOAL_PROFILES[0];
+  const goalSet = new Set(goalDef.markers || []);
 
   const deltaByCode =
     comparison && comparison.byCode && typeof comparison.byCode === "object"
@@ -1671,6 +2433,10 @@ export function prioritizeMarkers(evaluatedMarkers = [], comparison = null) {
   const scored = evaluatedMarkers.map((m, originalIndex) => {
     const sevRank = SEVERITY_RANK[m.severity] ?? 0;
     let score = sevRank * 100;
+    const goalMatch = goalSet.size > 0 && goalSet.has(m.code);
+    // Goal focus is strictly a within-tier tie-breaker (+8 << 100 tier gap):
+    // clinical severity always outranks personal goal preference.
+    if (goalMatch) score += 8;
 
     const band = m.band;
     const val = Number(m.canonicalValue);
@@ -1721,6 +2487,7 @@ export function prioritizeMarkers(evaluatedMarkers = [], comparison = null) {
       plainZoneNote: plainZoneNoteForStatus(m.status),
       distanceToOptimalText: buildDistanceToOptimalText(m),
       delta,
+      goalMatch,
       _originalIndex: originalIndex,
     };
   });
@@ -1898,10 +2665,18 @@ function evaluateQualifierSafety(meta, canonicalVal, qualifier) {
   const openLower = bands.every(
     (b) => (b.critical_low === null || b.critical_low === undefined) && b.lab_min === 0
   );
-  const openUpper = bands.every((b) => b.critical_high === null || b.critical_high === undefined);
+  const openUpper = bands.every(
+    (b) =>
+      (b.critical_high === null || b.critical_high === undefined) &&
+      Number.isFinite(b.lab_max) &&
+      Number.isFinite(b.scale_max) &&
+      b.lab_max >= b.scale_max
+  );
 
   if (qualifier === "<" || qualifier === "<=") {
-    if (canonicalVal <= minOptimalMax && (openLower || canonicalVal >= maxOptimalMin)) {
+    // Strictly require an open lower bound (lab_min === 0, no critical_low) so two-sided markers
+    // such as Hemoglobin <140 or Glucose <5 are never coerced to an optimal point value.
+    if (openLower && canonicalVal <= minOptimalMax) {
       return { accepted: true };
     }
     return { accepted: false, reason: "censored reporting limit" };
@@ -1919,6 +2694,7 @@ function evaluateQualifierSafety(meta, canonicalVal, qualifier) {
 
 /**
  * Strictly parse a JSON value cell without coercing null, undefined, booleans, or empty strings to 0.
+ * Supports thousands-grouped numbers (e.g. "1,200") and detects ASCII/Unicode minus signs cleanly.
  */
 function parseRawNumericCell(raw) {
   if (raw === null || raw === undefined || typeof raw === "boolean") {
@@ -1930,9 +2706,10 @@ function parseRawNumericCell(raw) {
   if (typeof raw === "string") {
     const trimmed = raw.trim();
     if (!trimmed) return { valid: false };
-    const m = trimmed.match(/^([<>]=?)?\s*(-?\d+(?:\.\d+)?)$/);
+    const m = trimmed.match(/^([<>]=?)?\s*([-−–—])?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)$/);
     if (!m) return { valid: false };
-    const num = Number(m[2]);
+    const sign = m[2] ? -1 : 1;
+    const num = sign * Number(m[3].replace(/,/g, ""));
     return Number.isFinite(num)
       ? { valid: true, value: num, qualifier: m[1] || null }
       : { valid: false };
@@ -2116,19 +2893,43 @@ function parseFreeTextLine(line, lookup) {
 
   if (!best) return null;
 
-  // Look in the remainder after the matched marker name for the result number + optional unit
+  // Look in the remainder after the matched marker name for the result number + optional unit.
+  // Preserve ASCII/Unicode minus/dash signs (even spaced, e.g. "Troponin –80" or "Troponin - 80")
+  // so negative readings are strictly rejected, and parse thousands-grouped numbers ("1,200")
+  // without silently truncating to the leading digit.
   const tail = trimmed.slice(best.end);
-  // Strip optional short non-numeric parenthetical qualifier (e.g., "(hs)", "(B)", "(Serum)", "(H)") and separators
   const valMatch = tail.match(
-    /^[\s:=–—\-|]*(?:\([^0-9)]{1,20}\)|\b(?:HIGH|LOW|H|L)\b)?[\s:=–—\-|]*(?:\([HLhl*]+\))?[\s:=–—\-|]*([<>]=?)?\s*(-?\d+(?:\.\d+)?)\s*(?:(?:\([HLhl*]+\)|\*)\s*)?([a-zA-Zµμ%/^0-9.*-]+(?:\/[a-zA-Z0-9.^2-]+)*)?/
+    /^[\s:=|]*(?:\([^0-9)]{1,20}\)|\b(?:HIGH|LOW|H|L)\b)?[\s:=|]*(?:\([HLhl*]+\))?[\s:=|]*([<>]=?)?\s*([-−–—])?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?!\s*,[\s,]*\d)\s*(?:(?:\([HLhl*]+\)|\*)\s*)?([a-zA-Zµμ%/^0-9.*-]+(?:\/[a-zA-Z0-9.^2-]+)*)?/
   );
   if (!valMatch) return null;
 
   const qualifier = valMatch[1] || null;
-  const rawVal = Number(valMatch[2]);
+  const sign = valMatch[2] ? -1 : 1;
+  const rawVal = sign * Number(valMatch[3].replace(/,/g, ""));
   if (!Number.isFinite(rawVal)) return null;
+  if (rawVal < 0) {
+    return {
+      rejected: true,
+      kind: "invalid_value",
+      reason: "negative concentration",
+      hint: `Negative reading (${rawVal}) for ${best.meta.name} is physically impossible — verify the sign or unit.`,
+      rawLine: trimmed,
+      line: `${trimmed} (invalid negative value)`,
+    };
+  }
 
-  let rawUnit = (valMatch[3] || "").trim();
+  let rawUnit = (valMatch[4] || "").trim();
+  if (!rawUnit) {
+    // Handle comma-separated unit tokens like "Troponin 1, ng/mL" without stealing a following marker name
+    const afterNum = tail.slice(valMatch.index + valMatch[0].length);
+    const commaUnitMatch = afterNum.match(/^\s*,\s*([a-zA-Zµμ%/^0-9.*-]+(?:\/[a-zA-Z0-9.^2-]+)*)/);
+    if (commaUnitMatch) {
+      const candidate = commaUnitMatch[1].replace(/[,;:)(\]]+$/g, "");
+      if (candidate && !matchMarkerDetailed(candidate, lookup)) {
+        rawUnit = candidate;
+      }
+    }
+  }
   // Clean trailing punctuation or reference brackets accidentally attached
   rawUnit = rawUnit.replace(/[,;:)(\]]+$/g, "");
   // Ignore flag words mistaken as units (e.g., "H", "L", "High", "Low", "Ref", "Normal")
@@ -2175,17 +2976,48 @@ function parseFreeTextLine(line, lookup) {
   };
 }
 
+function splitMultiMarkerFreeLine(line, lookup) {
+  if (!/[,;]/.test(line)) return [line];
+  const startsWithMarker = (frag) => {
+    const clean = frag.trim().toLowerCase().replace(/^[sbpf]-/i, "");
+    if (!clean || /^\d+(?:[.,]\d+)?(?:\s|$|[,;])/.test(clean)) return false;
+    for (const { alias } of lookup.entries) {
+      if (clean.startsWith(alias)) {
+        const nextCh = clean[alias.length];
+        if (!nextCh || /[\s:=|(\-]/.test(nextCh)) return true;
+      }
+    }
+    return false;
+  };
+  const segs = [];
+  let start = 0;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === "," || line[i] === ";") {
+      const chunk = line.slice(start, i).trim();
+      const rest = line.slice(i + 1);
+      if (chunk && /\d/.test(chunk) && startsWithMarker(rest)) {
+        segs.push(chunk);
+        start = i + 1;
+      }
+    }
+  }
+  const tail = line.slice(start).trim();
+  if (tail) segs.push(tail);
+  return segs.length ? segs : [line];
+}
+
 /**
  * Parse CSV, TSV, JSON, or messy Australian/US pasted pathology text into canonical SI values.
  */
 export function parseLabInputText(rawText, knowledge) {
   const values = {};
+  const qualifiers = {};
   const detected = [];
   const unrecognized = [];
   const unrecognizedDetailed = [];
 
   if (!rawText || typeof rawText !== "string" || !rawText.trim()) {
-    return { values, detected, unrecognized, unrecognizedDetailed };
+    return { values, qualifiers, detected, unrecognized, unrecognizedDetailed };
   }
 
   const lookup = buildAliasLookup(knowledge);
@@ -2231,6 +3063,16 @@ export function parseLabInputText(rawText, knowledge) {
             });
             continue;
           }
+          if (cell.value < 0) {
+            const lineStr = `${rawName || meta.code} ${cell.value} ${item.unit || item.units || ""}`.trim();
+            unrecognized.push(`${lineStr} (invalid negative value)`);
+            unrecognizedDetailed.push({
+              line: lineStr,
+              kind: "invalid_value",
+              hint: `Negative reading (${cell.value}) for ${meta.name} is physically impossible — verify the sign or unit.`,
+            });
+            continue;
+          }
           const rawUnit = item.unit || item.units || "";
           const norm = normalizeToCanonicalSI(meta, cell.value, rawUnit);
           if (norm.rejected) {
@@ -2253,6 +3095,8 @@ export function parseLabInputText(rawText, knowledge) {
             continue;
           }
           values[meta.code] = norm.value;
+          if (cell.qualifier) qualifiers[meta.code] = cell.qualifier;
+          else delete qualifiers[meta.code];
           detected.push({
             code: meta.code,
             name: meta.name,
@@ -2267,7 +3111,7 @@ export function parseLabInputText(rawText, knowledge) {
             line: JSON.stringify(item),
           });
         }
-        return { values, detected, unrecognized, unrecognizedDetailed };
+        return { values, qualifiers, detected, unrecognized, unrecognizedDetailed };
       }
 
       if (parsed && typeof parsed === "object") {
@@ -2302,6 +3146,16 @@ export function parseLabInputText(rawText, knowledge) {
             });
             continue;
           }
+          if (cell.value < 0) {
+            const lineStr = `${k} ${cell.value} ${rawUnit}`.trim();
+            unrecognized.push(`${lineStr} (invalid negative value)`);
+            unrecognizedDetailed.push({
+              line: lineStr,
+              kind: "invalid_value",
+              hint: `Negative reading (${cell.value}) for ${meta.name} is physically impossible — verify the sign or unit.`,
+            });
+            continue;
+          }
           const norm = normalizeToCanonicalSI(meta, cell.value, rawUnit);
           if (norm.rejected) {
             unrecognized.push(`${k} ${cell.value} ${rawUnit} (unsupported unit)`);
@@ -2323,6 +3177,8 @@ export function parseLabInputText(rawText, knowledge) {
             continue;
           }
           values[meta.code] = norm.value;
+          if (cell.qualifier) qualifiers[meta.code] = cell.qualifier;
+          else delete qualifiers[meta.code];
           detected.push({
             code: meta.code,
             name: meta.name,
@@ -2337,7 +3193,7 @@ export function parseLabInputText(rawText, knowledge) {
             line: `${k}: ${JSON.stringify(v)}`,
           });
         }
-        return { values, detected, unrecognized, unrecognizedDetailed };
+        return { values, qualifiers, detected, unrecognized, unrecognizedDetailed };
       }
     } catch {
       // Fall through to line-based parser if malformed JSON
@@ -2345,7 +3201,7 @@ export function parseLabInputText(rawText, knowledge) {
   }
 
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
-  if (lines.length === 0) return { values, detected, unrecognized, unrecognizedDetailed };
+  if (lines.length === 0) return { values, qualifiers, detected, unrecognized, unrecognizedDetailed };
 
   // 2. Check for structured CSV or TSV with header row
   const firstLine = lines[0];
@@ -2361,13 +3217,23 @@ export function parseLabInputText(rawText, knowledge) {
     if (nameIdx !== -1 && valIdx !== -1) {
       for (let i = 1; i < lines.length; i++) {
         const cols = splitDelimitedLine(lines[i], delim);
+        // Reject CSV rows with unexpected extra non-empty columns (e.g. unquoted thousands comma "Troponin,1,200")
+        if (delim === "," && cols.length > headers.length && cols.slice(headers.length).some((c) => c.trim() !== "")) {
+          unrecognized.push(`${lines[i]} (malformed comma-separated value)`);
+          unrecognizedDetailed.push({
+            line: lines[i],
+            kind: "invalid_value",
+            hint: 'Extra comma in CSV row — quote thousands-separated numbers (e.g. "1,200") or remove the comma.',
+          });
+          continue;
+        }
         const rawName = cols[nameIdx] || "";
         const valCell = (cols[valIdx] || "").trim();
         const rawUnit = unitIdx !== -1 ? (cols[unitIdx] || "").trim() : "";
 
         const matched = matchMarkerDetailed(rawName, lookup);
         const meta = matched ? matched.meta : null;
-        const mNum = valCell.match(/^([<>]=?)?\s*(-?\d+(?:\.\d+)?)$/);
+        const mNum = valCell.match(/^([<>]=?)?\s*([-−–—])?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)$/);
         if (!meta || !mNum) {
           unrecognized.push(lines[i]);
           if (meta && !mNum) {
@@ -2392,7 +3258,18 @@ export function parseLabInputText(rawText, knowledge) {
           continue;
         }
         const qualifier = mNum[1] || null;
-        const rawVal = Number(mNum[2]);
+        const sign = mNum[2] ? -1 : 1;
+        const rawVal = sign * Number(mNum[3].replace(/,/g, ""));
+        if (rawVal < 0) {
+          const lineStr = `${rawName} ${valCell} ${rawUnit}`.trim();
+          unrecognized.push(`${lineStr} (invalid negative value)`);
+          unrecognizedDetailed.push({
+            line: lineStr,
+            kind: "invalid_value",
+            hint: `Negative reading (${rawVal}) for ${meta.name} is physically impossible — verify the sign or unit.`,
+          });
+          continue;
+        }
         const norm = normalizeToCanonicalSI(meta, rawVal, rawUnit);
         if (norm.rejected) {
           unrecognized.push(`${rawName} ${valCell} ${rawUnit} (unsupported unit)`.trim());
@@ -2414,6 +3291,8 @@ export function parseLabInputText(rawText, knowledge) {
           continue;
         }
         values[meta.code] = norm.value;
+        if (qualifier) qualifiers[meta.code] = qualifier;
+        else delete qualifiers[meta.code];
         detected.push({
           code: meta.code,
           name: meta.name,
@@ -2428,30 +3307,34 @@ export function parseLabInputText(rawText, knowledge) {
           line: lines[i],
         });
       }
-      return { values, detected, unrecognized, unrecognizedDetailed };
+      return { values, qualifiers, detected, unrecognized, unrecognizedDetailed };
     }
   }
 
-  // 3. Free-text Australian / US pathology line-by-line parser
-  for (const line of lines) {
-    const hit = parseFreeTextLine(line, lookup);
-    if (hit && !hit.rejected) {
-      values[hit.code] = hit.canonicalValue;
-      detected.push(hit);
-    } else if (hit && hit.rejected) {
-      unrecognized.push(hit.line);
-      unrecognizedDetailed.push({
-        line: hit.rawLine || hit.line,
-        kind: hit.kind || "unknown",
-        hint: hit.hint || hit.reason || "Could not parse this measurement.",
-      });
-    } else {
-      unrecognized.push(line);
-      unrecognizedDetailed.push(classifyUnrecognizedFreeLine(line, lookup));
+  // 3. Free-text Australian / US pathology line-by-line parser (with multi-marker comma/semicolon splitting)
+  for (const rawLine of lines) {
+    for (const line of splitMultiMarkerFreeLine(rawLine, lookup)) {
+      const hit = parseFreeTextLine(line, lookup);
+      if (hit && !hit.rejected) {
+        values[hit.code] = hit.canonicalValue;
+        if (hit.qualifier) qualifiers[hit.code] = hit.qualifier;
+        else delete qualifiers[hit.code];
+        detected.push(hit);
+      } else if (hit && hit.rejected) {
+        unrecognized.push(hit.line);
+        unrecognizedDetailed.push({
+          line: hit.rawLine || hit.line,
+          kind: hit.kind || "unknown",
+          hint: hit.hint || hit.reason || "Could not parse this measurement.",
+        });
+      } else {
+        unrecognized.push(line);
+        unrecognizedDetailed.push(classifyUnrecognizedFreeLine(line, lookup));
+      }
     }
   }
 
-  return { values, detected, unrecognized, unrecognizedDetailed };
+  return { values, qualifiers, detected, unrecognized, unrecognizedDetailed };
 }
 
 /**
@@ -2526,9 +3409,15 @@ export function buildClinicianBriefMarkdown(report, profile = {}, unitSystem = "
     lines.push("## Derived Clinical Indices");
     for (const idx of report.derivedIndices) {
       const fmtIdx = formatDerivedIndexValue(idx, dispSys);
-      lines.push(
-        `- **${idx.name}:** ${fmtIdx.formatted}${fmtIdx.unit ? ` ${fmtIdx.unit}` : ""} _(target ${fmtIdx.optimalRange})_ — ${idx.interpretation}`
-      );
+      if (idx.uninterpretable) {
+        lines.push(
+          `- **${idx.name}:** ${fmtIdx.formatted}${fmtIdx.unit ? ` ${fmtIdx.unit}` : ""} _(not graded — non-fasted draw)_ — ${idx.interpretation}`
+        );
+      } else {
+        lines.push(
+          `- **${idx.name}:** ${fmtIdx.formatted}${fmtIdx.unit ? ` ${fmtIdx.unit}` : ""} _(target ${fmtIdx.optimalRange})_ — ${idx.interpretation}`
+        );
+      }
     }
     lines.push("");
   }

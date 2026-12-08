@@ -19,8 +19,9 @@
  */
 
 const SIZES = {
-  row: { cls: "spectrum", h: 24, bandY: 9, bandH: 6, markY1: 3, markY2: 21 },
-  lg: { cls: "spectrum spectrum-lg", h: 44, bandY: 16, bandH: 12, markY1: 6, markY2: 38 },
+  // Dedicated lanes prevent overlap between band/.spx-delta, marker halo, error whisker, and lab bracket.
+  row: { cls: "spectrum", h: 24, bandY: 7, bandH: 6, markY1: 2, markY2: 16, errY: 20, errCap: 2 },
+  lg: { cls: "spectrum spectrum-lg", h: 44, bandY: 12, bandH: 11, markY1: 4, markY2: 26, errY: 31, errCap: 2, refY: 39, refCap: 2 },
 };
 
 const KIND_SEVERITY = {
@@ -227,6 +228,30 @@ export function computeSpectrumGeometry(band, value, opts = {}) {
     prevX = mappedPrev.x;
   }
 
+  // Optional single-reading biological/analytical uncertainty whisker (errorLow..errorHigh).
+  let hasError = false;
+  let errLowX = null;
+  let errHighX = null;
+  const rawErrLow = isNum(opts.errorLow)
+    ? Math.max(0, Number(opts.errorLow))
+    : hasValue && isNum(opts.errorHalfWidth) && Number(opts.errorHalfWidth) > 0
+      ? Math.max(0, Number(value) - Number(opts.errorHalfWidth))
+      : null;
+  const rawErrHigh = isNum(opts.errorHigh)
+    ? Number(opts.errorHigh)
+    : hasValue && isNum(opts.errorHalfWidth) && Number(opts.errorHalfWidth) > 0
+      ? Number(value) + Number(opts.errorHalfWidth)
+      : null;
+  if (hasValue && rawErrLow !== null && rawErrHigh !== null && rawErrHigh > rawErrLow) {
+    const exLo = r2(clamp(edgeXForValue(rawErrLow, bands), 1.5, 98.5));
+    const exHi = r2(clamp(edgeXForValue(rawErrHigh, bands), 1.5, 98.5));
+    if (exHi - exLo >= 1.2) {
+      hasError = true;
+      errLowX = exLo;
+      errHighX = exHi;
+    }
+  }
+
   // Standard lab reference bracket geometry (used in size: "lg" to anchor lab bounds visually).
   const hasMinEdge = labMin !== null && labMin > lo + 1e-9 && labMin < hi - 1e-9;
   const hasMaxEdge = labMax !== null && labMax < hi - 1e-9 && labMax > lo + 1e-9;
@@ -256,6 +281,9 @@ export function computeSpectrumGeometry(band, value, opts = {}) {
     prevX,
     prevActiveIndex,
     prevSeverity: prevActiveIndex >= 0 ? bands[prevActiveIndex].severity : null,
+    hasError,
+    errLowX,
+    errHighX,
     labRef,
   };
 }
@@ -296,8 +324,11 @@ function fitWidths(weights, mins) {
 export function renderSpectrumSVG(band, value, opts = {}) {
   const isLg = opts.size === "lg";
   const sz = SIZES[isLg ? "lg" : "row"];
+  const wantsErr = isNum(opts.errorLow) || isNum(opts.errorHigh) || isNum(opts.errorHalfWidth);
   const geom =
-    opts.geometry && (!isNum(opts.previousValue) || opts.geometry.hasPrevious)
+    opts.geometry &&
+    (!isNum(opts.previousValue) || opts.geometry.hasPrevious) &&
+    (!wantsErr || opts.geometry.hasError)
       ? opts.geometry
       : computeSpectrumGeometry(band, value, opts);
   const open = `<svg class="${sz.cls}" viewBox="0 0 100 ${sz.h}" preserveAspectRatio="none" aria-hidden="true" focusable="false">`;
@@ -313,12 +344,14 @@ export function renderSpectrumSVG(band, value, opts = {}) {
   }
   if (isLg && geom.labRef && geom.labRef.hasBracket) {
     const { minX, maxX, hasMinEdge, hasMaxEdge } = geom.labRef;
-    parts.push(`<line class="spx-ref" x1="${minX}" x2="${maxX}" y1="36" y2="36"/>`);
+    const ry = sz.refY;
+    const rc = sz.refCap;
+    parts.push(`<line class="spx-ref" x1="${minX}" x2="${maxX}" y1="${ry}" y2="${ry}"/>`);
     if (hasMinEdge) {
-      parts.push(`<line class="spx-ref spx-ref-tick" x1="${minX}" x2="${minX}" y1="34" y2="38"/>`);
+      parts.push(`<line class="spx-ref spx-ref-tick" x1="${minX}" x2="${minX}" y1="${ry - rc}" y2="${ry + rc}"/>`);
     }
     if (hasMaxEdge) {
-      parts.push(`<line class="spx-ref spx-ref-tick" x1="${maxX}" x2="${maxX}" y1="34" y2="38"/>`);
+      parts.push(`<line class="spx-ref spx-ref-tick" x1="${maxX}" x2="${maxX}" y1="${ry - rc}" y2="${ry + rc}"/>`);
     }
   }
   if (geom.hasPrevious && geom.prevX !== null) {
@@ -333,6 +366,13 @@ export function renderSpectrumSVG(band, value, opts = {}) {
     const py2 = sz.markY2 - 2;
     parts.push(`<line class="spx-prev-halo" x1="${px}" x2="${px}" y1="${py1}" y2="${py2}"/>`);
     parts.push(`<line class="spx-prev" x1="${px}" x2="${px}" y1="${py1}" y2="${py2}"/>`);
+  }
+  if (geom.hasError && geom.errLowX !== null && geom.errHighX !== null) {
+    const ey = sz.errY;
+    const ec = sz.errCap;
+    parts.push(`<line class="spx-err" x1="${geom.errLowX}" x2="${geom.errHighX}" y1="${ey}" y2="${ey}"/>`);
+    parts.push(`<line class="spx-err spx-err-cap" x1="${geom.errLowX}" x2="${geom.errLowX}" y1="${r2(ey - ec)}" y2="${r2(ey + ec)}"/>`);
+    parts.push(`<line class="spx-err spx-err-cap" x1="${geom.errHighX}" x2="${geom.errHighX}" y1="${r2(ey - ec)}" y2="${r2(ey + ec)}"/>`);
   }
   if (geom.hasValue && geom.markerX !== null) {
     const x = geom.markerX;
@@ -370,15 +410,52 @@ export function renderSpectrumFlagHTML(geom, label) {
   return `<span class="spectrum-flag" style="--x:${x}">${escapeHtml(label)}</span>`;
 }
 
-/** Legend listing the zone types drawn on this spectrum. */
-export function renderSpectrumLegendHTML(geom) {
+/** Legend listing the zone types drawn on this spectrum (plus optional variation/baseline keys). */
+export function renderSpectrumLegendHTML(geom, opts = {}) {
   if (!geom) return "";
   const present = new Set(geom.bands.map((b) => b.severity));
   const label = { optimal: "Optimal", watch: "Watch", attention: "Attention", critical: "Critical" };
   const items = SEVERITY_ORDER.filter((s) => present.has(s)).map(
     (s) => `<span class="legend-item" data-band="${s}">${label[s]}</span>`
   );
+  if (opts.showError !== false && geom.hasError) {
+    items.push(`<span class="legend-item legend-item-err">Estimated variation</span>`);
+  }
+  if (opts.showPrevious !== false && geom.hasPrevious) {
+    items.push(`<span class="legend-item legend-item-prev">Baseline</span>`);
+  }
   return `<div class="spectrum-legend">${items.join("")}</div>`;
+}
+
+/**
+ * Proportional change-breakdown bar (`improved / still critical / shifted for review / in-range / within error`).
+ * Pure <rect>/<line> SVG, zero inline colour literals.
+ */
+export function renderChangeBreakdownBarSVG(breakdown = {}) {
+  const segs = [
+    ["improved", Math.max(0, Number(breakdown.improvedCount) || 0)],
+    ["critical", Math.max(0, Number(breakdown.stillCriticalCount) || 0)],
+    ["attention", Math.max(0, Number(breakdown.shiftedWorseCount) || 0)],
+    ["in_range", Math.max(0, Number(breakdown.inRangeShiftCount) || 0)],
+    ["within_error", Math.max(0, Number(breakdown.withinErrorCount) || 0)],
+  ].filter(([, v]) => v > 0);
+  const total = segs.reduce((acc, [, v]) => acc + v, 0);
+  const parts = [
+    `<svg class="change-bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false">`,
+    `<rect class="bal-track" x="0" y="0" width="100" height="6"/>`,
+  ];
+  if (total > 0) {
+    let x = 0;
+    segs.forEach(([kind, val], i) => {
+      const isLast = i === segs.length - 1;
+      const w = isLast ? r2(100 - x) : r2((val / total) * 100);
+      if (i > 0) parts.push(`<line class="spx-gap" x1="${r2(x)}" x2="${r2(x)}" y1="0" y2="6"/>`);
+      parts.push(`<rect class="chg-seg" data-chg="${kind}" x="${r2(x)}" y="0" width="${w}" height="6"/>`);
+      x = r2(x + w);
+    });
+  }
+  parts.push("</svg>");
+  return parts.join("");
 }
 
 /**

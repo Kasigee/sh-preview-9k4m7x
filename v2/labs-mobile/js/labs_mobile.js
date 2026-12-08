@@ -11,10 +11,20 @@ import {
   convertValue,
   getReferenceBand,
   comparePanels,
+  getChangedMarkers,
   prioritizeMarkers,
   getDerivedIndexDetail,
   formatBandRange,
   formatDerivedIndexValue,
+  getBiomarkerUncertainty,
+  PANEL_CONTEXT_EVENTS,
+  CYCLE_PHASE_OPTIONS,
+  GOAL_PROFILES,
+  getContextNotesForMarker,
+  getDerivedIndexContextCaveat,
+  isValidIsoDate,
+  extractCollectionDate,
+  formatRecencyLabel,
 } from "../../labs/js/blood_engine.js";
 import {
   computeSpectrumGeometry,
@@ -24,6 +34,7 @@ import {
   renderSpectrumLegendHTML,
   renderSpectrumRangeSummaryHTML,
   renderSystemsConstellationSVG,
+  renderChangeBreakdownBarSVG,
 } from "../../labs/js/blood_viz.js";
 
 const LS_THEME = "thp-v2-theme";
@@ -33,7 +44,9 @@ const SS_USER_BASELINE = "gbi-user-baseline";
 const SS_PERSONA = "gbi-persona";
 const SS_UNLOCKED = "gbi-unlocked-snapshots";
 const SS_PINS = "gbi-pinned-questions";
-const SS_NOTES = "gbi-brief-notes";
+const SS_NOTES = "gbi-gp-note";
+const SS_NOTES_LEGACY = "gbi-brief-notes";
+const SS_CONTEXT = "gbi-panel-context";
 
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 const THEME_COLOR_LIGHT = "#f6f7f5";
@@ -87,7 +100,7 @@ const PERSONA_CONTEXT = {
 };
 
 let PERSONAL_SNAPSHOTS = null;
-const ENCRYPTED_PERSONAL_SNAPSHOTS = {"v":1,"alg":"AES-256-GCM","kdf":"PBKDF2-SHA256","iter":600000,"salt":"+6TG3eYAIprDJ37D/eFL5w==","iv":"ykCyxvVT5c/19nmc","ct":"zFaRtwAeg+4NLe1BmI/9evUquVeEgQn/D/eYISjhqVeF26pgqZtMTClvXQDqwcijjT76ZGrR9gV4OSUjAKumneAHE+Vkfn8lgpBtN+j/c6r7UB8svLdZ1JMDQGj3CUoyAlLJYXoGGulbUWRd/k62jc+mbFgdjKInmosurrcLUEmoOYZB5ENuX13BMLyNniITIxwAapqEaYYm89Njej7Ky3CilvydIlj6ikSEH6OaayOFftyb+tS9rhsrwNNtfUPVCYLQgOPrR3jZbxHJjPqYFUG+iN6u64emCSkCqEm3tc2pj7+lH9qtQTD8eVq4BAp/lyRYtfuh31xIUZHq8DJF1BkpVIt42A62PFDUFYp1lTsOiil4GEZJKTV8USW07FB9srfKrz86zkPBbUHHGZhjjRMTjQ+jni/ikmeGztV5GwiF+5qMwUt2WUO9scvvAtBSuZgnGPoD8EgTNUEDPqHI/ySqU3OmHC+JxUFk07v/0L13plIRPn4YmT2r+D6rqZxOCqeLM7J//l2LI+aa6evR0T9K8mff/HbfJrPNQNiAWKOIqNhBKXbiBmHDbw7lu5IlZQ5YYLsA2EXAQ1v2jtWQzAKGx+ApcXZ9yqIbF9cTNIJe5fcVjbffgCMhupSrnp8UlpUxie2DvB2bXidQm9Jxr96/B3zabWApNuWRw/x1SJJFnhB2+UE19JEY/khXtGs7NtfF7eYlWFf9+Z/hCiohbBe8c5eujdZ2/vffV3DdjNNbpTPybdsJeDtVDCcbfL2lguPlRBtO+mf4+Msu2TbEGspdNWJxH88OJLNX4WtbdMlB+DQg2bLKE7EA9Uf4TiMXiAQTMwCJrJniXlU9Zh8Ra2X92VLX6CmFE+WuMTdf9bQKe5zsnPGCeh8JigQeEUoLypCvmCYI5fZwvKoXYyUwwgeXjipdu7nCcKM9NcPuESrFWZtcKOiZ+ODXjlAqiEuF75C0toBsRDne7bj0/WNtjgcR4LD+8yJKQuz7NnaLyoZvRiW99CTALzICJIlj/VSMMKRlByHVnzaO91B3dmuZ4DRx7AGUguYiiJcrSPd6oeqUPe72Xq6pCNWkxPUcsYIWZTGf4jk0Syk16BRPJgxZ04WGW+g6e7MnLRptCn++AZHoCvBwNRjYBXOveEs="};
+const ENCRYPTED_PERSONAL_SNAPSHOTS = {"v":1,"alg":"AES-256-GCM","kdf":"PBKDF2-SHA256","iter":600000,"salt":"Y+ZCMgYOl0/tRd5kU6GUIQ==","iv":"bnydlhAh8Bh3vl3x","ct":"dvak0Ba/orKvRLizEs8U5ZqARQjplCj3r/ojcF2QEHjKQhj1pvPmMLzOyOGIhzv1+A7VCC4S0gT6Z1ZFddwDJ+u9NUiNpF1iB7sqOaDwffLd4YpxtdiwxQ+aGwfnurS+hTBWWmH67iM/jq3ujKAveopbadhU3ibkXyasRUV8d/A5cZrNAYtvgBTClNIl5HVESqQykKhM5w0LqMKWjkPQqCyI7ZClGIFM8iksfYSO1A3iWqNImP/BoEARdOGXseusdMQUaAZYYQoeV3wTB6VIqwxDIjUCZ+wo4fDEpwyL1Wjs768mkmJC8kv0pgNrMDm+7DxXWTHlycLk6hrwNC4TQnWKHMsTkKUA8+jGTKIX0uyRbxgX+3ud6iyQkVoJV332XmlHsOo8nVLTJv6ILNcSEBg2hprEBGpR2rp3Ef2pt6c/aJnJiKTtGft6MxJ3JrmdSzM1us15jFlhZWACKhnk8r3HibHH5l1uc72yjh0+fjTsXPHq/SN0G4u/+bhZQ8XT/8bi3EFAt26XqX6NYANMxjfqWd2dozphxkPInGTOOvFWNFCvkozIT44OW1xEw5knNlz4g8nUuD9B+04xTBujLjDNBn+ErPl2z0R3D3mLUuorqgK9rULiR5SYQ5iCgd8rKBfXWg0sLEzsSwRXk6Qx1IK/TqtmQiGPAaLH6POMcfDe4vRceZTAzmIpfqdjWgULuv4dcJYUgbB3LyLyj2riO6fUNAmOl+/V3lOGMOqOf66qDCjbTehlJxVyQkRn2p9olypT3+YR6R0M8HG8q+HNURHpKhDSIMi5ShP0K52Hm1YHu5fzWDJAVQXyr04YMZ70hEBseyFH3nCWvZO6RP5SKxr6w8CnUCo+9tb4ic7bScD9QUtZOil7fKGGcIWUNcNyBsEAR2/UCwN00+Ky6VwfSmMIkSW/58HxJfWJF/Dne1ib3EBIACQaDkRZ8e/GUV9fZxnlFYSIUDGBQc7F03V2exjbOi7aEudEc2sP0O17zJmCU4+Jywzfp+n1RAtzqE2Iv/R2nOyVVhnOvhotBcnIrCnxZe3qhojBmqF4qxq0GpFrIRFD6DEGjxTao/BhwK3Y+CivQaT+GueL5LDLvOKmOV5Yl8btHgVRBNWhbiVORBITQSi+Bm84P+yD44E="};
 
 const PATTERN_TITLES = {
   URGENT_CARDIORENAL_ANEMIA_SYNDROME: "Heart, kidney and blood results sit in urgent ranges together",
@@ -269,7 +282,9 @@ const sexLabel = (sex) => (sex === "female" ? "Female" : sex === "male" ? "Male"
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const haptic = (ms = 8) => {
   try {
-    if (!reducedMotion() && typeof navigator !== "undefined") navigator.vibrate?.(ms);
+    if (!reducedMotion() && typeof navigator !== "undefined" && navigator.userActivation?.hasBeenActive) {
+      navigator.vibrate?.(ms);
+    }
   } catch (_) {}
 };
 
@@ -301,6 +316,35 @@ function loadJson(kind, key, fallback) {
   }
 }
 
+const VALID_EVENT_IDS = new Set(PANEL_CONTEXT_EVENTS.map((e) => e.id));
+const VALID_CYCLE_IDS = new Set(CYCLE_PHASE_OPTIONS.map((c) => c.id));
+const VALID_GOAL_IDS = new Set(GOAL_PROFILES.map((g) => g.id));
+function normalizeIsoDate(raw) {
+  const s = String(raw || "").trim();
+  return isValidIsoDate(s) ? s : "";
+}
+
+function inferDateHintFromLabel(label) {
+  const s = String(label || "");
+  const iso = extractCollectionDate(s);
+  if (iso) return { iso, label: "" };
+  const mY = /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(20\d{2})\b/i.exec(s);
+  if (mY) return { iso: "", label: `${capFirst(mY[1].slice(0, 3).toLowerCase())} ${mY[2]}` };
+  const mD = /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{1,2})\b/i.exec(s);
+  if (mD) return { iso: "", label: `${capFirst(mD[1].slice(0, 3).toLowerCase())} ${String(Number(mD[2])).padStart(2, "0")}` };
+  return { iso: "", label: "" };
+}
+
+function formatBriefDate(iso) {
+  if (!isValidIsoDate(iso)) return "";
+  const [y, mo, d] = iso.split("-").map(Number);
+  return new Date(y, mo - 1, d).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function makeDrawId() {
+  return `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
 const state = {
   knowledge: null,
   byCode: {},
@@ -326,8 +370,21 @@ const state = {
   manualSearch: "",
   pinnedByPanel: {},
   notesByPanel: {},
+  contextByPanel: {},
+  lockEpoch: 0,
+  uploadEpoch: 0,
   sheet: { open: false, code: null, tab: "overview", queue: [], queueLabel: "Marker dossier", trigger: null },
-  input: { tab: "upload", upload: null, paste: null, manualCanon: {}, sex: "female", age: "" },
+  input: {
+    tab: "upload",
+    upload: null,
+    paste: null,
+    manualCanon: {},
+    manualQualifiers: {},
+    sex: "female",
+    age: "",
+    dateByTab: { upload: "", paste: "", manual: "" },
+    manualDateByTab: { upload: false, paste: false, manual: false },
+  },
 };
 
 // ─── Web Crypto Lock/Unlock ────────────────────────────────────────────────
@@ -397,33 +454,77 @@ function restoreUnlockedSnapshots() {
 function loadUserSnapshot(snapId) {
   const snap = PERSONAL_SNAPSHOTS?.[snapId];
   if (!snap) return;
+  const drawDate = normalizeIsoDate(snap.drawDate || snap.date || snap.profile?.drawDate || snap.profile?.date || "");
+  const source = typeof (snap.source || snap.profile?.source) === "string" ? (snap.source || snap.profile?.source) : "";
   state.userSnapshotId = snapId;
   state.userPanel = {
     values: { ...snap.values },
-    profile: { ...snap.profile },
+    profile: { ...snap.profile, ...(drawDate ? { drawDate } : {}), ...(source ? { source } : {}) },
     snapshotId: snapId,
   };
   state.input.sex = snap.profile.sex === "male" ? "male" : "female";
   state.input.age = isNum(snap.profile.age) ? String(snap.profile.age) : "";
+  state.input.dateByTab.manual = drawDate;
+  state.input.manualDateByTab.manual = false;
   state.input.manualCanon = { ...snap.values };
+  state.input.manualQualifiers = {};
   syncProfileInputs();
   if ($("#mob-manual-fields")?.children.length) refreshManualUnits();
+}
+
+function parseStoredMarkerValue(v) {
+  if (typeof v === "number") return Number.isFinite(v) && v >= 0 ? v : null;
+  if (typeof v === "string") {
+    const t = v.trim();
+    if (!t) return null;
+    const n = Number(t);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  }
+  return null;
+}
+
+function cleanStoredQualifiers(raw) {
+  if (!raw || typeof raw !== "object") return {};
+  const out = {};
+  for (const [k, q] of Object.entries(raw)) {
+    if (state.byCode[k] && (q === ">" || q === ">=" || q === "<" || q === "<=")) out[k] = q;
+  }
+  return out;
 }
 
 function restoreUserPanel() {
   restoreUnlockedSnapshots();
   state.pinnedByPanel = loadJson("session", SS_PINS, {});
-  state.notesByPanel = loadJson("session", SS_NOTES, {});
+  const legacyNotes = loadJson("session", SS_NOTES_LEGACY, {});
+  const sharedNotes = loadJson("session", SS_NOTES, {});
+  state.notesByPanel = { ...legacyNotes, ...sharedNotes };
+  if (Object.keys(legacyNotes).length > 0) {
+    store("session", SS_NOTES, JSON.stringify(state.notesByPanel));
+    try {
+      sessionStorage.removeItem(SS_NOTES_LEGACY);
+    } catch (_) {
+      /* ignore private mode */
+    }
+  }
+  state.contextByPanel = loadJson("session", SS_CONTEXT, {});
 
   const savedBase = loadJson("session", SS_USER_BASELINE, null);
   if (savedBase?.values && typeof savedBase.values === "object" && Object.keys(savedBase.values).length) {
     const cleanBase = {};
-    for (const [k, v] of Object.entries(savedBase.values)) if (state.byCode[k] && isNum(v)) cleanBase[k] = Number(v);
+    for (const [k, v] of Object.entries(savedBase.values)) {
+      const n = parseStoredMarkerValue(v);
+      if (state.byCode[k] && n !== null) cleanBase[k] = n;
+    }
     if (Object.keys(cleanBase).length) {
+      const baseQuals = cleanStoredQualifiers(savedBase.profile?.qualifiers);
       state.userBaseline = {
         values: cleanBase,
-        profile: savedBase.profile || {},
+        profile: {
+          ...(savedBase.profile || {}),
+          ...(Object.keys(baseQuals).length ? { qualifiers: baseQuals } : {}),
+        },
         label: typeof savedBase.label === "string" && savedBase.label ? savedBase.label : "saved baseline",
+        ...(typeof savedBase.backfillNote === "string" && savedBase.backfillNote ? { backfillNote: savedBase.backfillNote } : {}),
       };
     }
   }
@@ -434,21 +535,34 @@ function restoreUserPanel() {
       const p = JSON.parse(raw);
       if (p && p.values && typeof p.values === "object" && Object.keys(p.values).length) {
         const values = {};
-        for (const [k, v] of Object.entries(p.values)) if (state.byCode[k] && isNum(v)) values[k] = Number(v);
+        for (const [k, v] of Object.entries(p.values)) {
+          const n = parseStoredMarkerValue(v);
+          if (state.byCode[k] && n !== null) values[k] = n;
+        }
         if (Object.keys(values).length) {
           state.userSnapshotId = p.snapshotId && PERSONAL_SNAPSHOTS?.[p.snapshotId] ? p.snapshotId : null;
+          const drawDate = normalizeIsoDate(p.profile?.drawDate || p.profile?.date || "");
+          const source = typeof p.profile?.source === "string" ? p.profile.source : "";
+          const quals = cleanStoredQualifiers(p.profile?.qualifiers);
           state.userPanel = {
+            drawId: typeof p.drawId === "string" && p.drawId ? p.drawId : "current",
             values,
             profile: {
               sex: p.profile?.sex === "male" ? "male" : "female",
               age: isNum(p.profile?.age) ? Number(p.profile.age) : null,
               context: typeof p.profile?.context === "string" ? p.profile.context : "",
+              drawDate,
+              source,
+              ...(Object.keys(quals).length ? { qualifiers: quals } : {}),
             },
             snapshotId: state.userSnapshotId,
           };
           state.input.sex = state.userPanel.profile.sex;
           state.input.age = isNum(state.userPanel.profile.age) ? String(state.userPanel.profile.age) : "";
+          state.input.dateByTab.manual = drawDate;
+          state.input.manualDateByTab.manual = false;
           state.input.manualCanon = { ...values };
+          state.input.manualQualifiers = { ...quals };
           return;
         }
       }
@@ -470,14 +584,60 @@ function openUnlock() {
   input?.focus();
 }
 
+function purgePersonalSessionContext() {
+  for (const map of [state.contextByPanel, state.notesByPanel, state.pinnedByPanel]) {
+    for (const k of Object.keys(map || {})) {
+      if (k.startsWith("user:")) delete map[k];
+    }
+  }
+  store("session", SS_CONTEXT, JSON.stringify(state.contextByPanel));
+  store("session", SS_NOTES, JSON.stringify(state.notesByPanel));
+  store("session", SS_PINS, JSON.stringify(state.pinnedByPanel));
+  // Also scrub any personal entries stored under legacy or companion Desktop keys in this tab
+  for (const extraKey of [SS_NOTES_LEGACY, "gbi-excluded-questions"]) {
+    try {
+      const obj = loadJson("session", extraKey, null);
+      if (obj && typeof obj === "object") {
+        let changed = false;
+        for (const k of Object.keys(obj)) {
+          if (k.startsWith("user:")) {
+            delete obj[k];
+            changed = true;
+          }
+        }
+        if (changed) store("session", extraKey, JSON.stringify(obj));
+      }
+    } catch (_) {}
+  }
+}
+
 function lockPersonalPanel() {
   if (!ENCRYPTED_PERSONAL_SNAPSHOTS) return;
+  state.lockEpoch += 1;
+  state.uploadEpoch += 1;
   PERSONAL_SNAPSHOTS = null;
   state.userPanel = null;
   state.userSnapshotId = null;
   state.userBaseline = null;
   state.input.manualCanon = {};
+  state.input.manualQualifiers = {};
+  state.input.dateByTab = { upload: "", paste: "", manual: "" };
+  state.input.manualDateByTab = { upload: false, paste: false, manual: false };
+  state.input.upload = null;
+  state.input.paste = null;
+  const dateEl = $("#mob-profile-date");
+  if (dateEl) dateEl.value = "";
+  const pasteEl = $("#mob-paste-text");
+  if (pasteEl) pasteEl.value = "";
+  const fileEl = $("#mob-file-input");
+  if (fileEl) fileEl.value = "";
+  if ($("#mob-upload-status")) setStatus($("#mob-upload-status"), "", null);
+  if ($("#mob-paste-status")) setStatus($("#mob-paste-status"), "", null);
+  renderUploadPreview(null);
+  renderPreviewInto(null, pastePreviewEls());
   if ($("#mob-manual-fields")?.children.length) refreshManualUnits();
+  updateApplyState();
+  purgePersonalSessionContext();
   store("session", SS_UNLOCKED, null);
   store("session", SS_USER, null);
   store("session", SS_USER_BASELINE, null);
@@ -533,7 +693,9 @@ function personaById(id) {
 }
 
 function currentPanelKey() {
-  if (state.personaId === "user") return state.userSnapshotId ? `user:${state.userSnapshotId}` : "user:custom";
+  if (state.personaId === "user") {
+    return state.userSnapshotId ? `user:${state.userSnapshotId}` : `user:custom:${state.userPanel?.drawId || "current"}`;
+  }
   return state.personaId || "default";
 }
 
@@ -680,7 +842,7 @@ function getPanelNote() {
 }
 
 function setPanelNote(text) {
-  state.notesByPanel[currentPanelKey()] = String(text || "");
+  state.notesByPanel[currentPanelKey()] = String(text || "").slice(0, 200);
   store("session", SS_NOTES, JSON.stringify(state.notesByPanel));
   syncGpNoteStateLabel();
   renderBriefPane();
@@ -711,7 +873,8 @@ function syncBriefBadge() {
     return;
   }
   badge.hidden = false;
-  badge.textContent = count > 99 ? "99+" : String(count);
+  const labelNum = count > 99 ? "99+" : String(count);
+  badge.innerHTML = `${labelNum}<span class="sr-only"> items for Doctor Brief</span>`;
   badge.dataset.pinned = String(pinned > 0);
 }
 
@@ -723,10 +886,196 @@ function syncScrollFade(el) {
   el.classList.toggle("has-overflow-right", hasRight);
 }
 
-// ─── Delta Presentation Helpers ────────────────────────────────────────────
+function resolvePanelMeta(panel = currentPanel()) {
+  const prof = panel.profile || {};
+  if (panel.id === "user") {
+    const snap = state.userSnapshotId ? PERSONAL_SNAPSHOTS?.[state.userSnapshotId] : null;
+    const rawDate = normalizeIsoDate(
+      prof.drawDate ||
+        prof.date ||
+        snap?.drawDate ||
+        snap?.date ||
+        snap?.profile?.drawDate ||
+        snap?.profile?.date ||
+        ""
+    );
+    const hinted = rawDate ? { iso: rawDate, label: "" } : inferDateHintFromLabel(snap?.label || panel.context);
+    const date = hinted.iso || "";
+    const recency = date ? formatRecencyLabel(date) : hinted.label;
+    const source =
+      prof.source ||
+      snap?.source ||
+      snap?.profile?.source ||
+      (snap ? "Saved snapshot" : "Local entry");
+    const measuredLine = ["Measured", recency, source].filter(Boolean).join(" · ");
+    return { date, recency, source, measuredLine };
+  }
+  const rawDate = normalizeIsoDate(prof.drawDate || prof.date || "");
+  const source = prof.source || "Sample profile";
+  const recency = rawDate ? formatRecencyLabel(rawDate) : "";
+  const measuredLine = ["Measured", recency, source].filter(Boolean).join(" · ");
+  return { date: rawDate, recency, source, measuredLine };
+}
+
+function getPanelContext(key = currentPanelKey()) {
+  const raw = state.contextByPanel[key];
+  const events = Array.isArray(raw?.events) ? [...new Set(raw.events.filter((id) => VALID_EVENT_IDS.has(id)))] : [];
+  const cyclePhase = VALID_CYCLE_IDS.has(raw?.cyclePhase) ? raw.cyclePhase : "none";
+  const goal = VALID_GOAL_IDS.has(raw?.goal) ? raw.goal : "all";
+  // Unified `note` schema shared with Desktop (migrating legacy `customNote` seamlessly)
+  const rawNote = typeof raw?.note === "string" ? raw.note : typeof raw?.customNote === "string" ? raw.customNote : "";
+  const note = rawNote.slice(0, 160);
+  return { events, cyclePhase, goal, note };
+}
+
+function effectivePanelContext(panel = currentPanel(), key = currentPanelKey()) {
+  const ctx = getPanelContext(key);
+  return panel?.profile?.sex === "female" ? ctx : { ...ctx, cyclePhase: "none" };
+}
+
+function goalLabelFor(goalId) {
+  return GOAL_PROFILES.find((g) => g.id === goalId)?.label || "Balanced view";
+}
+
+function buildContextControls() {
+  const goalHost = $("#mob-goal-chips");
+  if (goalHost) {
+    goalHost.innerHTML = GOAL_PROFILES.map(
+      (g) =>
+        `<button type="button" class="ctx-chip" data-goal-id="${esc(g.id)}" aria-pressed="${g.id === "all"}">` +
+        `<span class="ctx-chip-face">${esc(g.label)}</span></button>`
+    ).join("");
+  }
+  const eventHost = $("#mob-event-chips");
+  if (eventHost) {
+    eventHost.innerHTML = PANEL_CONTEXT_EVENTS.map(
+      (ev) =>
+        `<button type="button" class="ctx-chip" data-event-id="${esc(ev.id)}" aria-pressed="false">` +
+        `<span class="ctx-chip-face">${esc(ev.label)}</span></button>`
+    ).join("");
+  }
+  const cycleSel = $("#mob-cycle-phase");
+  if (cycleSel) {
+    cycleSel.innerHTML = CYCLE_PHASE_OPTIONS.map(
+      (c) => `<option value="${esc(c.id)}">${esc(c.label)}</option>`
+    ).join("");
+  }
+}
+
+function syncContextUI(opts = {}) {
+  const panel = currentPanel();
+  const isFemale = panel?.profile?.sex === "female";
+  const ctx = effectivePanelContext(panel);
+  for (const b of $$("#mob-goal-chips button[data-goal-id]")) {
+    b.setAttribute("aria-pressed", String(b.dataset.goalId === ctx.goal));
+  }
+  for (const b of $$("#mob-event-chips button[data-event-id]")) {
+    b.setAttribute("aria-pressed", String(ctx.events.includes(b.dataset.eventId)));
+  }
+  const cycleWrap = $("#mob-cycle-wrap");
+  if (cycleWrap) cycleWrap.hidden = !isFemale;
+  const cycleSel = $("#mob-cycle-phase");
+  if (cycleSel && cycleSel.value !== ctx.cyclePhase) cycleSel.value = ctx.cyclePhase;
+  const noteInput = $("#mob-context-note");
+  if (noteInput && !opts.preserveInput && noteInput.value !== ctx.note) {
+    noteInput.value = ctx.note;
+  }
+
+  const noteTrim = ctx.note.trim();
+  const tagCount = ctx.events.length + (isFemale && ctx.cyclePhase !== "none" ? 1 : 0) + (noteTrim ? 1 : 0);
+  const gLabel = goalLabelFor(ctx.goal);
+  const stateEl = $("#mob-context-state");
+  if (stateEl) {
+    if (tagCount > 0 && ctx.goal !== "all") {
+      stateEl.textContent = `${tagCount} ${plural(tagCount, "tag")} · ${gLabel}`;
+    } else if (tagCount > 0) {
+      stateEl.textContent = `${tagCount} ${plural(tagCount, "tag")} active`;
+    } else {
+      stateEl.textContent = gLabel;
+    }
+  }
+
+  const actionsEl = $("#mob-context-actions");
+  if (actionsEl) actionsEl.hidden = !(tagCount > 0 || ctx.goal !== "all");
+
+  const pillsEl = $("#mob-context-active-pills");
+  if (pillsEl) {
+    const pills = [];
+    if (ctx.goal !== "all") {
+      pills.push(`<span class="active-ctx-pill" data-kind="goal">Focus: ${esc(gLabel)}</span>`);
+    }
+    for (const evId of ctx.events) {
+      const def = PANEL_CONTEXT_EVENTS.find((e) => e.id === evId);
+      if (def) pills.push(`<span class="active-ctx-pill" data-kind="event">${esc(def.label)}</span>`);
+    }
+    if (isFemale && ctx.cyclePhase !== "none") {
+      const def = CYCLE_PHASE_OPTIONS.find((c) => c.id === ctx.cyclePhase);
+      if (def) pills.push(`<span class="active-ctx-pill" data-kind="cycle">Cycle: ${esc(def.label)}</span>`);
+    }
+    if (noteTrim) {
+      pills.push(`<span class="active-ctx-pill" data-kind="note" title="${esc(noteTrim)}">${esc(noteTrim)}</span>`);
+    }
+    pillsEl.hidden = pills.length === 0;
+    pillsEl.innerHTML = pills.join("");
+  }
+}
+
+function setPanelContext(patch, opts = {}) {
+  const key = currentPanelKey();
+  const cur = getPanelContext(key);
+  const next = { ...cur, ...patch };
+  const clean = {
+    events: Array.isArray(next.events) ? [...new Set(next.events.filter((id) => VALID_EVENT_IDS.has(id)))] : [],
+    cyclePhase: VALID_CYCLE_IDS.has(next.cyclePhase) ? next.cyclePhase : "none",
+    goal: VALID_GOAL_IDS.has(next.goal) ? next.goal : "all",
+    note: typeof (next.note ?? next.customNote) === "string" ? String(next.note ?? next.customNote).slice(0, 160) : "",
+  };
+  const empty = !clean.events.length && clean.cyclePhase === "none" && clean.goal === "all" && !clean.note.trim();
+  if (empty) delete state.contextByPanel[key];
+  else state.contextByPanel[key] = clean;
+  store("session", SS_CONTEXT, JSON.stringify(state.contextByPanel));
+
+  const eventsChanged = JSON.stringify(cur.events) !== JSON.stringify(clean.events);
+  if (eventsChanged && state.knowledge) {
+    // Re-evaluate derived indices (e.g. non-fasted HOMA-IR / TyG / TG/HDL gating) cleanly
+    render();
+    return;
+  }
+
+  syncContextUI({ preserveInput: Boolean(opts.preserveInput) });
+  if (state.report) {
+    renderReviewSection();
+    renderDerivedIndices();
+    renderMarkersPane();
+    renderBriefPane();
+    if (state.sheet.open && state.evalByCode[state.sheet.code]) fillSheet();
+  }
+}
+
+// ─── Delta & Uncertainty Presentation Helpers ──────────────────────────────
+
+function buildSpectrumOpts(m, delta) {
+  const dec = m.displayDecimals ?? 1;
+  const unc = getBiomarkerUncertainty(m.code, m.displayValue, {
+    decimals: dec,
+    unit: prettyUnit(m.displayUnit),
+  });
+  const spxOpts = { status: m.status };
+  if (isNum(unc.low) && isNum(unc.high) && unc.high > unc.low) {
+    spxOpts.errorLow = unc.low;
+    spxOpts.errorHigh = unc.high;
+  }
+  if (delta && delta.direction !== "flat" && isNum(delta.prevValue)) {
+    spxOpts.previousValue = delta.prevValue;
+    spxOpts.previousStatus = delta.prevStatus;
+  }
+  return { spxOpts, unc };
+}
 
 function deltaTone(delta) {
   if (!delta) return "neutral";
+  if (delta.transition === "still_critical") return "critical";
+  if (delta.withinError) return "neutral";
   if (delta.transition === "entered_optimal" || delta.transition === "improved") return "positive";
   if (delta.transition === "shifted_watch") return "watch";
   if (delta.transition === "shifted_attention") return "attention";
@@ -737,6 +1086,14 @@ function deltaTone(delta) {
 function deltaBadgeHTML(delta) {
   if (!delta) return "";
   if (delta.transition === "new") return `<span class="delta-badge" data-tone="neutral">New</span>`;
+  if (delta.transition === "still_critical") {
+    const txt = delta.direction === "flat" ? "Still critical" : `${delta.displayDeltaText} · Still critical`;
+    return `<span class="delta-badge" data-tone="critical">${esc(txt)}</span>`;
+  }
+  if (delta.withinError) {
+    const label = delta.direction === "flat" ? "Within error" : `${delta.displayDeltaText} · Within error`;
+    return `<span class="delta-badge is-within-error" data-tone="neutral">${esc(label)}</span>`;
+  }
   if (delta.direction === "flat") return `<span class="delta-badge" data-tone="neutral">Steady</span>`;
   return `<span class="delta-badge" data-tone="${deltaTone(delta)}">${esc(delta.displayDeltaText)} from ${esc(delta.prevFormatted)}</span>`;
 }
@@ -874,7 +1231,7 @@ function renderSummary() {
     $("#mob-critical-links").innerHTML = alerts.map((a) => markerChip(a.code, ' data-queue="critical"')).join("");
   }
 
-  // Longitudinal "Changed since baseline" strip
+  // Longitudinal "Changed since baseline" card
   const deltaSec = $("#mob-delta-section");
   const comp = state.comparison;
   if (!comp?.hasComparison) {
@@ -882,24 +1239,134 @@ function renderSummary() {
   } else {
     deltaSec.hidden = false;
     $("#mob-delta-meta").textContent = state.baselineLabel ? `vs ${state.baselineLabel}` : "vs baseline";
+    const backfillEl = $("#mob-delta-backfill");
+    if (backfillEl) {
+      const bfNote = !state.userSnapshotId && state.userBaseline?.backfillNote ? state.userBaseline.backfillNote : "";
+      backfillEl.textContent = bfNote;
+      backfillEl.hidden = !bfNote;
+    }
     $("#mob-delta-headline").textContent = au(comp.summary.headline || "");
+
+    const bd = comp.summary.changeBreakdown || {
+      improvedCount: 0,
+      shiftedWorseCount: 0,
+      stillCriticalCount: 0,
+      withinErrorCount: 0,
+      inRangeShiftCount: 0,
+      totalCompared: comp.summary.totalCompared || 0,
+    };
+    const changedList = getChangedMarkers(comp);
+    const hasOnlyWatchAdverse =
+      (bd.shiftedWorseCount || 0) > 0 &&
+      changedList
+        .filter((d) => d.barTone === "watch" || d.barTone === "attention" || d.barTone === "critical")
+        .every((d) => d.barTone === "watch");
+    const breakdownEl = $("#mob-delta-breakdown");
+    if (breakdownEl) {
+      const countItems = [
+        `<span class="delta-count" data-chg="improved"><b>${bd.improvedCount || 0}</b> improved</span>`,
+      ];
+      if ((bd.stillCriticalCount || 0) > 0) {
+        countItems.push(`<span class="delta-count" data-chg="critical"><b>${bd.stillCriticalCount}</b> still critical</span>`);
+      }
+      countItems.push(
+        `<span class="delta-count" data-chg="${hasOnlyWatchAdverse ? "watch" : "attention"}"><b>${bd.shiftedWorseCount || 0}</b> shifted for review</span>`
+      );
+      if ((bd.inRangeShiftCount || 0) > 0) {
+        countItems.push(`<span class="delta-count" data-chg="in_range"><b>${bd.inRangeShiftCount}</b> in-range</span>`);
+      }
+      countItems.push(
+        `<span class="delta-count" data-chg="within_error"><b>${bd.withinErrorCount || 0}</b> within error</span>`
+      );
+      breakdownEl.innerHTML =
+        renderChangeBreakdownBarSVG(bd) +
+        `<div class="delta-counts">${countItems.join("")}</div>`;
+    }
+    const rcvNoteEl = $("#mob-delta-rcv-note");
+    if (rcvNoteEl) {
+      rcvNoteEl.textContent =
+        "Within error means a same-zone shift smaller than estimated biological and lab variation (excluding acute clinical thresholds).";
+    }
+
+    const divWrap = $("#mob-delta-div-bars");
+    const barItems = changedList.filter((d) => d.barTone && d.barTone !== "none").slice(0, 6);
+    if (divWrap) {
+      if (!barItems.length) {
+        divWrap.hidden = true;
+        divWrap.innerHTML = "";
+      } else {
+        const divRows = barItems
+          .map((d) => {
+            const isAdverse = d.barTone === "watch" || d.barTone === "attention" || d.barTone === "critical";
+            const tone =
+              d.barTone === "improved"
+                ? "good"
+                : d.barTone === "watch"
+                  ? "watch"
+                  : d.barTone === "attention"
+                    ? "warn"
+                    : d.barTone === "critical"
+                      ? "critical"
+                      : "in_range";
+            const wPct = isNum(d.barMagnitudePct)
+              ? Math.max(0, Math.min(100, Math.round(Number(d.barMagnitudePct))))
+              : isNum(d.variationRatio)
+                ? Math.round(Math.min(1, Math.max(0.08, Number(d.variationRatio) / 2)) * 100)
+                : 25;
+            const valBadge = isNum(d.pctDelta) ? `${d.pctDelta > 0 ? "+" : ""}${Math.round(d.pctDelta)}%` : d.displayDeltaText;
+            const leftBar = isAdverse ? `<span class="div-fill" data-tone="${tone}" style="--w:${wPct}%"></span>` : "";
+            const rightBar = !isAdverse ? `<span class="div-fill" data-tone="${tone}" style="--w:${wPct}%"></span>` : "";
+            const dirWords = isAdverse
+              ? "moved away from optimal"
+              : d.barTone === "improved"
+                ? "moved toward optimal"
+                : "shifted within optimal range";
+            const zeroNote = d.variationRatio === null ? " Relative variation ratio omitted for zero value." : "";
+            const ariaDesc = `${au(d.short_name || d.name)}: ${dirWords}, ${d.prevFormatted} to ${d.currentFormatted} ${prettyUnit(d.unit) || ""} (${valBadge}).${zeroNote} Open dossier.`;
+            return (
+              `<button type="button" class="div-bar-row" data-marker="${esc(d.code)}" data-queue="changed" data-tone="${tone}" aria-label="${esc(ariaDesc)}">` +
+              `<span class="div-name">${esc(au(d.short_name || d.name))}</span>` +
+              `<span class="div-track" aria-hidden="true">` +
+              `<span class="div-half div-half-left">${leftBar}</span>` +
+              `<span class="div-half div-half-right">${rightBar}</span>` +
+              `</span>` +
+              `<span class="div-vals">${esc(d.prevFormatted)}→${esc(d.currentFormatted)}<b>${esc(valBadge)}</b></span>` +
+              `</button>`
+            );
+          })
+          .join("");
+        divWrap.hidden = false;
+        divWrap.innerHTML =
+          `<div class="div-bars-key" aria-hidden="true"><span>← away from optimal</span><span>toward optimal →</span></div>` +
+          `<div class="div-bars" role="group" aria-label="Meaningful shifts since baseline">${divRows}</div>`;
+      }
+    }
+
     const strip = $("#mob-delta-strip");
-    const changed = comp.summary.changed || [];
-    if (!changed.length) {
+    const meaningfulCodes = new Set(changedList.map((d) => d.code));
+    const otherChanged = (comp.summary.changed || []).filter((d) => !meaningfulCodes.has(d.code));
+    const orderedChips = [...changedList, ...otherChanged];
+    if (!orderedChips.length) {
       strip.hidden = true;
       strip.innerHTML = "";
     } else {
       strip.hidden = false;
-      strip.innerHTML = changed
+      strip.innerHTML = orderedChips
         .map((d) => {
           const tone = deltaTone(d);
           const unit = prettyUnit(d.unit);
           const dirText =
-            d.transition === "entered_optimal"
-              ? `${d.displayDeltaText} · Optimal`
-              : d.displayDeltaText;
+            d.transition === "still_critical"
+              ? d.direction === "flat"
+                ? "Still critical"
+                : `${d.displayDeltaText} · Still critical`
+              : d.withinError
+                ? `${d.displayDeltaText} · Within error`
+                : d.transition === "entered_optimal"
+                  ? `${d.displayDeltaText} · Optimal`
+                  : d.displayDeltaText;
           return (
-            `<button type="button" class="delta-chip" role="listitem" data-marker="${esc(d.code)}" data-queue="changed" data-tone="${tone}">` +
+            `<button type="button" class="delta-chip" role="listitem" data-marker="${esc(d.code)}" data-queue="changed" data-tone="${tone}"${d.withinError ? ' data-within-error="true"' : ""}>` +
             `<span class="delta-chip-top"><span class="delta-chip-name">${esc(au(d.short_name || d.name))}</span>` +
             `<span class="delta-chip-dir">${esc(dirText)}</span></span>` +
             `<span class="delta-chip-vals">${esc(d.prevFormatted)} → <b>${esc(d.currentFormatted)}</b>${unit ? ` ${esc(unit)}` : ""}</span>` +
@@ -911,37 +1378,8 @@ function renderSummary() {
     }
   }
 
-  // Needs review first (prioritised)
-  const prioritized = prioritizeMarkers(state.report.evaluatedMarkers, comp);
-  const flagged = prioritized.ranked.filter((m) => REVIEW.has(sevOf(m)));
-  const revSec = $("#mob-review-section");
-  if (!flagged.length) {
-    revSec.hidden = true;
-  } else {
-    revSec.hidden = false;
-    $("#mob-review-meta").textContent = `${flagged.length} to inspect`;
-    $("#mob-review-list").innerHTML = flagged
-      .map((m) => {
-        const sev = sevOf(m);
-        const unit = prettyUnit(m.displayUnit);
-        const delta = comp?.hasComparison ? comp.byCode[m.code] : null;
-        const spxOpts = { status: m.status };
-        if (delta && delta.direction !== "flat" && isNum(delta.prevValue)) {
-          spxOpts.previousValue = delta.prevValue;
-          spxOpts.previousStatus = delta.prevStatus;
-        }
-        return (
-          `<button type="button" class="review-card" data-marker="${esc(m.code)}" data-queue="review" data-status="${sev}">` +
-          `<div class="review-top"><span class="review-name">${esc(au(m.short_name || m.name))}</span>` +
-          `<span class="review-val">${esc(m.displayFormatted)}<small>${esc(unit)}</small></span></div>` +
-          `<div class="review-sub"><span class="review-sub-left"><span>${esc(DIRECTION[m.status] || PILL[sev])}</span>${delta ? deltaBadgeHTML(delta) : ""}</span>` +
-          `<span class="status-pill" data-status="${sev}">${PILL[sev]}</span></div>` +
-          `<span aria-hidden="true">${renderSpectrumSVG(m.displayBand, m.displayValue, spxOpts)}</span>` +
-          `</button>`
-        );
-      })
-      .join("");
-  }
+  // Needs review first (prioritised with optional goal focus)
+  renderReviewSection();
 
   // Cross-marker patterns
   const pats = (state.report.patterns || []).slice(0, 3);
@@ -980,6 +1418,40 @@ function renderSummary() {
   renderDerivedIndices();
 }
 
+function renderReviewSection() {
+  const comp = state.comparison;
+  const ctx = effectivePanelContext();
+  const goalLabel = goalLabelFor(ctx.goal);
+  const prioritized = prioritizeMarkers(state.report.evaluatedMarkers, comp, { goal: ctx.goal });
+  const flagged = prioritized.ranked.filter((m) => REVIEW.has(sevOf(m)));
+  const revSec = $("#mob-review-section");
+  if (!flagged.length) {
+    revSec.hidden = true;
+  } else {
+    revSec.hidden = false;
+    $("#mob-review-meta").textContent =
+      ctx.goal !== "all" ? `${flagged.length} to inspect · ${goalLabel}` : `${flagged.length} to inspect`;
+    $("#mob-review-list").innerHTML = flagged
+      .map((m) => {
+        const sev = sevOf(m);
+        const unit = prettyUnit(m.displayUnit);
+        const delta = comp?.hasComparison ? comp.byCode[m.code] : null;
+        const { spxOpts } = buildSpectrumOpts(m, delta);
+        const goalTag = ctx.goal !== "all" && m.goalMatch ? `<span class="goal-match-tag">${esc(goalLabel)}</span>` : "";
+        return (
+          `<button type="button" class="review-card" data-marker="${esc(m.code)}" data-queue="review" data-status="${sev}">` +
+          `<div class="review-top"><span class="review-name">${esc(au(m.short_name || m.name))}</span>` +
+          `<span class="review-val">${esc(m.displayFormatted)}<small>${esc(unit)}</small></span></div>` +
+          `<div class="review-sub"><span class="review-sub-left"><span>${esc(DIRECTION[m.status] || PILL[sev])}</span>${goalTag}${delta ? deltaBadgeHTML(delta) : ""}</span>` +
+          `<span class="status-pill" data-status="${sev}">${PILL[sev]}</span></div>` +
+          `<span aria-hidden="true">${renderSpectrumSVG(m.displayBand, m.displayValue, spxOpts)}</span>` +
+          `</button>`
+        );
+      })
+      .join("");
+  }
+}
+
 function renderDerivedIndices() {
   const byId = Object.fromEntries((state.report.derivedIndices || []).map((d) => [d.id, d]));
   const grid = $("#mob-indices-grid");
@@ -989,15 +1461,16 @@ function renderDerivedIndices() {
     const expanded = state.selectedIndexId === spec.id;
     if (idx) {
       const formatted = formatDerivedIndexValue(idx, state.units);
-      const sev = SEV_RANK[idx.severity] !== undefined ? idx.severity : "unknown";
+      const sev = idx.uninterpretable ? "unknown" : SEV_RANK[idx.severity] !== undefined ? idx.severity : "unknown";
       let shortUnit = "";
       if (spec.id === "TG_HDL_RATIO") shortUnit = state.units === "si" ? "molar" : "ratio";
       else if (spec.id === "CKD_EPI_2021_EGFR") shortUnit = "mL/min";
+      const noteText = idx.uninterpretable ? "Not graded · non-fasted" : `${spec.desc} · ${PILL[sev]}`;
       return (
         `<button type="button" class="index-cell" role="listitem" data-index-id="${esc(spec.id)}" data-status="${sev}" aria-expanded="${expanded}">` +
         `<span class="index-name"><span class="status-dot" data-status="${sev}"></span>${esc(spec.label)}</span>` +
         `<span class="index-value">${esc(formatted.formatted)}${shortUnit ? `<small>${esc(shortUnit)}</small>` : ""}</span>` +
-        `<span class="index-note">${esc(spec.desc)} · ${esc(PILL[sev])}</span></button>`
+        `<span class="index-note">${esc(noteText)}</span></button>`
       );
     }
     if (spec.id === "CKD_EPI_2021_EGFR" && state.evalByCode.EGFR) {
@@ -1038,10 +1511,11 @@ function renderDerivedIndexDetail(byId) {
   }
   const idx = byId[state.selectedIndexId] || state.selectedIndexId;
   const detail = getDerivedIndexDetail(idx, state.evalByCode, state.units);
-  const sev = SEV_RANK[detail.severity] !== undefined ? detail.severity : "unknown";
+  const sev = detail.uninterpretable ? "unknown" : SEV_RANK[detail.severity] !== undefined ? detail.severity : "unknown";
   const valueLine = detail.available
     ? `${detail.formattedValue}${detail.unit ? ` ${prettyUnit(detail.unit)}` : ""}`
     : "Not calculated";
+  const statusSuffix = !detail.available ? "" : detail.uninterpretable ? " · Not graded (non-fasted)" : ` · ${PILL[sev]}`;
 
   const inputChips = (detail.inputs || [])
     .map((inp) => {
@@ -1051,14 +1525,16 @@ function renderDerivedIndexDetail(byId) {
       return `<span class="marker-chip is-missing">${esc(au(inp.short_name || inp.name))} · missing</span>`;
     })
     .join("");
+  const contextCaveat = getDerivedIndexContextCaveat(detail.id, effectivePanelContext());
 
   card.hidden = false;
   card.innerHTML =
     `<div class="index-detail-head">` +
     `<div><h4 class="index-detail-title">${esc(au(detail.name))}</h4>` +
-    `<p class="index-detail-sub">${esc(valueLine)}${detail.available ? ` · ${esc(PILL[sev])}` : ""}</p></div>` +
+    `<p class="index-detail-sub">${esc(valueLine)}${esc(statusSuffix)}</p></div>` +
     `<button type="button" class="icon-btn" id="mob-index-close" aria-label="Close index detail"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>` +
     `</div>` +
+    (contextCaveat ? `<p class="index-context-caveat"><strong>Panel context:</strong> ${esc(au(contextCaveat))}</p>` : "") +
     `<p class="prose">${esc(au(detail.whyItMatters))}</p>` +
     (detail.interpretation ? `<p class="prose">${esc(au(detail.interpretation))}</p>` : "") +
     `<dl class="index-detail-kv">` +
@@ -1082,23 +1558,20 @@ function markerRowHTML(m, opts = {}) {
   const unit = prettyUnit(m.displayUnit);
   const comp = state.comparison;
   const delta = comp?.hasComparison ? comp.byCode[m.code] : null;
-  const spxOpts = { status: m.status };
-  if (delta && delta.direction !== "flat" && isNum(delta.prevValue)) {
-    spxOpts.previousValue = delta.prevValue;
-    spxOpts.previousStatus = delta.prevStatus;
-  }
+  const { spxOpts } = buildSpectrumOpts(m, delta);
   const midLeft = opts.showDistance && sev !== "optimal" && m.distanceToOptimalText
     ? au(m.distanceToOptimalText)
     : opts.showSystem
       ? SYSTEM_NAMES[m.system_group_id] || ""
       : "";
-  const showMid = Boolean(midLeft || delta);
+  const goalTag = opts.goalLabel && m.goalMatch ? `<span class="goal-match-tag">${esc(opts.goalLabel)}</span>` : "";
+  const showMid = Boolean(midLeft || goalTag || delta);
   return (
     `<li><button type="button" class="marker-row" data-marker="${esc(m.code)}" data-queue="markers" data-status="${sev}" data-system="${esc(m.system_group_id)}">` +
     `<span class="marker-row-top"><span class="marker-name">${esc(au(m.name))}</span>` +
     `<span class="marker-reading-wrap"><span class="marker-reading">${esc(m.displayFormatted)}<small>${esc(unit)}</small></span></span></span>` +
     (showMid
-      ? `<span class="marker-row-mid"><span>${esc(midLeft)}</span>${delta ? deltaBadgeHTML(delta) : ""}</span>`
+      ? `<span class="marker-row-mid"><span class="marker-row-mid-left">${midLeft ? `<span>${esc(midLeft)}</span>` : ""}${goalTag}</span>${delta ? deltaBadgeHTML(delta) : ""}</span>`
       : "") +
     `<span class="marker-row-bot"><span class="spectrum-wrap" aria-hidden="true">${renderSpectrumSVG(m.displayBand, m.displayValue, spxOpts)}</span>` +
     `<span class="status-pill" data-status="${sev}">${PILL[sev]}</span></span>` +
@@ -1110,6 +1583,12 @@ function renderMarkersPane() {
   const ms = state.report.evaluatedMarkers;
   const comp = state.comparison;
   const hasComp = !!comp?.hasComparison;
+  const ctx = effectivePanelContext();
+  const goalLabel = ctx.goal !== "all" ? goalLabelFor(ctx.goal) : "";
+
+  const changedFilterBtn = $('#mob-filter button[data-filter="changed"]');
+  if (changedFilterBtn) changedFilterBtn.hidden = !hasComp;
+  if (!hasComp && state.filter === "changed") state.filter = "all";
 
   const changedSortBtn = $('#mob-sort button[data-sort="changed"]');
   if (changedSortBtn) changedSortBtn.hidden = !hasComp;
@@ -1132,37 +1611,41 @@ function renderMarkersPane() {
 
   const host = $("#mob-marker-groups");
   if (state.sort === "priority") {
-    const ranked = prioritizeMarkers(ms, comp).ranked;
+    const ranked = prioritizeMarkers(ms, comp, { goal: ctx.goal }).ranked;
     const review = ranked.filter((m) => REVIEW.has(sevOf(m))).length;
     host.innerHTML =
       `<section class="system-group" data-system="all">` +
-      `<header class="group-head"><h3>Ranked by priority</h3><span class="group-meta">${ranked.length} · ${review ? `${review} review` : "all balanced"}</span></header>` +
-      `<ul class="marker-list">${ranked.map((m) => markerRowHTML(m, { showDistance: true, showSystem: true })).join("")}</ul></section>`;
+      `<header class="group-head"><h3>Ranked by priority</h3><span class="group-meta">${ranked.length} · ${review ? `${review} review` : "all balanced"}${goalLabel ? ` · ${esc(goalLabel)}` : ""}</span></header>` +
+      `<ul class="marker-list">${ranked.map((m) => markerRowHTML(m, { showDistance: true, showSystem: true, goalLabel })).join("")}</ul></section>`;
   } else if (state.sort === "changed" && hasComp) {
     const rankChange = (m) => {
       const d = comp.byCode[m.code];
       if (!d) return -1;
       const tier =
         d.transition === "shifted_critical"
-          ? 6
-          : d.transition === "shifted_attention"
-            ? 5
-            : d.transition === "shifted_watch"
-              ? 4
-              : d.transition === "entered_optimal"
-                ? 3
-                : d.transition === "improved"
-                  ? 2
-                  : d.direction !== "flat"
-                    ? 1
-                    : 0;
+          ? 7
+          : d.transition === "still_critical"
+            ? 6.5
+            : d.transition === "shifted_attention"
+              ? 6
+              : d.transition === "shifted_watch"
+                ? 5
+                : d.transition === "entered_optimal"
+                  ? 4
+                  : !d.withinError && d.transition === "improved"
+                    ? 3
+                    : !d.withinError && d.direction !== "flat"
+                      ? 2
+                      : d.direction !== "flat"
+                        ? 1
+                        : 0;
       return tier * 1000 + Math.abs(d.pctDelta || 0);
     };
     const ordered = [...ms].sort((a, b) => rankChange(b) - rankChange(a));
-    const nChanged = (comp.summary.changed || []).length;
+    const nChanged = getChangedMarkers(comp).length;
     host.innerHTML =
-      `<section class="system-group" data-system="all">` +
-      `<header class="group-head"><h3>Sorted by change</h3><span class="group-meta">${nChanged} shifted · vs ${esc(state.baselineLabel || "baseline")}</span></header>` +
+      `<section class="system-group" id="mob-group-changed" data-system="all">` +
+      `<header class="group-head"><h3>Sorted by change</h3><span class="group-meta">${nChanged} meaningfully changed · vs ${esc(state.baselineLabel || "baseline")}</span></header>` +
       `<ul class="marker-list">${ordered.map((m) => markerRowHTML(m, { showSystem: true })).join("")}</ul></section>`;
   } else {
     const groups = SYSTEM_ORDER.map((id) => [id, ms.filter((m) => m.system_group_id === id)]).filter(([, l]) => l.length);
@@ -1186,19 +1669,32 @@ function applyFilters() {
   const clearBtn = $("#mob-search-clear");
   if (clearBtn) clearBtn.hidden = !state.search.length;
 
-  const counts = { all: 0, attention: 0, optimal: 0 };
+  const comp = state.comparison;
+  const hasComp = !!comp?.hasComparison;
+  const changedSet = hasComp ? new Set(getChangedMarkers(comp).map((x) => x.code)) : new Set();
+
+  const counts = { all: 0, attention: 0, changed: 0, optimal: 0 };
   let shown = 0;
   for (const row of $$("#mob-marker-groups .marker-row")) {
-    const m = state.evalByCode[row.dataset.marker];
+    const code = row.dataset.marker;
+    const m = state.evalByCode[code];
     const sev = sevOf(m);
+    const isChanged = changedSet.has(code);
     const okS = state.system === "all" || row.dataset.system === state.system;
-    const okQ = !q || (state.searchText.get(row.dataset.marker) || "").includes(q);
+    const okQ = !q || (state.searchText.get(code) || "").includes(q);
     if (okS && okQ) {
       counts.all++;
       if (REVIEW.has(sev)) counts.attention++;
+      if (isChanged) counts.changed++;
       if (sev === "optimal") counts.optimal++;
     }
-    const okF = state.filter === "all" || (state.filter === "attention" ? REVIEW.has(sev) : sev === "optimal");
+    const okF =
+      state.filter === "all" ||
+      (state.filter === "attention"
+        ? REVIEW.has(sev)
+        : state.filter === "changed"
+          ? isChanged
+          : sev === "optimal");
     const vis = okF && okS && okQ;
     row.parentElement.hidden = !vis;
     if (vis) shown++;
@@ -1215,6 +1711,13 @@ function applyFilters() {
     const c = b.querySelector(".seg-count");
     if (c) c.textContent = String(counts[b.dataset.filter] ?? 0);
   }
+  const chgMeta = $("#mob-group-changed .group-meta");
+  if (chgMeta && hasComp) {
+    const scoped = state.system !== "all" || Boolean(q);
+    chgMeta.textContent = scoped
+      ? `${counts.changed} matching changed · ${changedSet.size} total`
+      : `${counts.changed} meaningfully changed · vs ${state.baselineLabel || "baseline"}`;
+  }
   const sysBtn = $("#mob-sys-clear");
   if (state.system === "all") sysBtn.hidden = true;
   else {
@@ -1225,60 +1728,146 @@ function applyFilters() {
 
 // ─── Doctor Brief ──────────────────────────────────────────────────────────
 
+const MOB_BRIEF_PAGE_BUDGET = 42;
+
+function estimateMobBrief(m) {
+  let u = 11 + Math.ceil((m.summary || "").length / 95);
+  if (m.contextTags?.length) u += 1.6;
+  if (m.combinedNotes) u += 1.2 + Math.ceil(m.combinedNotes.length / 88);
+  u += m.flagged ? 2 + m.flagged * 1.45 + (m.more ? 1.1 : 0) : 1.5;
+  u += m.indices ? 2 + m.indices * 1.45 : 1.0;
+  for (const q of m.questions) u += Math.max(1.2, Math.ceil((q.text || "").length / 82) * 1.15);
+  return u;
+}
+
 function briefModel() {
   const r = state.report;
   const p = r.profile || {};
   const sc = r.summaryCounts;
-  const flagged = prioritizeMarkers(r.evaluatedMarkers, state.comparison).ranked.filter((m) => REVIEW.has(sevOf(m)));
-  const date = new Date().toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
-  const meta = `${date} · ${sexLabel(p.sex)}${isNum(p.age) ? `, ${p.age} y` : ""} · ${state.units.toUpperCase()} units`;
+  const ctx = effectivePanelContext();
+  const panelMeta = resolvePanelMeta();
+  const flaggedAll = prioritizeMarkers(r.evaluatedMarkers, state.comparison, { goal: ctx.goal }).ranked.filter((m) =>
+    REVIEW.has(sevOf(m))
+  );
+  const preparedDate = new Date().toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
+  const metaParts = [
+    `${sexLabel(p.sex)}${isNum(p.age) ? `, ${p.age} y` : ""}`,
+    `${state.units.toUpperCase()} units`,
+    `Prepared ${preparedDate}`,
+  ];
+  const meta = metaParts.join(" · ");
+  const measuredLine = panelMeta.measuredLine || "";
   const summary = `${sc.total} markers evaluated: ${sc.optimal} optimal, ${sc.watch} worth watching, ${sc.attention} flagged for review, ${sc.critical} urgent.`;
   const note = getPanelNote().trim();
 
+  const contextTags = [];
+  for (const evId of ctx.events) {
+    const def = PANEL_CONTEXT_EVENTS.find((e) => e.id === evId);
+    if (def) contextTags.push(def.label);
+  }
+  if (p.sex === "female" && ctx.cyclePhase !== "none") {
+    const def = CYCLE_PHASE_OPTIONS.find((c) => c.id === ctx.cyclePhase);
+    if (def) contextTags.push(`Cycle: ${def.label}`);
+  }
+  const contextCustomNote = ctx.note.trim();
+  const combinedNotes = [contextCustomNote, note && note !== contextCustomNote ? note : ""].filter(Boolean).join("\n");
+
   // Merge user-pinned questions first, then top suggested questions
   const pins = getPanelPins();
-  const questions = [];
+  const questionsAll = [];
   const seen = new Set();
   for (const pin of pins) {
     const clean = au(pin.question);
     if (!seen.has(clean)) {
       seen.add(clean);
-      questions.push({ text: clean, pinned: true, code: pin.code, rawQuestion: pin.question });
+      questionsAll.push({ text: clean, pinned: true, code: pin.code, rawQuestion: pin.question });
     }
   }
-  const targetMin = Math.max(5, questions.length);
-  for (const m of flagged) {
+  const targetMin = Math.max(5, questionsAll.length);
+  for (const m of flaggedAll) {
     for (const q of m.clinician_questions || []) {
       const clean = au(q);
-      if (!seen.has(clean) && questions.length < targetMin) {
+      if (!seen.has(clean) && questionsAll.length < targetMin) {
         seen.add(clean);
-        questions.push({ text: clean, pinned: false, code: m.code, rawQuestion: q });
+        questionsAll.push({ text: clean, pinned: false, code: m.code, rawQuestion: q });
       }
     }
   }
-  if (!questions.length) {
-    for (const q of DEFAULT_QUESTIONS) questions.push({ text: q, pinned: false, code: null, rawQuestion: q });
+  if (!questionsAll.length) {
+    for (const q of DEFAULT_QUESTIONS) questionsAll.push({ text: q, pinned: false, code: null, rawQuestion: q });
   }
 
-  const indices = (r.derivedIndices || []).map((i) => {
-    const f = formatDerivedIndexValue(i, state.units);
-    const shortUnit = i.id === "TG_HDL_RATIO" ? (state.units === "si" ? "molar" : "ratio") : i.id === "CKD_EPI_2021_EGFR" ? "mL/min" : "";
-    const briefTarget = String(f.optimalRange || "–")
-      .replace(/\s*\([^)]*\)/g, "")
-      .replace(/\s*mL\/min\/1\.73m²/gi, "")
-      .replace(/\s+–\s+/g, "–")
-      .trim();
-    return {
-      ...i,
-      formattedValue: f.formatted,
-      displayUnit: shortUnit,
-      optimalRange: f.optimalRange,
-      briefTarget: briefTarget || "–",
-    };
-  });
+  const indicesAll = (r.derivedIndices || [])
+    .filter((i) => i.id !== "APOB_LDL_CONCORDANCE" || i.severity !== "optimal")
+    .map((i) => {
+      const f = formatDerivedIndexValue(i, state.units);
+      const shortUnit = i.id === "TG_HDL_RATIO" ? (state.units === "si" ? "molar" : "ratio") : i.id === "CKD_EPI_2021_EGFR" ? "mL/min" : "";
+      const briefTarget = i.uninterpretable
+        ? "Requires 8–12h fasted draw"
+        : String(f.optimalRange || "–")
+            .replace(/\s*\([^)]*\)/g, "")
+            .replace(/\s*mL\/min\/1\.73m²/gi, "")
+            .replace(/\s+–\s+/g, "–")
+            .trim();
+      const sev = i.uninterpretable ? "unknown" : SEV_RANK[i.severity] !== undefined ? i.severity : "unknown";
+      return {
+        ...i,
+        severity: sev,
+        statusLabel: i.uninterpretable ? "Not graded (non-fasted)" : PILL[sev] || i.status,
+        formattedValue: f.formatted,
+        displayUnit: shortUnit,
+        optimalRange: i.uninterpretable ? "Requires 8–12h fasted draw" : f.optimalRange,
+        briefTarget: briefTarget || "–",
+      };
+    });
+
+  // Apply 1-page A4 print budget trimming cleanly (mirroring Desktop Doctor Brief)
+  let shownFlagged = flaggedAll.slice(0, 12);
+  let shownIndices = indicesAll.slice();
+  let omittedOptimalIndices = 0;
+  let shownQuestions = questionsAll.slice(0, 6);
+  const est = () =>
+    estimateMobBrief({
+      summary,
+      contextTags,
+      combinedNotes,
+      flagged: shownFlagged.length,
+      more: flaggedAll.length - shownFlagged.length,
+      indices: shownIndices.length,
+      questions: shownQuestions,
+    });
+  while (est() > MOB_BRIEF_PAGE_BUDGET && shownQuestions.length > 3 && !shownQuestions[shownQuestions.length - 1].pinned) {
+    shownQuestions.pop();
+  }
+  while (est() > MOB_BRIEF_PAGE_BUDGET && shownIndices.some((i) => i.severity === "optimal")) {
+    const lastOpt = shownIndices.map((i) => i.severity).lastIndexOf("optimal");
+    shownIndices.splice(lastOpt, 1);
+    omittedOptimalIndices += 1;
+  }
+  while (est() > MOB_BRIEF_PAGE_BUDGET && shownFlagged.length > 6) {
+    shownFlagged.pop();
+  }
+  while (est() > MOB_BRIEF_PAGE_BUDGET && shownQuestions.length > 2 && !shownQuestions[shownQuestions.length - 1].pinned) {
+    shownQuestions.pop();
+  }
 
   const disclaimer = `${au(state.knowledge.disclaimer || "")} Prepared locally with Genesis Blood Intelligence Phone App.`;
-  return { meta, summary, note, flagged, indices, questions, comparison: state.comparison, disclaimer };
+  return {
+    meta,
+    measuredLine,
+    panelMeta,
+    summary,
+    note,
+    contextTags,
+    contextCustomNote,
+    flagged: shownFlagged,
+    moreFlagged: Math.max(0, flaggedAll.length - shownFlagged.length),
+    indices: shownIndices,
+    omittedOptimalIndices,
+    questions: shownQuestions,
+    comparison: state.comparison,
+    disclaimer,
+  };
 }
 
 function renderBriefPane() {
@@ -1291,7 +1880,7 @@ function renderBriefPane() {
       const delta = comp?.hasComparison ? comp.byCode[m.code] : null;
       const deltaSub =
         delta && delta.direction !== "flat" && delta.prevFormatted
-          ? `<span class="brief-delta">${esc(delta.displayDeltaText)} (was ${esc(delta.prevFormatted)})</span>`
+          ? `<span class="brief-delta">${esc(delta.displayDeltaText)} ${delta.withinError ? "(within error)" : `(was ${esc(delta.prevFormatted)})`}</span>`
           : "";
       return (
         `<tr>` +
@@ -1311,7 +1900,7 @@ function renderBriefPane() {
         `<td class="marker-col">${esc(i.short_name || i.name)}</td>` +
         `<td class="num">${esc(i.formattedValue)}${i.displayUnit ? ` ${esc(i.displayUnit)}` : ""}</td>` +
         `<td class="num ref-col">${esc(au(i.briefTarget || "–"))}</td>` +
-        `<td><span class="status-pill" data-status="${i.severity}">${PILL[i.severity] || i.status}</span></td>` +
+        `<td><span class="status-pill" data-status="${i.severity}">${esc(i.statusLabel)}</span></td>` +
         `</tr>`
     )
     .join("");
@@ -1327,9 +1916,20 @@ function renderBriefPane() {
     )
     .join("");
 
+  const combinedNotes = [b.contextCustomNote, b.note && b.note !== b.contextCustomNote ? b.note : ""].filter(Boolean).join("\n");
+  const hasContextBlock = b.contextTags.length > 0 || Boolean(combinedNotes);
+  const contextBlockHtml = hasContextBlock
+    ? `<div class="brief-section"><h3>Context for my GP</h3>` +
+      (b.contextTags.length
+        ? `<div class="brief-context-tags">${b.contextTags.map((t) => `<span class="brief-ctx-tag">${esc(t)}</span>`).join("")}</div>`
+        : "") +
+      (combinedNotes ? `<p class="brief-note-box">${esc(combinedNotes)}</p>` : "") +
+      `</div>`
+    : "";
+
   $("#mob-brief-sheet").innerHTML =
-    `<header><h2 class="brief-title">Doctor visit brief</h2><p class="brief-meta">${esc(b.meta)}</p></header>` +
-    (b.note ? `<div class="brief-section"><h3>Context for my GP</h3><p class="brief-note-box">${esc(b.note)}</p></div>` : "") +
+    `<header><h2 class="brief-title">Doctor visit brief</h2><p class="brief-meta">${esc(b.meta)}</p>${b.measuredLine ? `<p class="brief-measured">${esc(b.measuredLine)}</p>` : ""}</header>` +
+    contextBlockHtml +
     `<div class="brief-section"><h3>Summary</h3><p class="prose">${esc(b.summary)}</p>` +
     (comp?.hasComparison && comp.summary.headline
       ? `<p class="prose" style="margin-top:6px"><strong>Since ${esc(state.baselineLabel || "baseline")}:</strong> ${esc(au(comp.summary.headline))}</p>`
@@ -1337,11 +1937,20 @@ function renderBriefPane() {
     `</div>` +
     `<div class="brief-section"><h3>Flagged markers</h3>${
       b.flagged.length
-        ? `<div class="brief-table-wrap"><table class="brief-table"><thead><tr><th>Marker</th><th>Result</th><th>Ref</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>`
+        ? `<div class="brief-table-wrap"><table class="brief-table"><thead><tr><th>Marker</th><th>Result</th><th>Ref</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>` +
+          (b.moreFlagged ? `<p class="prose" style="margin-top:4px">Plus ${b.moreFlagged} more ${plural(b.moreFlagged, "marker")} outside the optimal range.</p>` : "")
         : `<p class="prose">All measured markers sit in optimal ranges.</p>`
     }</div>` +
-    (idxRows
-      ? `<div class="brief-section"><h3>Derived indices</h3><div class="brief-table-wrap"><table class="brief-table"><thead><tr><th>Index</th><th>Value</th><th>Target</th><th>Status</th></tr></thead><tbody>${idxRows}</tbody></table></div></div>`
+    (idxRows || b.omittedOptimalIndices
+      ? `<div class="brief-section"><h3>Derived indices</h3>${
+          idxRows
+            ? `<div class="brief-table-wrap"><table class="brief-table"><thead><tr><th>Index</th><th>Value</th><th>Target</th><th>Status</th></tr></thead><tbody>${idxRows}</tbody></table></div>`
+            : ""
+        }${
+          b.omittedOptimalIndices
+            ? `<p class="prose" style="margin-top:4px">${b.omittedOptimalIndices} derived ${plural(b.omittedOptimalIndices, "index", "indices")} in optimal range omitted for 1-page fit.</p>`
+            : ""
+        }</div>`
       : "") +
     `<div class="brief-section"><h3>Questions to discuss</h3><ol class="brief-questions">${qHtml}</ol></div>` +
     `<footer class="brief-disclaimer">${esc(b.disclaimer)}</footer>`;
@@ -1350,9 +1959,13 @@ function renderBriefPane() {
 function buildBriefPlainText() {
   const b = briefModel();
   const comp = b.comparison;
-  const lines = ["Genesis Blood Intelligence — Doctor Visit Brief", b.meta, ""];
-  if (b.note) {
-    lines.push("Context for my GP:", b.note, "");
+  const lines = ["Genesis Blood Intelligence — Doctor Visit Brief", b.meta, ...(b.measuredLine ? [b.measuredLine] : []), ""];
+  if (b.contextTags.length || b.contextCustomNote || b.note) {
+    lines.push("Context for my GP:");
+    if (b.contextTags.length) lines.push(`Tags: ${b.contextTags.join(" · ")}`);
+    if (b.contextCustomNote) lines.push(b.contextCustomNote);
+    if (b.note && b.note !== b.contextCustomNote) lines.push(b.note);
+    lines.push("");
   }
   lines.push("Summary:", b.summary);
   if (comp?.hasComparison && comp.summary.headline) {
@@ -1364,7 +1977,12 @@ function buildBriefPlainText() {
     for (const m of b.flagged) {
       const refStr = formatBandRange(m.displayBand, m, state.units, { kind: "lab" });
       const delta = comp?.hasComparison ? comp.byCode[m.code] : null;
-      const deltaPart = delta && delta.direction !== "flat" && delta.prevFormatted ? ` (${delta.displayDeltaText} from ${delta.prevFormatted})` : "";
+      const deltaPart =
+        delta && delta.direction !== "flat" && delta.prevFormatted
+          ? delta.withinError
+            ? ` (${delta.displayDeltaText}, within error)`
+            : ` (${delta.displayDeltaText} from ${delta.prevFormatted})`
+          : "";
       lines.push(
         `- ${au(m.name)}: ${m.displayFormatted} ${prettyUnit(m.displayUnit)}${deltaPart} | Ref: ${refStr} | ${PILL[sevOf(m)]}`
       );
@@ -1377,7 +1995,7 @@ function buildBriefPlainText() {
     lines.push("Derived indices:");
     for (const i of b.indices) {
       const unitPart = i.displayUnit ? ` ${i.displayUnit}` : "";
-      lines.push(`- ${i.short_name || i.name}: ${i.formattedValue}${unitPart} (Target: ${au(i.optimalRange || "–")}) | ${PILL[i.severity] || i.status}`);
+      lines.push(`- ${i.short_name || i.name}: ${i.formattedValue}${unitPart} (Target: ${au(i.optimalRange || "–")}) | ${i.statusLabel}`);
     }
     lines.push("");
   }
@@ -1391,7 +2009,8 @@ function buildBriefPlainText() {
 
 function render() {
   const panel = currentPanel();
-  state.report = evaluatePanel(panel.values, panel.profile, state.knowledge, state.units);
+  const panelCtx = effectivePanelContext(panel);
+  state.report = evaluatePanel(panel.values, panel.profile, state.knowledge, state.units, panelCtx);
   state.evalByCode = Object.fromEntries(state.report.evaluatedMarkers.map((m) => [m.code, m]));
 
   const baseline = resolveBaselinePanel(panel);
@@ -1404,7 +2023,12 @@ function render() {
     state.prevReport = null;
     state.comparison = null;
   }
+  if (!state.comparison?.hasComparison) {
+    if (state.filter === "changed") state.filter = "all";
+    if (state.sort === "changed") state.sort = "system";
+  }
 
+  syncContextUI();
   renderHeaderAndBar(panel, baseline);
   renderSummary();
   renderSystemsPane();
@@ -1461,6 +2085,18 @@ function worryCardHTML(m) {
   );
 }
 
+function panelContextCardHTML(m, ctx) {
+  const notes = getContextNotesForMarker(m.code, ctx);
+  if (!notes.length) return "";
+  return (
+    `<div class="dossier-block"><div class="context-card"><h3 class="context-card-title">Panel context</h3>` +
+    `<p class="context-card-intro">Context you tagged for this panel. Helpful background for your GP — it does not replace reviewing flagged results.</p>` +
+    `<ul class="factor-list">${notes
+      .map((item) => `<li class="factor"><span class="factor-name">${esc(au(item.label))}</span><span>${esc(au(item.note))}</span></li>`)
+      .join("")}</ul></div></div>`
+  );
+}
+
 function overviewPanelHTML(m, meta) {
   const interp = m.interpretation || {};
   const parts = [];
@@ -1469,11 +2105,15 @@ function overviewPanelHTML(m, meta) {
     .join(" ");
   parts.push(`<div class="dossier-block"><p class="interpretation">${esc(reading || "No interpretation is available for this result.")}</p></div>`);
 
+  const ctxCardHtml = panelContextCardHTML(m, effectivePanelContext());
   const worryHtml = worryCardHTML(m);
   const flagged = REVIEW.has(sevOf(m));
 
-  // Elevate "Before you worry" ABOVE possible causes on flagged markers to defuse pre-analytical anxiety
-  if (flagged && worryHtml) parts.push(worryHtml);
+  // Elevate Panel context and "Before you worry" ABOVE possible causes on flagged markers
+  if (flagged) {
+    if (ctxCardHtml) parts.push(ctxCardHtml);
+    if (worryHtml) parts.push(worryHtml);
+  }
 
   if (interp.possible_factors?.length) {
     const heading = m.status === "optimal" ? "What may be supporting this" : "What this may mean";
@@ -1488,7 +2128,10 @@ function overviewPanelHTML(m, meta) {
     parts.push(`<div class="dossier-block"><h3 class="block-title">What it measures</h3><p class="prose">${esc(au(meta.what_it_measures))}</p></div>`);
   }
 
-  if (!flagged && worryHtml) parts.push(worryHtml);
+  if (!flagged) {
+    if (ctxCardHtml) parts.push(ctxCardHtml);
+    if (worryHtml) parts.push(worryHtml);
+  }
   return parts.join("");
 }
 
@@ -1749,27 +2392,37 @@ function fillSheet() {
   pill.dataset.status = sev;
   pill.textContent = PILL[sev];
 
-  const siVal = fmt(m.canonicalValue, meta.si.decimals);
-  const usVal = fmt(convertValue(m.code, m.canonicalValue, "si", "us", meta), meta.us.decimals);
+  const qPrefix = m.qualifier || "";
+  const siVal = `${qPrefix}${fmt(m.canonicalValue, meta.si.decimals)}`;
+  const usVal = `${qPrefix}${fmt(convertValue(m.code, m.canonicalValue, "si", "us", meta), meta.us.decimals)}`;
   $("#sheet-equiv").innerHTML =
     `<span data-units="si"><i>SI</i>${esc(siVal)} ${esc(prettyUnit(meta.si.unit))}</span>` +
     `<span data-units="us"><i>US</i>${esc(usVal)} ${esc(prettyUnit(meta.us.unit))}</span>`;
 
-  const delta = state.comparison?.hasComparison ? state.comparison.byCode[m.code] : null;
-  const spxOpts = { status: m.status };
-  if (delta && delta.direction !== "flat" && isNum(delta.prevValue)) {
-    spxOpts.previousValue = delta.prevValue;
-    spxOpts.previousStatus = delta.prevStatus;
+  const measuredEl = $("#sheet-measured");
+  const panelMeta = resolvePanelMeta();
+  if (measuredEl) {
+    measuredEl.textContent = panelMeta.measuredLine;
+    measuredEl.hidden = !panelMeta.measuredLine;
   }
+
+  const delta = state.comparison?.hasComparison ? state.comparison.byCode[m.code] : null;
+  const { spxOpts, unc } = buildSpectrumOpts(m, delta);
 
   const geom = computeSpectrumGeometry(m.displayBand, m.displayValue, spxOpts);
   const dec = m.displayDecimals ?? 1;
+  const varHtml = unc?.formattedErr
+    ? `<p class="sheet-variation">Single-test variation ${esc(unc.formattedErr)} (±${Math.round(unc.measureErrPct)}% est. biological &amp; lab range)</p>`
+    : unc?.label
+      ? `<p class="sheet-variation">${esc(unc.label)}</p>`
+      : "";
   $("#sheet-spectrum").innerHTML =
     renderSpectrumFlagHTML(geom, m.displayFormatted) +
     renderSpectrumSVG(m.displayBand, m.displayValue, { size: "lg", geometry: geom, ...spxOpts }) +
     renderSpectrumScaleHTML(geom, (v) => fmtTrim(v, dec)) +
     renderSpectrumLegendHTML(geom) +
-    renderSpectrumRangeSummaryHTML(geom, m.displayBand, (v) => fmtTrim(v, dec), prettyUnit(m.displayUnit), m.status);
+    renderSpectrumRangeSummaryHTML(geom, m.displayBand, (v) => fmtTrim(v, dec), prettyUnit(m.displayUnit), m.status) +
+    varHtml;
 
   // Longitudinal "Since baseline" block
   const deltaBox = $("#sheet-delta-box");
@@ -1780,13 +2433,35 @@ function fillSheet() {
       delta.transition === "new"
         ? `New in this panel`
         : `${delta.prevFormatted} → ${delta.currentFormatted}${unit ? ` ${unit}` : ""} · ${delta.displayDeltaText}${pctPart}`;
+    const rcvTag = delta.withinError
+      ? `<span class="delta-rcv-tag" data-kind="within_error">Within typical variation</span>`
+      : delta.variationLabel && delta.transition !== "new"
+        ? `<span class="delta-rcv-tag" data-kind="meaningful">${esc(delta.variationLabel)}</span>`
+        : "";
+    const threshTxt = delta.rcvThresholdText || (isNum(delta.rcvPct) ? `±${Math.round(delta.rcvPct)}%` : "");
+    let rcvDetail = "";
+    if (delta.acuteDeltaFlag && delta.acuteNote) {
+      rcvDetail = `<p class="sheet-delta-rcv">${esc(au(delta.acuteNote))}</p>`;
+    } else if (delta.withinError && threshTxt) {
+      rcvDetail = `<p class="sheet-delta-rcv">Within estimated single-draw variation (change needed to be meaningful: ${esc(threshTxt)}).</p>`;
+    } else if (delta.variationLabel === "Worsening out-of-range shift" && threshTxt) {
+      rcvDetail = `<p class="sheet-delta-rcv">Already out of range and moving further away from optimal — kept visible for review even below the two-draw variation threshold (${esc(threshTxt)}).</p>`;
+    } else if (delta.variationLabel === "Above typical variation" && threshTxt) {
+      rcvDetail = `<p class="sheet-delta-rcv">Exceeds estimated change needed to be meaningful (${esc(threshTxt)}).</p>`;
+    } else if (delta.variationLabel === "Absolute shift (zero baseline)") {
+      rcvDetail = `<p class="sheet-delta-rcv">Percentage reference-change threshold omitted when baseline is 0; evaluate absolute shift directly.</p>`;
+    } else if (delta.variationLabel === "Absolute shift (dropped to zero)") {
+      rcvDetail = `<p class="sheet-delta-rcv">Percentage reference-change threshold omitted when reading drops to 0; evaluate absolute shift directly.</p>`;
+    }
     deltaBox.hidden = false;
     deltaBox.innerHTML =
       `<div class="sheet-delta-top">` +
       `<span class="sheet-delta-label">Since ${esc(state.baselineLabel || "baseline")}</span>` +
       `<span class="sheet-delta-vals">${esc(valsLine)}</span>` +
       `</div>` +
-      `<p class="sheet-delta-summary">${esc(au(delta.summaryLine || ""))}</p>`;
+      (rcvTag ? `<div class="sheet-delta-meta">${rcvTag}</div>` : "") +
+      `<p class="sheet-delta-summary">${esc(au(delta.summaryLine || ""))}</p>` +
+      rcvDetail;
   } else {
     deltaBox.hidden = true;
     deltaBox.innerHTML = "";
@@ -2086,12 +2761,18 @@ function setSex(sex) {
   refreshManualHintsAndDots();
 }
 
+function syncMobDateField() {
+  const dateEl = $("#mob-profile-date");
+  if (dateEl) dateEl.value = state.input.dateByTab[state.input.tab] || "";
+}
+
 function syncProfileInputs() {
   for (const b of $$("#mob-profile-sex [role='radio']")) {
     b.setAttribute("aria-checked", String(b.dataset.sex === state.input.sex));
   }
   const ageEl = $("#mob-profile-age");
   if (ageEl) ageEl.value = state.input.age;
+  syncMobDateField();
   validateAge();
 }
 
@@ -2131,7 +2812,7 @@ function updateManualDot(code) {
   if (!dot) return;
   const canon = state.input.manualCanon[code];
   const meta = state.byCode[code];
-  if (!meta || !isNum(canon)) {
+  if (!meta || !isNum(canon) || Number(canon) < 0) {
     dot.dataset.status = "unknown";
     return;
   }
@@ -2267,17 +2948,35 @@ function renderPreviewInto(parse, els) {
 function renderUploadPreview(parse) {
   const wrap = $("#mob-upload-preview");
   if (!wrap) return;
+  const listEl = $("#mob-upload-list");
+  const countEl = $("#mob-upload-count");
+  const extrasEl = $("#mob-upload-extras");
   if (!parse || (!parse.detected?.length && !parse.unrecognizedDetailed?.length)) {
+    if (listEl) listEl.innerHTML = "";
+    if (countEl) countEl.textContent = "0";
+    if (extrasEl) extrasEl.innerHTML = "";
     wrap.hidden = true;
     return;
   }
   wrap.hidden = false;
   renderPreviewInto(parse, {
-    listEl: $("#mob-upload-list"),
-    countEl: $("#mob-upload-count"),
+    listEl,
+    countEl,
     emptyEl: null,
-    extrasEl: $("#mob-upload-extras"),
+    extrasEl,
   });
+}
+
+function mergeIntoMobManual(values, qualifiers = null) {
+  for (const [code, v] of Object.entries(values || {})) {
+    if (state.byCode[code] && isNum(v) && Number(v) >= 0) {
+      state.input.manualCanon[code] = Number(v);
+      const q = qualifiers?.[code];
+      if (q === ">" || q === ">=" || q === "<" || q === "<=") state.input.manualQualifiers[code] = q;
+      else delete state.input.manualQualifiers[code];
+    }
+  }
+  refreshManualUnits();
 }
 
 async function handleUploadedFile(file) {
@@ -2287,16 +2986,27 @@ async function handleUploadedFile(file) {
     setStatus(statusEl, "File exceeds 2 MB limit. Upload a plain CSV, TSV, TXT, or JSON lab file.", "error");
     return;
   }
+  const uEpoch = ++state.uploadEpoch;
+  const lEpoch = state.lockEpoch;
   try {
     const text = await file.text();
+    if (uEpoch !== state.uploadEpoch || lEpoch !== state.lockEpoch) return;
     const parse = parseLabInputText(text, state.knowledge);
-    state.input.upload = { parse, name: file.name };
+    const inferred = normalizeIsoDate(extractCollectionDate(text));
+    state.input.upload = { parse, name: file.name, detectedDate: inferred };
+    if (inferred) {
+      state.input.dateByTab.upload = inferred;
+      state.input.manualDateByTab.upload = false;
+    } else if (!state.input.manualDateByTab.upload) {
+      state.input.dateByTab.upload = "";
+    }
+    syncMobDateField();
     setStatus(statusEl, `${file.name} · ${parse.detected.length} ${plural(parse.detected.length, "marker")} read`, parse.detected.length ? "ok" : "error");
     renderUploadPreview(parse);
-    Object.assign(state.input.manualCanon, parse.values);
-    refreshManualUnits();
+    mergeIntoMobManual(parse.values, parse.qualifiers);
     updateApplyState();
   } catch (_) {
+    if (uEpoch !== state.uploadEpoch || lEpoch !== state.lockEpoch) return;
     setStatus(statusEl, "Could not read that file. Please try another CSV or JSON export.", "error");
   }
 }
@@ -2365,8 +3075,37 @@ function wire() {
 
   $("#mob-compare-toggle").addEventListener("click", () => {
     state.compare = !state.compare;
+    if (!state.compare && state.filter === "changed") state.filter = "all";
     haptic(8);
     render();
+  });
+
+  // Context & focus disclosure controls
+  $("#mob-goal-chips")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-goal-id]");
+    if (!btn) return;
+    haptic(6);
+    setPanelContext({ goal: btn.dataset.goalId });
+  });
+  $("#mob-event-chips")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-event-id]");
+    if (!btn) return;
+    const id = btn.dataset.eventId;
+    const cur = getPanelContext();
+    const next = cur.events.includes(id) ? cur.events.filter((x) => x !== id) : [...cur.events, id];
+    haptic(6);
+    setPanelContext({ events: next });
+  });
+  $("#mob-cycle-phase")?.addEventListener("change", (e) => {
+    haptic(6);
+    setPanelContext({ cyclePhase: e.target.value });
+  });
+  $("#mob-context-note")?.addEventListener("input", (e) => {
+    setPanelContext({ note: e.target.value }, { preserveInput: true });
+  });
+  $("#mob-context-clear")?.addEventListener("click", () => {
+    haptic(8);
+    setPanelContext({ events: [], cyclePhase: "none", goal: "all", note: "" });
   });
 
   // Tappable tallies -> jump straight to filtered Markers pane
@@ -2419,7 +3158,7 @@ function wire() {
 
   $("#mob-filter").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-filter]");
-    if (b) {
+    if (b && !b.hidden) {
       state.filter = b.dataset.filter;
       applyFilters();
     }
@@ -2505,6 +3244,7 @@ function wire() {
     state.input.tab = b.dataset.tab;
     for (const t of $$("#mob-input-tabs button[data-tab]")) t.setAttribute("aria-selected", String(t === b));
     for (const p of $$("#pane-add .input-panel")) p.hidden = p.dataset.panel !== state.input.tab;
+    syncMobDateField();
     updateApplyState();
   });
 
@@ -2541,18 +3281,26 @@ function wire() {
 
   $("#mob-load-sample-csv").addEventListener("click", async () => {
     const statusEl = $("#mob-upload-status");
+    const uEpoch = ++state.uploadEpoch;
+    const lEpoch = state.lockEpoch;
     setStatus(statusEl, "Loading sample CSV…", null);
     try {
       const res = await fetch("../assets/samples/blood_panel_sample.csv", { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const parse = parseLabInputText(await res.text(), state.knowledge);
-      state.input.upload = { parse, name: "blood_panel_sample.csv" };
+      const text = await res.text();
+      if (uEpoch !== state.uploadEpoch || lEpoch !== state.lockEpoch) return;
+      const parse = parseLabInputText(text, state.knowledge);
+      const inferred = normalizeIsoDate(extractCollectionDate(text));
+      state.input.upload = { parse, name: "blood_panel_sample.csv", detectedDate: inferred };
+      state.input.dateByTab.upload = inferred || "";
+      state.input.manualDateByTab.upload = false;
+      syncMobDateField();
       setStatus(statusEl, `Sample loaded · ${parse.detected.length} markers`, "ok");
       renderUploadPreview(parse);
-      Object.assign(state.input.manualCanon, parse.values);
-      refreshManualUnits();
+      mergeIntoMobManual(parse.values, parse.qualifiers);
       updateApplyState();
     } catch (_) {
+      if (uEpoch !== state.uploadEpoch || lEpoch !== state.lockEpoch) return;
       setStatus(statusEl, "Could not load sample CSV. Try uploading a local file instead.", "error");
     }
   });
@@ -2561,16 +3309,25 @@ function wire() {
     const txt = $("#mob-paste-text").value;
     if (!txt.trim()) {
       state.input.paste = null;
+      if (!state.input.manualDateByTab.paste) state.input.dateByTab.paste = "";
+      syncMobDateField();
       renderPreviewInto(null, pastePreviewEls());
       setStatus($("#mob-paste-status"), "", null);
       return updateApplyState();
     }
     const parse = parseLabInputText(txt, state.knowledge);
-    state.input.paste = { parse };
+    const inferred = normalizeIsoDate(extractCollectionDate(txt));
+    state.input.paste = { parse, detectedDate: inferred };
+    if (inferred) {
+      state.input.dateByTab.paste = inferred;
+      state.input.manualDateByTab.paste = false;
+    } else if (!state.input.manualDateByTab.paste) {
+      state.input.dateByTab.paste = "";
+    }
+    syncMobDateField();
     renderPreviewInto(parse, pastePreviewEls());
     setStatus($("#mob-paste-status"), `${parse.detected.length} ${plural(parse.detected.length, "marker")} recognised`, parse.detected.length ? "ok" : "error");
-    Object.assign(state.input.manualCanon, parse.values);
-    refreshManualUnits();
+    mergeIntoMobManual(parse.values, parse.qualifiers);
     updateApplyState();
   };
   $("#mob-paste-text").addEventListener("input", handlePaste);
@@ -2581,8 +3338,10 @@ function wire() {
       setStatus(statusEl, "Clipboard reading is unavailable here — tap the box and paste manually.", "error");
       return;
     }
+    const lEpoch = state.lockEpoch;
     try {
       const text = await navigator.clipboard.readText();
+      if (lEpoch !== state.lockEpoch) return;
       if (!text.trim()) {
         setStatus(statusEl, "Clipboard is empty.", "error");
         return;
@@ -2591,6 +3350,7 @@ function wire() {
       handlePaste();
       haptic(8);
     } catch (_) {
+      if (lEpoch !== state.lockEpoch) return;
       setStatus(statusEl, "Clipboard permission denied — tap the box and paste manually.", "error");
     }
   });
@@ -2608,6 +3368,14 @@ function wire() {
     state.input.age = e.target.value;
     updateApplyState();
   });
+  const mobDateEl = $("#mob-profile-date");
+  const onMobDateChange = (e) => {
+    const val = normalizeIsoDate(e.target.value);
+    state.input.dateByTab[state.input.tab] = val;
+    state.input.manualDateByTab[state.input.tab] = Boolean(val);
+  };
+  mobDateEl?.addEventListener("input", onMobDateChange);
+  mobDateEl?.addEventListener("change", onMobDateChange);
   $("#mob-manual-filter").addEventListener("input", (e) => {
     state.manualSearch = e.target.value;
     filterManualFields();
@@ -2619,6 +3387,7 @@ function wire() {
     const raw = inp.value.trim();
     if (raw === "" || !Number.isFinite(Number(raw)) || Number(raw) < 0) delete state.input.manualCanon[code];
     else state.input.manualCanon[code] = convertValue(code, Number(raw), state.units, "si", state.byCode[code]);
+    delete state.input.manualQualifiers[code];
     updateManualDot(code);
     updateApplyState();
   });
@@ -2629,25 +3398,102 @@ function wire() {
     const ageCheck = validateAge();
     if (!ageCheck.valid) return;
 
-    const saveBase = $("#mob-save-baseline")?.checked && state.userPanel?.values && Object.keys(state.userPanel.values).length > 0;
+    const sourceLabel =
+      state.input.tab === "upload"
+        ? /\.json$/i.test(state.input.upload?.name || "")
+          ? "JSON upload"
+          : "CSV upload"
+        : state.input.tab === "paste"
+          ? "Pasted report"
+          : "Manual entry";
+    const drawDate = normalizeIsoDate(state.input.dateByTab[state.input.tab] || "");
+    const manualQuals = {};
+    for (const [k, q] of Object.entries(state.input.manualQualifiers || {})) {
+      if (vals[k] !== undefined && (q === ">" || q === ">=" || q === "<" || q === "<=")) manualQuals[k] = q;
+    }
+    const sourceQualifiers =
+      state.input.tab === "upload"
+        ? { ...(state.input.upload?.parse?.qualifiers || {}) }
+        : state.input.tab === "paste"
+          ? { ...(state.input.paste?.parse?.qualifiers || {}) }
+          : manualQuals;
+    const incomingPanel = {
+      drawId: makeDrawId(),
+      values: { ...vals },
+      profile: {
+        sex: state.input.sex,
+        age: ageCheck.value,
+        drawDate,
+        source: sourceLabel,
+        context: "",
+        ...(Object.keys(sourceQualifiers).length ? { qualifiers: sourceQualifiers } : {}),
+      },
+    };
+
+    const hasExisting = Boolean(state.userPanel?.values && Object.keys(state.userPanel.values).length > 0);
+    const saveBase = Boolean($("#mob-save-baseline")?.checked && hasExisting);
     if (saveBase) {
-      const prevLabel = state.userSnapshotId && PERSONAL_SNAPSHOTS?.[state.userSnapshotId]
-        ? shortSnapshotLabel(PERSONAL_SNAPSHOTS[state.userSnapshotId], state.userSnapshotId)
-        : state.userPanel.profile?.context || "previous panel";
+      const existingMeta = resolvePanelMeta({
+        id: "user",
+        values: state.userPanel.values,
+        profile: state.userPanel.profile || {},
+        context: state.userPanel.profile?.context || "Your results",
+      });
+      const existingDate = normalizeIsoDate(existingMeta.date || state.userPanel.profile?.drawDate || "");
+      const prevLabel =
+        state.userSnapshotId && PERSONAL_SNAPSHOTS?.[state.userSnapshotId]
+          ? shortSnapshotLabel(PERSONAL_SNAPSHOTS[state.userSnapshotId], state.userSnapshotId)
+          : existingDate
+            ? formatBriefDate(existingDate)
+            : state.userPanel.profile?.context || "Previous panel";
+
+      // Chronological safeguard: if incoming draw has an EARLIER confirmed date than the current draw,
+      // store it as a backfilled baseline so deltas ALWAYS compare newer vs older.
+      if (drawDate && existingDate && drawDate < existingDate) {
+        const olderLabel = formatBriefDate(drawDate);
+        const newerLabel = formatBriefDate(existingDate);
+        state.userBaseline = {
+          values: { ...incomingPanel.values },
+          profile: { ...incomingPanel.profile },
+          label: olderLabel,
+          backfillNote: `Backfilled ${olderLabel} as earlier baseline · comparing ${newerLabel} against ${olderLabel}.`,
+        };
+        state.userSnapshotId = null;
+        state.userPanel = {
+          drawId: state.userPanel.drawId || makeDrawId(),
+          values: { ...state.userPanel.values },
+          profile: { ...state.userPanel.profile, drawDate: existingDate },
+        };
+        store("session", SS_USER_BASELINE, JSON.stringify(state.userBaseline));
+        store("session", SS_USER, JSON.stringify(state.userPanel));
+        state.compare = true;
+        state.input.dateByTab[state.input.tab] = "";
+        state.input.manualDateByTab[state.input.tab] = false;
+        syncMobDateField();
+        haptic(10);
+        buildPersonaChips();
+        selectPersona("user");
+        setPane("summary", { scrollTop: 0 });
+        return;
+      }
+
       state.userBaseline = {
         values: { ...state.userPanel.values },
-        profile: { ...(state.userPanel.profile || {}) },
+        profile: { ...(state.userPanel.profile || {}), ...(existingDate ? { drawDate: existingDate } : {}) },
         label: prevLabel,
       };
       store("session", SS_USER_BASELINE, JSON.stringify(state.userBaseline));
       state.compare = true;
+    } else {
+      state.userBaseline = null;
+      store("session", SS_USER_BASELINE, null);
     }
 
     state.userSnapshotId = null;
-    state.userPanel = {
-      values: { ...vals },
-      profile: { sex: state.input.sex, age: ageCheck.value, context: "Entered panel" },
-    };
+    state.userPanel = incomingPanel;
+    state.input.dateByTab[state.input.tab] = "";
+    state.input.manualDateByTab[state.input.tab] = false;
+    syncMobDateField();
     store("session", SS_USER, JSON.stringify(state.userPanel));
     haptic(10);
     buildPersonaChips();
@@ -2770,6 +3616,7 @@ async function boot() {
   else state.personaId = firstSample;
 
   buildPersonaChips();
+  buildContextControls();
   buildManualFields();
   render();
   updateApplyState();
