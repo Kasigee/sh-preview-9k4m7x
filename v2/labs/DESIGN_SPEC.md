@@ -17,6 +17,14 @@ Contents: 1 Direction · 2 Files and head · 3 Tokens · 4 Vocabulary · 5 Page 
 
 ## 1. Direction
 
+**Desktop web app, December 2026.** Kas chose the look of Pete's Genesis app prototype for the web app.
+`css/genesis.css`, loaded by `labs/index.html` only, layers it over this spec. From 1200 px wide the topbar is
+a 236 px ink sidebar (brand, Enter Labs, section links, Doctor Brief, 3D Atlas, account, units, theme). From
+641 px the synthesis band and each section sit on white 16 px cards. Headings are Jost 300 to 500; text and
+numbers are Inter with tabular figures. Both are vendored in `fonts/` with their OFL licences. Colour, status
+glyphs, the spectrum track and every other rule below still apply. The phone app (`labs-mobile/`) keeps this
+spec as written.
+
 A Swiss medical monograph, not a dashboard. Porcelain paper, deep ink, hairline rules, one
 restrained teal. The page is a ruled document: sections are separated by rules and whitespace,
 tables are ruled ribbons, and only three things sit on a white "surface": pattern cards, the
@@ -49,7 +57,7 @@ v2/app/labs/
 `labs.css` starts with `@import url("../fonts/fonts.css")`, which resolves to
 `labs/fonts/fonts.css`, whose own `url("geist-…woff2")` paths resolve inside `labs/fonts/`.
 Verified loading: Geist 400/500/600 and Geist Mono 400/500 (700 is available but unused).
-Do not add any other `@font-face` or web font. The preload line below is optional.
+Do not add any other `@font-face` or web font (the one exception is Jost and Inter in `css/genesis.css`, see section 1). The preload line below is optional.
 
 ```html
 <!DOCTYPE html>

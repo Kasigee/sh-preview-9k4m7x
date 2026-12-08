@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="../labs/fonts/fonts.css">
   <script>try { const t = localStorage.getItem('thp-v2-theme'); if (t) document.documentElement.dataset.theme = t; const u = localStorage.getItem('thp-labs-units'); if (u === 'us' || u === 'si') document.documentElement.dataset.units = u; const isDark = t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = isDark ? '#101312' : '#f6f7f5'; } catch (_) {}</script>
   <link rel="stylesheet" href="./css/labs_mobile.css">
+  <link rel="stylesheet" href="../labs/css/insights.css">
 </head>
 <body>
 <div class="stage">
@@ -57,6 +58,7 @@
       </div>
       <div class="head-actions">
         <button type="button" class="pill-btn" id="mob-unit-toggle" aria-label="Toggle SI or US units"><span class="pill-face">SI</span></button>
+        <button type="button" class="icon-btn account-btn" id="mob-account-btn" aria-label="Devices: connect a watch"></button>
         <button type="button" class="icon-btn" id="mob-theme-toggle" aria-label="Switch theme">
           <svg class="icon icon-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.5A5.5 5.5 0 0 1 6.5 2.5a5.5 5.5 0 1 0 7 7Z"/></svg>
           <svg class="icon icon-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg>
@@ -157,6 +159,8 @@
           </div>
           <div class="review-list" id="mob-review-list"></div>
         </div>
+
+        <div class="mob-section" id="mob-insights" aria-label="Ages and watch data" hidden></div>
 
         <div class="mob-section" id="mob-patterns-section">
           <div class="mob-sec-head">

@@ -39,6 +39,9 @@ import {
   renderChangeBreakdownBarSVG,
   renderSystemsConstellationSVG,
 } from "./blood_viz.js";
+import { mountInsights } from "./insights_ui.js";
+
+let insights = null; // account, watches and ages; mounted in boot()
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 
@@ -761,7 +764,8 @@ function syncBriefBadge() {
   const btn = $("#open-brief");
   if (!btn) return;
   const n = getPinnedQuestions().length;
-  btn.innerHTML = n > 0 ? `Doctor Brief<span class="count">${n}<span class="sr-only"> pinned</span></span>` : "Doctor Brief";
+  const icon = btn.querySelector(".side-ico")?.outerHTML || ""; // the sidebar icon from index.html
+  btn.innerHTML = icon + (n > 0 ? `Doctor Brief<span class="count">${n}<span class="sr-only"> pinned</span></span>` : "Doctor Brief");
 }
 
 // ─── Panel context & goal focus helpers ─────────────────────────────────────
@@ -935,6 +939,7 @@ function render() {
   renderCritical();
   renderTriageStrip();
   renderSystems();
+  renderInsights(panel, panelCtx);
   renderPatterns();
   renderIndices();
   renderSortControls();
@@ -952,6 +957,17 @@ function render() {
       closeDrawer();
     }
   }
+}
+
+function renderInsights(panel, ctx) {
+  const meta = getActivePanelMeta(panel);
+  insights?.renderSection($("#insights"), {
+    isUser: panel.id === "user",
+    panel,
+    key: currentPanelKey(),
+    drawDate: meta.dateHint ? "" : meta.drawDate, // a month guessed from a label is too loose for the 3-day window
+    events: ctx.events,
+  });
 }
 
 // ─── Synthesis band ─────────────────────────────────────────────────────────
@@ -3134,10 +3150,12 @@ function purgePersonalSessionContext() {
       if (changed) store("session", "gbi-brief-notes", JSON.stringify(mobNotes));
     }
   } catch (_) {}
+  insights?.purge();
 }
 
-function lockPersonalPanel() {
-  if (!ENCRYPTED_PERSONAL_SNAPSHOTS) return;
+// force: signing out clears the personal panel even when no encrypted snapshots ship.
+function lockPersonalPanel(force = false) {
+  if (!ENCRYPTED_PERSONAL_SNAPSHOTS && !force) return;
   state.lockEpoch += 1;
   state.uploadEpoch += 1;
   PERSONAL_SNAPSHOTS = null;
@@ -3699,6 +3717,16 @@ async function boot() {
   syncUnitButtons();
   initTheme();
   wire();
+  insights = mountInsights({
+    accountButton: $("#account-btn"),
+    onDataChange: () => state.knowledge && render(),
+    onSignOut: () => state.knowledge && lockPersonalPanel(true),
+    addContextEvent: (id) => {
+      const ctx = getPanelContext();
+      savePanelContext({ ...ctx, events: [...ctx.events, id] });
+      render();
+    },
+  });
 
   try {
     const res = await fetch("./data/blood_knowledge.json");

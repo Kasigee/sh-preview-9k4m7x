@@ -36,6 +36,9 @@ import {
   renderSystemsConstellationSVG,
   renderChangeBreakdownBarSVG,
 } from "../../labs/js/blood_viz.js";
+import { mountInsights } from "../../labs/js/insights_ui.js";
+
+let insights = null; // account, watches and ages; mounted in boot()
 
 const LS_THEME = "thp-v2-theme";
 const LS_UNITS = "thp-labs-units";
@@ -609,10 +612,12 @@ function purgePersonalSessionContext() {
       }
     } catch (_) {}
   }
+  insights?.purge();
 }
 
-function lockPersonalPanel() {
-  if (!ENCRYPTED_PERSONAL_SNAPSHOTS) return;
+// force: signing out clears the personal panel even when no encrypted snapshots ship.
+function lockPersonalPanel(force = false) {
+  if (!ENCRYPTED_PERSONAL_SNAPSHOTS && !force) return;
   state.lockEpoch += 1;
   state.uploadEpoch += 1;
   PERSONAL_SNAPSHOTS = null;
@@ -908,7 +913,7 @@ function resolvePanelMeta(panel = currentPanel()) {
       snap?.profile?.source ||
       (snap ? "Saved snapshot" : "Local entry");
     const measuredLine = ["Measured", recency, source].filter(Boolean).join(" · ");
-    return { date, recency, source, measuredLine };
+    return { date, recency, source, measuredLine, inferred: !rawDate };
   }
   const rawDate = normalizeIsoDate(prof.drawDate || prof.date || "");
   const source = prof.source || "Sample profile";
@@ -2031,6 +2036,14 @@ function render() {
   syncContextUI();
   renderHeaderAndBar(panel, baseline);
   renderSummary();
+  const meta = resolvePanelMeta(panel);
+  insights?.renderSection($("#mob-insights"), {
+    isUser: panel.id === "user",
+    panel,
+    key: currentPanelKey(),
+    drawDate: meta.inferred ? "" : meta.date, // a month guessed from a label is too loose for the 3-day window
+    events: panelCtx.events,
+  });
   renderSystemsPane();
   renderMarkersPane();
   syncGpNoteInput();
@@ -3039,7 +3052,7 @@ function wire() {
   $("#notes-theme-btn")?.addEventListener("click", toggleTheme);
   $("#mob-unit-toggle").addEventListener("click", () => setUnits(state.units === "si" ? "us" : "si"));
   $("#notes-unit-btn")?.addEventListener("click", () => setUnits(state.units === "si" ? "us" : "si"));
-  $("#mob-lock-btn").addEventListener("click", lockPersonalPanel);
+  $("#mob-lock-btn").addEventListener("click", () => lockPersonalPanel());
 
   $("#mob-tabbar").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-pane]");
@@ -3594,6 +3607,12 @@ async function boot() {
   state.units = savedU === "us" ? "us" : document.documentElement.dataset.units === "us" ? "us" : "si";
   syncUnitUI();
   wire();
+  insights = mountInsights({
+    accountButton: $("#mob-account-btn"),
+    onDataChange: () => state.knowledge && render(),
+    onSignOut: () => state.knowledge && lockPersonalPanel(true),
+    addContextEvent: (id) => setPanelContext({ events: [...getPanelContext().events, id] }),
+  });
 
   try {
     const res = await fetch("../labs/data/blood_knowledge.json");

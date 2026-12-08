@@ -9,10 +9,12 @@
   <title>Genesis Blood Intelligence</title>
   <link rel="icon" type="image/png" sizes="32x32" href="../assets/brand/favicon-32.png">
   <link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png">
-  <link rel="preload" href="./fonts/geist-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <!-- before the stylesheet, so there is no theme flash. Same key as the 3D Atlas (js/main.js). -->
   <script>try { const t = localStorage.getItem('thp-v2-theme'); if (t) document.documentElement.dataset.theme = t; const dark = t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', dark ? '#0e1317' : '#f6f7f5'); const u = localStorage.getItem('thp-labs-units'); if (u === 'us' || u === 'si') document.documentElement.dataset.units = u; } catch (_) {}</script>
   <link rel="stylesheet" href="./css/labs.css">
+  <link rel="stylesheet" href="./css/insights.css">
+  <link rel="stylesheet" href="./css/genesis.css">
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to results</a>
@@ -24,15 +26,24 @@
       <img class="brand-wordmark brand-wordmark-dark" src="../assets/brand/logo-wordmark-dark.png" width="578" height="87" alt="Genesis">
       <span class="brand-label">Blood Intelligence</span>
     </a>
+    <!-- wide screens only: genesis.css turns the topbar into the ink sidebar -->
+    <nav class="side-nav" aria-label="Sections">
+      <a href="#synthesis"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg><span>Overview</span></a>
+      <a href="#insights"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8.5h3l1.75-4.5 3.5 8 1.75-3.5h3"/></svg><span>Ages and watch</span></a>
+      <a href="#patterns"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.75" cy="4" r="1.75"/><circle cx="12.25" cy="5" r="1.75"/><circle cx="7" cy="12.25" r="1.75"/><path d="M5.5 4.2l5 .6M4.5 5.6l1.8 4.9M11.2 6.4 8.1 10.8"/></svg><span>Patterns</span></a>
+      <a href="#markers"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h7.5M6 8h7.5M6 12h7.5M2.5 4h.01M2.5 8h.01M2.5 12h.01"/></svg><span>Every marker</span></a>
+    </nav>
     <div class="topbar-actions">
       <div class="segmented" id="unit-toggle" role="group" aria-label="Unit system">
         <button type="button" data-units="si" aria-pressed="true">SI<span class="seg-detail"> · AU/UK</span></button>
         <button type="button" data-units="us" aria-pressed="false">US</button>
       </div>
-      <a class="link-quiet" id="atlas-link" href="../">3D Atlas</a>
-      <button type="button" class="btn" id="open-brief">Doctor Brief</button>
+      <a class="link-quiet" id="atlas-link" href="../"><svg class="icon side-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.75 13.5 4.75v6.5L8 14.25l-5.5-3v-6.5z"/><path d="M2.5 4.75 8 7.75l5.5-3M8 7.75v6.5"/></svg>3D Atlas</a>
+      <button type="button" class="btn" id="open-brief"><svg class="icon side-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.75h5.5l3 3v9.5H4z"/><path d="M9.5 1.75v3h3M6.25 8.25h4M6.25 11h4"/></svg>Doctor Brief</button>
       <!-- one wrapping span: .btn is a flex row and would space bare text nodes apart -->
       <button type="button" class="btn btn-primary" id="open-input"><span>Enter<span class="btn-detail"> / Upload</span> Labs</span></button>
+      <!-- painted by insights_ui.js: Sign in / Devices, or the signed-in name -->
+      <button type="button" class="btn account-btn" id="account-btn" aria-label="Devices: connect a watch"><span class="account-label">Devices</span></button>
       <button type="button" class="icon-btn" id="theme-toggle" aria-label="Switch to dark theme">
         <svg class="icon icon-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.5A5.5 5.5 0 0 1 6.5 2.5a5.5 5.5 0 1 0 7 7Z"/></svg>
         <svg class="icon icon-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg>
@@ -125,6 +136,9 @@
 
     <nav class="systems-strip" id="systems-strip" aria-label="Body systems"></nav>
   </section>
+
+  <!-- 2b. Ages and Your watch (own panel only; insights_ui.js) -->
+  <section class="section section-insights" id="insights" aria-label="Ages and watch data" hidden></section>
 
   <!-- 3. Patterns and derived indices -->
   <section class="section section-patterns" id="patterns" aria-labelledby="patterns-title">
@@ -343,5 +357,23 @@
 </dialog>
 
 <script type="module" src="./js/blood_app.js"></script>
+<script>
+  // Sidebar: hide links to hidden sections and mark the one being read.
+  (() => {
+    const links = [...document.querySelectorAll(".side-nav a")];
+    const sync = () => {
+      let current = null;
+      for (const a of links) {
+        const t = document.querySelector(a.getAttribute("href"));
+        a.hidden = !t || t.hidden;
+        if (!a.hidden && (!current || t.getBoundingClientRect().top < innerHeight * 0.3)) current = a;
+      }
+      for (const a of links) a === current ? a.setAttribute("aria-current", "location") : a.removeAttribute("aria-current");
+    };
+    addEventListener("scroll", sync, { passive: true });
+    new MutationObserver(sync).observe(document.getElementById("main"), { subtree: true, attributes: true, attributeFilter: ["hidden"] });
+    sync();
+  })();
+</script>
 </body>
 </html>
