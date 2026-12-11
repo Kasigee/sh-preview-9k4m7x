@@ -40,8 +40,15 @@ import {
   renderSystemsConstellationSVG,
 } from "./blood_viz.js";
 import { mountInsights } from "./insights_ui.js";
+import {
+  mountOnboarding,
+  loadOtherTests,
+  formatOtherTestChips,
+  computeTestsDueSummary,
+} from "./onboarding.js";
 
 let insights = null; // account, watches and ages; mounted in boot()
+let onboarding = null; // Craig's guided onboarding & validated other tests; mounted in boot()
 
 // ─── Constants ──────────────────────────────────────────────────────────────
 
@@ -1077,18 +1084,62 @@ function generateHeadline() {
 
 function renderSynthesis() {
   const sc = state.report.summaryCounts;
+  const panel = currentPanel();
+  const meta = getActivePanelMeta(panel);
+  const kickerEl = $("#desk-hero-kicker");
+  if (kickerEl) {
+    const labelPart = meta.drawDate
+      ? `YOUR ${meta.briefDate.toUpperCase()} REPORT`
+      : panel.id === "user"
+        ? "YOUR PANEL"
+        : (panel.title || panel.id || "SAMPLE PANEL").toUpperCase();
+    kickerEl.textContent = `${labelPart} · ${sc.total} ${plural(sc.total, "RESULT").toUpperCase()}`;
+  }
+
   $("#synthesis-headline").textContent = generateHeadline();
   const tallies = [];
-  if (sc.optimal) tallies.push(["optimal", sc.optimal, "balanced", "optimal"]);
-  if (sc.watch) tallies.push(["watch", sc.watch, "worth watching", "attention"]);
-  if (sc.attention) tallies.push(["attention", sc.attention, "flagged for clinician review", "attention"]);
-  if (sc.critical) tallies.push(["critical", sc.critical, sc.critical === 1 ? "needs prompt review" : "need prompt review", "attention"]);
+  if (sc.optimal) tallies.push(["optimal", sc.optimal, "in range", "optimal"]);
+  if (sc.watch) tallies.push(["watch", sc.watch, "to watch", "attention"]);
+  if (sc.attention) tallies.push(["attention", sc.attention, "to discuss", "attention"]);
+  if (sc.critical) tallies.push(["critical", sc.critical, sc.critical === 1 ? "prompt review" : "prompt review", "attention"]);
   $("#synthesis-line").innerHTML = tallies
     .map(
       ([s, n, t, filter]) =>
-        `<button type="button" class="tally tally-btn" data-status="${s}" data-tally-filter="${filter}"><b>${n}</b> ${esc(t)}</button>`
+        `<button type="button" class="tally tally-btn cg-hero-pill" data-status="${s}" data-tally-filter="${filter}"><span class="cg-pill-dot" aria-hidden="true"></span><b>${n}</b> ${esc(t)}</button>`
     )
     .join("");
+
+  const toRaise = (sc.critical || 0) + (sc.attention || 0) + (sc.watch || 0);
+  const bNum = $("#desk-kpi-brief-num");
+  const bDesc = $("#desk-kpi-brief-desc");
+  if (bNum) bNum.textContent = String(toRaise);
+  if (bDesc) {
+    bDesc.textContent = toRaise
+      ? `${plural(toRaise, "result")} to raise. Brief is ready.`
+      : "All balanced. One-page brief is ready.";
+  }
+
+  const otherTests = loadOtherTests();
+  const due = computeTestsDueSummary({ drawDate: meta.drawDate || "", otherTests });
+  const tNum = $("#desk-kpi-tests-num");
+  const tDesc = $("#desk-kpi-tests-desc");
+  if (tNum) tNum.textContent = String(due.count);
+  if (tDesc) tDesc.textContent = due.detail;
+
+  const chips = formatOtherTestChips(otherTests);
+  const chipsEl = $("#desk-other-tests-chips");
+  const subEl = $("#desk-other-tests-sub");
+  if (chipsEl && subEl) {
+    if (chips.length) {
+      subEl.textContent = "Click to update blood pressure, VO₂max, grip, waist or DXA";
+      chipsEl.innerHTML = chips.map((c) => `<span class="cg-other-chip">${esc(c)}</span>`).join("");
+      chipsEl.hidden = false;
+    } else {
+      subEl.textContent = "Blood pressure, VO₂max, grip, waist or DXA";
+      chipsEl.innerHTML = "";
+      chipsEl.hidden = true;
+    }
+  }
 }
 
 function markerChip(code) {
@@ -3151,6 +3202,7 @@ function purgePersonalSessionContext() {
     }
   } catch (_) {}
   insights?.purge();
+  onboarding?.purge();
 }
 
 // force: signing out clears the personal panel even when no encrypted snapshots ship.
@@ -3481,6 +3533,18 @@ function wire() {
   });
 
   // Input modal
+  $("#open-onboarding")?.addEventListener("click", () => onboarding?.open(0));
+  $("#desk-hero-all-btn")?.addEventListener("click", () => {
+    resetFilters();
+    $("#markers")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  $("#desk-kpi-brief")?.addEventListener("click", () => {
+    rebuildBrief();
+    const dlg = $("#brief-modal");
+    if (dlg && !dlg.open) dlg.showModal();
+  });
+  $("#desk-kpi-tests")?.addEventListener("click", () => onboarding?.openOtherTests());
+  $("#desk-other-tests-card")?.addEventListener("click", () => onboarding?.openOtherTests());
   $("#open-input").addEventListener("click", () => openInput());
   initTabs($("#input-tabs"), (tab) => {
     if (pasteDebounceTimer) parsePaste();
@@ -3760,7 +3824,85 @@ async function boot() {
   buildManualFields();
   render();
 
+  onboarding = mountOnboarding({
+    contained: false,
+    getKnowledge: () => state.knowledge,
+    getProfile: () => currentPanel()?.profile || {},
+    getUnits: () => state.units,
+    onApplyResults: ({ values, qualifiers = {}, drawDate = "", sex = "female", age = null, source = "Pasted report", goal = null }) => {
+      const cleanDate = validIsoDate(drawDate);
+      const incomingPanel = {
+        drawId: makeDrawId(),
+        values: { ...values },
+        profile: {
+          sex: sex === "male" ? "male" : "female",
+          age,
+          context: "",
+          drawDate: cleanDate,
+          source,
+          ...(Object.keys(qualifiers).length ? { qualifiers: { ...qualifiers } } : {}),
+        },
+        snapshotId: null,
+      };
+      if (state.userPanel?.values && Object.keys(state.userPanel.values).length > 0) {
+        const existingMeta = getActivePanelMeta({ id: "user", values: state.userPanel.values, profile: state.userPanel.profile || {} });
+        const existingDate = validIsoDate(existingMeta.drawDate || state.userPanel.profile?.drawDate || "");
+        if (cleanDate && existingDate && cleanDate < existingDate) {
+          const olderLabel = formatBriefDate(cleanDate);
+          const newerLabel = formatBriefDate(existingDate);
+          state.userBaseline = {
+            label: olderLabel,
+            values: { ...incomingPanel.values },
+            profile: { ...incomingPanel.profile },
+            backfillNote: `Backfilled ${olderLabel} as earlier baseline · comparing ${newerLabel} against ${olderLabel}.`,
+          };
+          store("session", SS_USER_BASELINE, JSON.stringify(state.userBaseline));
+          state.compare = true;
+          selectPersona("user");
+          if (goal && VALID_GOAL_IDS.has(goal)) {
+            savePanelContext({ ...getPanelContext(), goal });
+            render();
+          }
+          return;
+        }
+        state.userBaseline = {
+          label: existingDate ? formatBriefDate(existingDate) : "Previous panel",
+          values: { ...state.userPanel.values },
+          profile: { ...(state.userPanel.profile || {}), ...(existingDate ? { drawDate: existingDate } : {}) },
+        };
+        store("session", SS_USER_BASELINE, JSON.stringify(state.userBaseline));
+        state.compare = true;
+      }
+      state.userSnapshotId = null;
+      state.userPanel = incomingPanel;
+      store("session", SS_USER, JSON.stringify(state.userPanel));
+      selectPersona("user");
+      if (goal && VALID_GOAL_IDS.has(goal)) {
+        savePanelContext({ ...getPanelContext(), goal });
+        render();
+      }
+    },
+    onOpenManual: () => openInput("manual"),
+    onSaveContext: (patch) => {
+      savePanelContext({ ...getPanelContext(), ...patch });
+      render();
+    },
+    onSaveOtherTests: () => {
+      if (state.knowledge) render();
+    },
+    onWearablesChanged: () => {
+      if (state.knowledge) render();
+    },
+    onComplete: () => {
+      if (state.knowledge) render();
+    },
+    onSkip: () => {
+      if (state.knowledge) render();
+    },
+  });
+
   if (params.get("unlock") === "1" && hasEncryptedLocked()) openUnlock();
+  else if (params.get("intro") === "1" || params.get("onboarding") === "1") onboarding.open(0);
 
   const code = codeFromHash();
   if (code) openDrawer(code, rowFor(code));

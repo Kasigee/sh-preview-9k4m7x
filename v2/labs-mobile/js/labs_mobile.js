@@ -37,8 +37,18 @@ import {
   renderChangeBreakdownBarSVG,
 } from "../../labs/js/blood_viz.js";
 import { mountInsights } from "../../labs/js/insights_ui.js";
+import { getAccount } from "../../labs/js/account.js";
+import {
+  mountOnboarding,
+  loadOtherTests,
+  formatOtherTestChips,
+  computeTestsDueSummary,
+  formatHomeGreeting,
+  shouldAutoOpenOnboarding,
+} from "../../labs/js/onboarding.js";
 
 let insights = null; // account, watches and ages; mounted in boot()
+let onboarding = null; // Craig's intro/onboarding + validated other tests; mounted in boot()
 
 const LS_THEME = "thp-v2-theme";
 const LS_UNITS = "thp-labs-units";
@@ -613,6 +623,7 @@ function purgePersonalSessionContext() {
     } catch (_) {}
   }
   insights?.purge();
+  onboarding?.purge();
 }
 
 // force: signing out clears the personal panel even when no encrypted snapshots ship.
@@ -1211,19 +1222,72 @@ function renderHeaderAndBar(panel, baseline) {
 
 function renderSummary() {
   const sc = state.report.summaryCounts;
+  const panel = currentPanel();
+  const meta = resolvePanelMeta(panel);
+
+  // Greeting header (Craig's Home screen)
+  const { dateLine, greeting } = formatHomeGreeting({ account: getAccount() });
+  const dateEl = $("#mob-greeting-date");
+  const nameEl = $("#mob-greeting-name");
+  if (dateEl) dateEl.textContent = dateLine;
+  if (nameEl) nameEl.textContent = greeting;
+
+  // Emerald-obsidian Hero Card
+  const kickerEl = $("#mob-hero-kicker");
+  if (kickerEl) {
+    const labelPart = meta.briefDate
+      ? `YOUR ${meta.briefDate.toUpperCase()} REPORT`
+      : panel.id === "user"
+        ? "YOUR PANEL"
+        : (PERSONA_LABELS[panel.id] || panel.title || "SAMPLE PANEL").toUpperCase();
+    kickerEl.textContent = `${labelPart} · ${sc.total} ${plural(sc.total, "RESULT").toUpperCase()}`;
+  }
   $("#mob-headline").textContent = generateHeadline();
 
   const tallies = [];
-  if (sc.optimal) tallies.push(["optimal", sc.optimal, "optimal", "optimal"]);
-  if (sc.watch) tallies.push(["watch", sc.watch, "watch", "attention"]);
-  if (sc.attention) tallies.push(["attention", sc.attention, "attention", "attention"]);
-  if (sc.critical) tallies.push(["critical", sc.critical, "critical", "attention"]);
+  if (sc.optimal) tallies.push(["optimal", sc.optimal, "in range", "optimal"]);
+  if (sc.watch) tallies.push(["watch", sc.watch, "to watch", "attention"]);
+  if (sc.attention) tallies.push(["attention", sc.attention, "to discuss", "attention"]);
+  if (sc.critical) tallies.push(["critical", sc.critical, "prompt review", "attention"]);
   $("#mob-tallies").innerHTML = tallies
     .map(
       ([s, n, l, filterTarget]) =>
-        `<button type="button" class="tally" data-status="${s}" data-tally-filter="${filterTarget}" aria-label="View ${n} ${l} markers"><b>${n}</b> ${l}</button>`
+        `<button type="button" class="tally cg-hero-pill" data-status="${s}" data-tally-filter="${filterTarget}" aria-label="View ${n} ${l} markers"><span class="cg-pill-dot" aria-hidden="true"></span><b>${n}</b> ${l}</button>`
     )
     .join("");
+
+  // 2-Column KPI Tiles: GP brief & Tests due
+  const toRaise = (sc.critical || 0) + (sc.attention || 0) + (sc.watch || 0);
+  const briefNum = $("#mob-kpi-brief-num");
+  const briefDesc = $("#mob-kpi-brief-desc");
+  if (briefNum) briefNum.textContent = String(toRaise);
+  if (briefDesc) {
+    briefDesc.textContent = toRaise
+      ? `${plural(toRaise, "result")} to raise. Brief is ready.`
+      : "All balanced. One-page brief is ready.";
+  }
+
+  const otherTests = loadOtherTests();
+  const due = computeTestsDueSummary({ drawDate: meta.date || "", otherTests });
+  const testsNum = $("#mob-kpi-tests-num");
+  const testsDesc = $("#mob-kpi-tests-desc");
+  if (testsNum) testsNum.textContent = String(due.count);
+  if (testsDesc) testsDesc.textContent = due.detail;
+
+  const chips = formatOtherTestChips(otherTests);
+  const chipsEl = $("#mob-other-tests-chips");
+  const subEl = $("#mob-other-tests-sub");
+  if (chipsEl && subEl) {
+    if (chips.length) {
+      subEl.textContent = "Tap to update BP, VO₂max, grip, waist or DXA";
+      chipsEl.innerHTML = chips.map((c) => `<span class="cg-other-chip">${esc(c)}</span>`).join("");
+      chipsEl.hidden = false;
+    } else {
+      subEl.textContent = "Blood pressure, VO₂max, grip, waist or DXA";
+      chipsEl.innerHTML = "";
+      chipsEl.hidden = true;
+    }
+  }
 
   const alerts = state.report.criticalAlerts || [];
   const critBanner = $("#mob-critical");
@@ -1443,13 +1507,20 @@ function renderReviewSection() {
         const delta = comp?.hasComparison ? comp.byCode[m.code] : null;
         const { spxOpts } = buildSpectrumOpts(m, delta);
         const goalTag = ctx.goal !== "all" && m.goalMatch ? `<span class="goal-match-tag">${esc(goalLabel)}</span>` : "";
+        const labRange = m.displayBand ? ` · lab range ${formatBandRange(m.displayBand, m.displayDecimals ?? 1)}` : "";
+        const noteText = delta && !delta.withinError && delta.prevFormatted
+          ? `${DIRECTION[m.status] || PILL[sev]}, ${delta.direction === "down" ? "down" : delta.direction === "up" ? "up" : "changed"} from ${delta.prevFormatted} (${state.baselineLabel || "baseline"}).`
+          : m.plainZoneNote || (DIRECTION[m.status] || "");
+        const cardPill = sev === "attention" ? "Discuss with GP" : PILL[sev];
         return (
           `<button type="button" class="review-card" data-marker="${esc(m.code)}" data-queue="review" data-status="${sev}">` +
           `<div class="review-top"><span class="review-name">${esc(au(m.short_name || m.name))}</span>` +
-          `<span class="review-val">${esc(m.displayFormatted)}<small>${esc(unit)}</small></span></div>` +
-          `<div class="review-sub"><span class="review-sub-left"><span>${esc(DIRECTION[m.status] || PILL[sev])}</span>${goalTag}${delta ? deltaBadgeHTML(delta) : ""}</span>` +
-          `<span class="status-pill" data-status="${sev}">${PILL[sev]}</span></div>` +
+          `<span class="status-pill" data-status="${sev}">${cardPill}</span></div>` +
+          `<div class="review-reading-row"><span class="review-val">${esc(m.displayFormatted)}</span>` +
+          `<span class="review-range">${esc(unit)}${esc(labRange)}</span></div>` +
           `<span aria-hidden="true">${renderSpectrumSVG(m.displayBand, m.displayValue, spxOpts)}</span>` +
+          `<div class="review-sub"><span class="review-sub-left">${goalTag}${delta ? deltaBadgeHTML(delta) : ""}</span></div>` +
+          (noteText ? `<p class="review-note">${esc(au(noteText))}</p>` : "") +
           `</button>`
         );
       })
@@ -3121,6 +3192,34 @@ function wire() {
     setPanelContext({ events: [], cyclePhase: "none", goal: "all", note: "" });
   });
 
+  // Craig's Home Hero CTA, KPI tiles, Other Tests, and Intro replay
+  $("#mob-hero-all-btn")?.addEventListener("click", () => {
+    state.filter = "all";
+    state.system = "all";
+    applyFilters();
+    haptic(6);
+    setPane("markers", { scrollTop: 0 });
+  });
+  $("#mob-kpi-brief")?.addEventListener("click", () => {
+    haptic(6);
+    setPane("brief", { scrollTop: 0 });
+  });
+  $("#mob-kpi-tests")?.addEventListener("click", () => {
+    haptic(6);
+    onboarding?.openOtherTests();
+  });
+  $("#mob-other-tests-card")?.addEventListener("click", () => {
+    haptic(6);
+    onboarding?.openOtherTests();
+  });
+  $("#mob-intro-btn")?.addEventListener("click", () => {
+    haptic(6);
+    onboarding?.open(0);
+  });
+  $("#notes-intro-btn")?.addEventListener("click", () => {
+    onboarding?.open(0);
+  });
+
   // Tappable tallies -> jump straight to filtered Markers pane
   $("#mob-tallies").addEventListener("click", (e) => {
     const btn = e.target.closest("button.tally[data-tally-filter]");
@@ -3405,6 +3504,79 @@ function wire() {
     updateApplyState();
   });
 
+  function commitIncomingUserPanel({ vals, qualifiers = {}, drawDate = "", sex = state.input.sex, age = null, source = "Pasted report", saveBase = false, goal = null }) {
+    const incomingPanel = {
+      drawId: makeDrawId(),
+      values: { ...vals },
+      profile: {
+        sex: sex === "male" ? "male" : "female",
+        age,
+        drawDate: normalizeIsoDate(drawDate),
+        source,
+        context: "",
+        ...(Object.keys(qualifiers).length ? { qualifiers: { ...qualifiers } } : {}),
+      },
+    };
+    const normDrawDate = incomingPanel.profile.drawDate;
+    const hasExisting = Boolean(state.userPanel?.values && Object.keys(state.userPanel.values).length > 0);
+    if (saveBase && hasExisting) {
+      const existingMeta = resolvePanelMeta({
+        id: "user",
+        values: state.userPanel.values,
+        profile: state.userPanel.profile || {},
+        context: state.userPanel.profile?.context || "Your results",
+      });
+      const existingDate = normalizeIsoDate(existingMeta.date || state.userPanel.profile?.drawDate || "");
+      const prevLabel =
+        state.userSnapshotId && PERSONAL_SNAPSHOTS?.[state.userSnapshotId]
+          ? shortSnapshotLabel(PERSONAL_SNAPSHOTS[state.userSnapshotId], state.userSnapshotId)
+          : existingDate
+            ? formatBriefDate(existingDate)
+            : state.userPanel.profile?.context || "Previous panel";
+
+      if (normDrawDate && existingDate && normDrawDate < existingDate) {
+        const olderLabel = formatBriefDate(normDrawDate);
+        const newerLabel = formatBriefDate(existingDate);
+        state.userBaseline = {
+          values: { ...incomingPanel.values },
+          profile: { ...incomingPanel.profile },
+          label: olderLabel,
+          backfillNote: `Backfilled ${olderLabel} as earlier baseline · comparing ${newerLabel} against ${olderLabel}.`,
+        };
+        state.userSnapshotId = null;
+        state.userPanel = {
+          drawId: state.userPanel.drawId || makeDrawId(),
+          values: { ...state.userPanel.values },
+          profile: { ...state.userPanel.profile, drawDate: existingDate },
+        };
+        store("session", SS_USER_BASELINE, JSON.stringify(state.userBaseline));
+        store("session", SS_USER, JSON.stringify(state.userPanel));
+        state.compare = true;
+        buildPersonaChips();
+        selectPersona("user");
+        return;
+      }
+
+      state.userBaseline = {
+        values: { ...state.userPanel.values },
+        profile: { ...(state.userPanel.profile || {}), ...(existingDate ? { drawDate: existingDate } : {}) },
+        label: prevLabel,
+      };
+      store("session", SS_USER_BASELINE, JSON.stringify(state.userBaseline));
+      state.compare = true;
+    } else if (!saveBase) {
+      state.userBaseline = null;
+      store("session", SS_USER_BASELINE, null);
+    }
+
+    state.userSnapshotId = null;
+    state.userPanel = incomingPanel;
+    store("session", SS_USER, JSON.stringify(state.userPanel));
+    buildPersonaChips();
+    selectPersona("user");
+    if (goal && VALID_GOAL_IDS.has(goal)) setPanelContext({ goal });
+  }
+
   $("#mob-apply-labs").addEventListener("click", () => {
     const vals = activeInputValues();
     if (!Object.keys(vals).length) return;
@@ -3430,89 +3602,24 @@ function wire() {
         : state.input.tab === "paste"
           ? { ...(state.input.paste?.parse?.qualifiers || {}) }
           : manualQuals;
-    const incomingPanel = {
-      drawId: makeDrawId(),
-      values: { ...vals },
-      profile: {
-        sex: state.input.sex,
-        age: ageCheck.value,
-        drawDate,
-        source: sourceLabel,
-        context: "",
-        ...(Object.keys(sourceQualifiers).length ? { qualifiers: sourceQualifiers } : {}),
-      },
-    };
-
-    const hasExisting = Boolean(state.userPanel?.values && Object.keys(state.userPanel.values).length > 0);
-    const saveBase = Boolean($("#mob-save-baseline")?.checked && hasExisting);
-    if (saveBase) {
-      const existingMeta = resolvePanelMeta({
-        id: "user",
-        values: state.userPanel.values,
-        profile: state.userPanel.profile || {},
-        context: state.userPanel.profile?.context || "Your results",
-      });
-      const existingDate = normalizeIsoDate(existingMeta.date || state.userPanel.profile?.drawDate || "");
-      const prevLabel =
-        state.userSnapshotId && PERSONAL_SNAPSHOTS?.[state.userSnapshotId]
-          ? shortSnapshotLabel(PERSONAL_SNAPSHOTS[state.userSnapshotId], state.userSnapshotId)
-          : existingDate
-            ? formatBriefDate(existingDate)
-            : state.userPanel.profile?.context || "Previous panel";
-
-      // Chronological safeguard: if incoming draw has an EARLIER confirmed date than the current draw,
-      // store it as a backfilled baseline so deltas ALWAYS compare newer vs older.
-      if (drawDate && existingDate && drawDate < existingDate) {
-        const olderLabel = formatBriefDate(drawDate);
-        const newerLabel = formatBriefDate(existingDate);
-        state.userBaseline = {
-          values: { ...incomingPanel.values },
-          profile: { ...incomingPanel.profile },
-          label: olderLabel,
-          backfillNote: `Backfilled ${olderLabel} as earlier baseline · comparing ${newerLabel} against ${olderLabel}.`,
-        };
-        state.userSnapshotId = null;
-        state.userPanel = {
-          drawId: state.userPanel.drawId || makeDrawId(),
-          values: { ...state.userPanel.values },
-          profile: { ...state.userPanel.profile, drawDate: existingDate },
-        };
-        store("session", SS_USER_BASELINE, JSON.stringify(state.userBaseline));
-        store("session", SS_USER, JSON.stringify(state.userPanel));
-        state.compare = true;
-        state.input.dateByTab[state.input.tab] = "";
-        state.input.manualDateByTab[state.input.tab] = false;
-        syncMobDateField();
-        haptic(10);
-        buildPersonaChips();
-        selectPersona("user");
-        setPane("summary", { scrollTop: 0 });
-        return;
-      }
-
-      state.userBaseline = {
-        values: { ...state.userPanel.values },
-        profile: { ...(state.userPanel.profile || {}), ...(existingDate ? { drawDate: existingDate } : {}) },
-        label: prevLabel,
-      };
-      store("session", SS_USER_BASELINE, JSON.stringify(state.userBaseline));
-      state.compare = true;
-    } else {
-      state.userBaseline = null;
-      store("session", SS_USER_BASELINE, null);
-    }
-
-    state.userSnapshotId = null;
-    state.userPanel = incomingPanel;
+    const saveBase = Boolean($("#mob-save-baseline")?.checked);
+    commitIncomingUserPanel({
+      vals,
+      qualifiers: sourceQualifiers,
+      drawDate,
+      sex: state.input.sex,
+      age: ageCheck.value,
+      source: sourceLabel,
+      saveBase,
+    });
     state.input.dateByTab[state.input.tab] = "";
     state.input.manualDateByTab[state.input.tab] = false;
     syncMobDateField();
-    store("session", SS_USER, JSON.stringify(state.userPanel));
     haptic(10);
-    buildPersonaChips();
-    selectPersona("user");
     setPane("summary", { scrollTop: 0 });
   });
+
+  state._commitIncomingUserPanel = commitIncomingUserPanel;
 
   // Doctor Brief actions
   $("#mob-share-brief").addEventListener("click", async (e) => {
@@ -3640,7 +3747,52 @@ async function boot() {
   render();
   updateApplyState();
 
-  if (params.get("unlock") === "1" && hasEncryptedLocked()) openUnlock();
+  onboarding = mountOnboarding({
+    host: $("#phone"),
+    contained: true,
+    getKnowledge: () => state.knowledge,
+    getProfile: () => currentPanel()?.profile || {},
+    getUnits: () => state.units,
+    onApplyResults: ({ values, qualifiers, drawDate, sex, age, source, goal }) => {
+      state._commitIncomingUserPanel?.({
+        vals: values,
+        qualifiers,
+        drawDate,
+        sex,
+        age,
+        source,
+        saveBase: Boolean(state.userPanel?.values && Object.keys(state.userPanel.values).length > 0),
+        goal,
+      });
+    },
+    onOpenManual: () => {
+      setPane("add", { scrollTop: 0 });
+      const tab = $('#mob-input-tabs button[data-tab="manual"]');
+      tab?.click();
+    },
+    onSaveContext: (patch) => {
+      setPanelContext(patch);
+    },
+    onSaveOtherTests: () => {
+      if (state.knowledge) render();
+    },
+    onWearablesChanged: () => {
+      if (state.knowledge) render();
+    },
+    onComplete: () => {
+      if (state.knowledge) render();
+      setPane("summary", { scrollTop: 0 });
+    },
+    onSkip: () => {
+      if (state.knowledge) render();
+    },
+  });
+
+  if (params.get("unlock") === "1" && hasEncryptedLocked()) {
+    openUnlock();
+  } else if (shouldAutoOpenOnboarding({ hasUserPanel: Boolean(state.userPanel), search: location.search })) {
+    onboarding.open(0);
+  }
 }
 
 boot();

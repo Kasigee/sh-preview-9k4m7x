@@ -1,0 +1,20 @@
+{
+  "versions": [
+    {
+      "id": "v2.3",
+      "version": "v2.3.0",
+      "label": "Craig 9-screen onboarding, Home hero/KPIs, Validated Other Tests and live Fitness Age sync",
+      "date": "2026-12-11T04:51:01Z",
+      "desktop": "versions/v2.3/labs/",
+      "mobile": "versions/v2.3/labs-mobile/"
+    },
+    {
+      "id": "v2.2",
+      "version": "v2.2",
+      "label": "Pete Genesis desktop sidebar, watch imports, ages section and RCV engine",
+      "date": "2026-12-11T04:51:00Z",
+      "desktop": "versions/v2.2/labs/",
+      "mobile": "versions/v2.2/labs-mobile/"
+    }
+  ]
+}

@@ -2,6 +2,7 @@
 <html lang="en-AU" data-units="si">
 <head>
   <meta charset="utf-8">
+  <meta name="app-version" content="2.3.0">
   <meta name="robots" content="noindex, nofollow, noarchive" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f6f7f5">
@@ -12,9 +13,10 @@
   <link rel="preload" href="./fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <!-- before the stylesheet, so there is no theme flash. Same key as the 3D Atlas (js/main.js). -->
   <script>try { const t = localStorage.getItem('thp-v2-theme'); if (t) document.documentElement.dataset.theme = t; const dark = t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', dark ? '#0e1317' : '#f6f7f5'); const u = localStorage.getItem('thp-labs-units'); if (u === 'us' || u === 'si') document.documentElement.dataset.units = u; } catch (_) {}</script>
-  <link rel="stylesheet" href="./css/labs.css">
-  <link rel="stylesheet" href="./css/insights.css">
-  <link rel="stylesheet" href="./css/genesis.css">
+  <link rel="stylesheet" href="./css/labs.css?v=2.3.0">
+  <link rel="stylesheet" href="./css/insights.css?v=2.3.0">
+  <link rel="stylesheet" href="./css/onboarding.css?v=2.3.0">
+  <link rel="stylesheet" href="./css/genesis.css?v=2.3.0">
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to results</a>
@@ -44,6 +46,7 @@
       <button type="button" class="btn btn-primary" id="open-input"><span>Enter<span class="btn-detail"> / Upload</span> Labs</span></button>
       <!-- painted by insights_ui.js: Sign in / Devices, or the signed-in name -->
       <button type="button" class="btn account-btn" id="account-btn" aria-label="Devices: connect a watch"><span class="account-label">Devices</span></button>
+      <button type="button" class="btn" id="open-onboarding"><svg class="icon side-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5 9.6 6.4 13.5 8 9.6 9.6 8 13.5 6.4 9.6 2.5 8 6.4 6.4Z"/></svg>Guided setup</button>
       <button type="button" class="icon-btn" id="theme-toggle" aria-label="Switch to dark theme">
         <svg class="icon icon-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.5A5.5 5.5 0 0 1 6.5 2.5a5.5 5.5 0 1 0 7 7Z"/></svg>
         <svg class="icon icon-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg>
@@ -74,12 +77,30 @@
       </div>
     </div>
 
-    <h1 class="headline" id="synthesis-headline">Reading the sample panel.</h1>
-    <div class="synthesis-bar">
-      <div class="synthesis-line" id="synthesis-line" role="group" aria-label="Filter results by status"></div>
-      <button type="button" class="context-toggle" id="context-toggle" aria-expanded="false" aria-controls="context-panel">
-        <span class="context-toggle-plus" aria-hidden="true">+</span><span>Context</span>
-      </button>
+    <div class="cg-desk-grid">
+      <div class="cg-hero-card">
+        <p class="cg-hero-kicker" id="desk-hero-kicker">BLOOD INTELLIGENCE SUMMARY</p>
+        <h1 class="cg-hero-headline headline" id="synthesis-headline">Reading the sample panel.</h1>
+        <div class="cg-hero-pills synthesis-line" id="synthesis-line" role="group" aria-label="Filter results by status"></div>
+        <div class="cg-hero-actions">
+          <button type="button" class="cg-hero-cta" id="desk-hero-all-btn">See all results <span aria-hidden="true">→</span></button>
+          <button type="button" class="context-toggle cg-hero-cta" id="context-toggle" aria-expanded="false" aria-controls="context-panel">
+            <span class="context-toggle-plus" aria-hidden="true">+</span><span>Context</span>
+          </button>
+        </div>
+      </div>
+      <div class="cg-kpi-grid" aria-label="Quick actions">
+        <button type="button" class="cg-kpi-tile is-warm" id="desk-kpi-brief">
+          <span class="cg-kpi-tag">GP brief</span>
+          <span class="cg-kpi-num" id="desk-kpi-brief-num">0</span>
+          <p class="cg-kpi-desc" id="desk-kpi-brief-desc">Brief is ready to review.</p>
+        </button>
+        <button type="button" class="cg-kpi-tile is-cool" id="desk-kpi-tests">
+          <span class="cg-kpi-tag">Tests due</span>
+          <span class="cg-kpi-num" id="desk-kpi-tests-num">0</span>
+          <p class="cg-kpi-desc" id="desk-kpi-tests-desc">Add baseline BP, VO₂max or DXA.</p>
+        </button>
+      </div>
     </div>
     <div class="context-active-bar" id="context-active-bar" hidden></div>
     <section class="context-panel" id="context-panel" aria-label="Panel context and focus lens" hidden>
@@ -133,6 +154,16 @@
     </details>
 
     <section class="triage-strip" id="triage-strip" aria-label="Start here" hidden></section>
+
+    <button type="button" class="cg-other-tests-card" id="desk-other-tests-card">
+      <span class="cg-other-ico" aria-hidden="true">+</span>
+      <div>
+        <span class="cg-other-title">Add other validated tests</span>
+        <span class="cg-other-sub" id="desk-other-tests-sub">Blood pressure, VO₂max, grip, waist or DXA</span>
+        <div class="cg-other-chips" id="desk-other-tests-chips" hidden></div>
+      </div>
+      <span class="cg-other-arrow" aria-hidden="true">→</span>
+    </button>
 
     <nav class="systems-strip" id="systems-strip" aria-label="Body systems"></nav>
   </section>
@@ -356,7 +387,7 @@
   </footer>
 </dialog>
 
-<script type="module" src="./js/blood_app.js"></script>
+<script type="module" src="./js/blood_app.js?v=2.3.0"></script>
 <script>
   // Sidebar: hide links to hidden sections and mark the one being read.
   (() => {

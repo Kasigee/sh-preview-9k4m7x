@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en-AU" data-units="si">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f7f5">
+  <meta name="description" content="Genesis Blood Intelligence: an educational, private, in-browser reading of your blood test results. Runs locally; nothing is uploaded.">
+  <title>Genesis Blood Intelligence</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="../assets/brand/favicon-32.png">
+  <link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png">
+  <link rel="preload" href="./fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <!-- before the stylesheet, so there is no theme flash. Same key as the 3D Atlas (js/main.js). -->
+  <script>try { const t = localStorage.getItem('thp-v2-theme'); if (t) document.documentElement.dataset.theme = t; const dark = t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', dark ? '#0e1317' : '#f6f7f5'); const u = localStorage.getItem('thp-labs-units'); if (u === 'us' || u === 'si') document.documentElement.dataset.units = u; } catch (_) {}</script>
+  <link rel="stylesheet" href="./css/labs.css">
+  <link rel="stylesheet" href="./css/insights.css">
+  <link rel="stylesheet" href="./css/genesis.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to results</a>
+
+<header class="topbar" id="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="./" aria-label="Genesis Blood Intelligence">
+      <img class="brand-wordmark brand-wordmark-light" src="../assets/brand/logo-wordmark-light.png" width="578" height="87" alt="Genesis">
+      <img class="brand-wordmark brand-wordmark-dark" src="../assets/brand/logo-wordmark-dark.png" width="578" height="87" alt="Genesis">
+      <span class="brand-label">Blood Intelligence</span>
+    </a>
+    <!-- wide screens only: genesis.css turns the topbar into the ink sidebar -->
+    <nav class="side-nav" aria-label="Sections">
+      <a href="#synthesis"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg><span>Overview</span></a>
+      <a href="#insights"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8.5h3l1.75-4.5 3.5 8 1.75-3.5h3"/></svg><span>Ages and watch</span></a>
+      <a href="#patterns"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.75" cy="4" r="1.75"/><circle cx="12.25" cy="5" r="1.75"/><circle cx="7" cy="12.25" r="1.75"/><path d="M5.5 4.2l5 .6M4.5 5.6l1.8 4.9M11.2 6.4 8.1 10.8"/></svg><span>Patterns</span></a>
+      <a href="#markers"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h7.5M6 8h7.5M6 12h7.5M2.5 4h.01M2.5 8h.01M2.5 12h.01"/></svg><span>Every marker</span></a>
+    </nav>
+    <div class="topbar-actions">
+      <div class="segmented" id="unit-toggle" role="group" aria-label="Unit system">
+        <button type="button" data-units="si" aria-pressed="true">SI<span class="seg-detail"> · AU/UK</span></button>
+        <button type="button" data-units="us" aria-pressed="false">US</button>
+      </div>
+      <a class="link-quiet" id="atlas-link" href="../../../v2/"><svg class="icon side-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.75 13.5 4.75v6.5L8 14.25l-5.5-3v-6.5z"/><path d="M2.5 4.75 8 7.75l5.5-3M8 7.75v6.5"/></svg>3D Atlas</a>
+      <button type="button" class="btn" id="open-brief"><svg class="icon side-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.75h5.5l3 3v9.5H4z"/><path d="M9.5 1.75v3h3M6.25 8.25h4M6.25 11h4"/></svg>Doctor Brief</button>
+      <!-- one wrapping span: .btn is a flex row and would space bare text nodes apart -->
+      <button type="button" class="btn btn-primary" id="open-input"><span>Enter<span class="btn-detail"> / Upload</span> Labs</span></button>
+      <!-- painted by insights_ui.js: Sign in / Devices, or the signed-in name -->
+      <button type="button" class="btn account-btn" id="account-btn" aria-label="Devices: connect a watch"><span class="account-label">Devices</span></button>
+      <button type="button" class="icon-btn" id="theme-toggle" aria-label="Switch to dark theme">
+        <svg class="icon icon-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.5A5.5 5.5 0 0 1 6.5 2.5a5.5 5.5 0 1 0 7 7Z"/></svg>
+        <svg class="icon icon-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+
+  <!-- 2. Synthesis band -->
+  <section class="synthesis" id="synthesis" aria-labelledby="synthesis-headline">
+    <div class="persona-bar">
+      <div class="persona-switch" id="persona-switch" role="group" aria-label="Sample profiles">
+        <button type="button" class="chip chip-own" data-persona="user" aria-pressed="true" data-loaded="true">Your Panel</button>
+        <button type="button" class="chip" data-persona="ENDURANCE_ATHLETE" aria-pressed="false">Endurance athlete</button>
+        <button type="button" class="chip" data-persona="CARDIOMETABOLIC_DRIFT" aria-pressed="false">Cardiometabolic drift</button>
+        <button type="button" class="chip" data-persona="OPTIMAL_BASELINE" aria-pressed="false">Balanced baseline</button>
+        <button type="button" class="chip" data-persona="CLINICAL_SAFETY_DEMO" aria-pressed="false">Urgent review demo</button>
+      </div>
+      <div class="persona-meta">
+        <div class="segmented segmented-compact" id="user-snapshot-switch" role="group" aria-label="Panel date" hidden></div>
+        <button type="button" class="compare-pill" id="compare-toggle" aria-pressed="true" hidden>
+          <span class="compare-dot" aria-hidden="true"></span><span>Compare</span>
+        </button>
+        <button type="button" class="btn btn-quiet-sm" id="lock-user-panel" hidden>Lock</button>
+        <p class="persona-context" id="persona-context"><span>Loading</span></p>
+      </div>
+    </div>
+
+    <h1 class="headline" id="synthesis-headline">Reading the sample panel.</h1>
+    <div class="synthesis-bar">
+      <div class="synthesis-line" id="synthesis-line" role="group" aria-label="Filter results by status"></div>
+      <button type="button" class="context-toggle" id="context-toggle" aria-expanded="false" aria-controls="context-panel">
+        <span class="context-toggle-plus" aria-hidden="true">+</span><span>Context</span>
+      </button>
+    </div>
+    <div class="context-active-bar" id="context-active-bar" hidden></div>
+    <section class="context-panel" id="context-panel" aria-label="Panel context and focus lens" hidden>
+      <div class="context-panel-head">
+        <div class="context-panel-title-wrap">
+          <h2 class="context-panel-title">Panel context &amp; focus</h2>
+          <span class="context-panel-sub">Adds context to notes without changing clinical flags</span>
+        </div>
+        <div class="context-panel-actions">
+          <button type="button" class="link-reset" id="context-clear" hidden>Clear all</button>
+          <button type="button" class="icon-btn" id="context-close" aria-label="Close context panel"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+        </div>
+      </div>
+      <div class="context-panel-body">
+        <div class="context-row">
+          <span class="context-row-label" id="ctx-events-label">Draw context</span>
+          <div class="context-chip-group" id="ctx-events" role="group" aria-labelledby="ctx-events-label"></div>
+        </div>
+        <div class="context-row">
+          <span class="context-row-label" id="ctx-goal-label">Focus lens</span>
+          <div class="context-chip-group" id="ctx-goal" role="group" aria-labelledby="ctx-goal-label"></div>
+        </div>
+        <div class="context-fields">
+          <div class="context-field" id="ctx-cycle-wrap">
+            <label class="context-row-label" for="ctx-cycle">Cycle phase (optional)</label>
+            <select class="select ctx-select" id="ctx-cycle"></select>
+          </div>
+          <div class="context-field context-field-note">
+            <label class="context-row-label" for="ctx-note">Custom context note (optional)</label>
+            <input class="input ctx-note-input" id="ctx-note" type="text" maxlength="160" autocomplete="off" placeholder="e.g. 10h fasted, morning draw, recent travel or symptoms">
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="critical-alert-banner" id="critical-alert" role="alert" hidden>
+      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2 14.5 13.5h-13ZM8 6.5v3.5M8 11.8v.2"/></svg>
+      <p class="critical-title" id="critical-title">One result is in a range that needs prompt medical review</p>
+      <p class="critical-body" id="critical-body"></p>
+      <div class="marker-links" id="critical-links"></div>
+    </div>
+
+    <details class="clinical-notice disclosure" id="clinical-notice">
+      <summary><span class="notice-label">Clinical notice</span><span class="notice-summary">Educational reading of your results. It does not diagnose, and it does not replace your doctor.</span></summary>
+      <div class="notice-body" id="notice-body">
+        <p>Genesis Blood Intelligence explains what each blood marker measures, where your number sits against typical sex-specific reference and optimal ranges, and which results may be worth raising with your GP. It does not provide a diagnosis, prescription or emergency triage.</p>
+        <p>Reference intervals differ between laboratories, methods and populations. Always read results alongside the interval printed on your own report, and with a doctor who knows your symptoms, medicines and history.</p>
+        <p>If a result is flagged as needing prompt review, contact your doctor or an urgent care service today. If you feel unwell, call 000.</p>
+        <p>Everything runs locally in your browser. Your results are not uploaded, stored on a server or shared.</p>
+      </div>
+    </details>
+
+    <section class="triage-strip" id="triage-strip" aria-label="Start here" hidden></section>
+
+    <nav class="systems-strip" id="systems-strip" aria-label="Body systems"></nav>
+  </section>
+
+  <!-- 2b. Ages and Your watch (own panel only; insights_ui.js) -->
+  <section class="section section-insights" id="insights" aria-label="Ages and watch data" hidden></section>
+
+  <!-- 3. Patterns and derived indices -->
+  <section class="section section-patterns" id="patterns" aria-labelledby="patterns-title">
+    <div id="patterns-block">
+      <header class="section-head"><h2 id="patterns-title">Patterns across markers</h2><p class="section-meta" id="patterns-meta"></p></header>
+      <div class="pattern-grid" id="pattern-list"></div>
+    </div>
+    <div class="indices-block" id="indices-block">
+      <header class="section-head section-head-compact" id="indices-head">
+        <h2 id="indices-title">Derived indices</h2>
+        <p class="section-meta" id="indices-meta">Select an index to inspect its formula and inputs</p>
+      </header>
+      <div class="indices" id="indices-ribbon" role="group" aria-label="Derived clinical indices"></div>
+      <div class="index-detail" id="index-detail" hidden></div>
+    </div>
+  </section>
+
+  <!-- 4. Marker rows -->
+  <section class="section" id="markers" aria-labelledby="markers-title">
+    <header class="section-head"><h2 id="markers-title">Every marker</h2><div class="section-meta markers-meta" id="markers-meta"></div></header>
+    <div class="marker-toolbar" id="marker-toolbar">
+      <div class="toolbar-controls">
+        <div class="segmented" id="marker-filter" role="group" aria-label="Filter markers">
+          <button type="button" data-filter="all" aria-pressed="true">All<span class="count">0</span></button>
+          <button type="button" data-filter="attention" aria-pressed="false">Needs attention<span class="count">0</span></button>
+          <button type="button" data-filter="changed" aria-pressed="false" hidden>Changed<span class="count">0</span></button>
+          <button type="button" data-filter="optimal" aria-pressed="false">Optimal<span class="count">0</span></button>
+        </div>
+        <div class="segmented segmented-compact" id="marker-sort" role="group" aria-label="Sort markers">
+          <button type="button" data-sort="system" aria-pressed="true">By system</button>
+          <button type="button" data-sort="priority" aria-pressed="false">Priority</button>
+          <button type="button" data-sort="changed" aria-pressed="false" hidden>Changed</button>
+        </div>
+      </div>
+      <label class="search-field" id="marker-search-wrap"><span class="sr-only">Search markers</span>
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></svg>
+        <input type="search" id="marker-search" placeholder="Search markers" autocomplete="off">
+        <kbd class="search-kbd" aria-hidden="true">/</kbd>
+      </label>
+    </div>
+    <div id="marker-groups"></div>
+    <div class="empty-state" id="marker-empty" hidden>
+      <p id="marker-empty-text">No markers match that search.</p>
+      <button type="button" class="btn btn-quiet-sm" id="empty-reset-filters">Reset filters</button>
+    </div>
+  </section>
+
+  <footer class="page-foot"><p>Genesis Blood Intelligence is an educational lab-literacy tool, not a medical device. It does not diagnose or replace your doctor. Reference ranges are typical adult values; your laboratory's own intervals take precedence. Runs entirely in your browser.</p></footer>
+</main>
+
+<!-- 5. Dossier drawer. No `hidden` attribute on these two: visibility is the .is-open class. -->
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="drawer" id="marker-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title"
+       aria-hidden="true" inert tabindex="-1" data-status="unknown">
+  <div class="drawer-bar">
+    <button type="button" class="icon-btn" id="drawer-prev" aria-label="Previous marker"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button>
+    <button type="button" class="icon-btn" id="drawer-next" aria-label="Next marker"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>
+    <span class="drawer-position" id="drawer-position"></span>
+    <button type="button" class="icon-btn drawer-close" id="drawer-close" aria-label="Close"><kbd>Esc</kbd><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+  </div>
+  <div class="drawer-scroll" id="drawer-scroll">
+    <header class="drawer-summary">
+      <p class="drawer-system" id="drawer-system"></p>
+      <h2 class="drawer-title" id="drawer-title">Marker</h2>
+      <p class="drawer-sub" id="drawer-sub"></p>
+      <p class="drawer-measured" id="drawer-measured" hidden></p>
+      <div class="drawer-reading">
+        <span class="drawer-value" id="drawer-value"></span><span class="drawer-unit" id="drawer-unit"></span>
+        <span class="status-pill status-pill-lg" id="drawer-status" data-status="unknown"></span>
+      </div>
+      <span class="unit-equiv" id="drawer-equiv"></span>
+      <div class="spectrum-zoom" id="drawer-spectrum"></div>
+      <div class="drawer-delta" id="drawer-delta" hidden></div>
+    </header>
+
+    <div class="tabs" role="tablist" id="drawer-tabs" aria-label="Dossier sections">
+      <button type="button" role="tab" id="tab-overview"  data-tab="overview"  aria-controls="panel-overview"  aria-selected="true">Overview</button>
+      <button type="button" role="tab" id="tab-biology"   data-tab="biology"   aria-controls="panel-biology"   aria-selected="false" tabindex="-1">Biology<span class="tab-detail"> and evidence</span></button>
+      <button type="button" role="tab" id="tab-clinician" data-tab="clinician" aria-controls="panel-clinician" aria-selected="false" tabindex="-1">Clinician questions</button>
+      <button type="button" role="tab" id="tab-sources"   data-tab="sources"   aria-controls="panel-sources"   aria-selected="false" tabindex="-1">Sources</button>
+    </div>
+    <section class="tab-panel" role="tabpanel" id="panel-overview"  data-tab="overview"  aria-labelledby="tab-overview"></section>
+    <section class="tab-panel" role="tabpanel" id="panel-biology"   data-tab="biology"   aria-labelledby="tab-biology" hidden></section>
+    <section class="tab-panel" role="tabpanel" id="panel-clinician" data-tab="clinician" aria-labelledby="tab-clinician" hidden></section>
+    <section class="tab-panel" role="tabpanel" id="panel-sources"   data-tab="sources"   aria-labelledby="tab-sources" hidden></section>
+  </div>
+</aside>
+
+<!-- 6. Input modal -->
+<dialog class="modal" id="input-modal" aria-labelledby="input-title">
+  <header class="modal-head">
+    <h2 id="input-title">Enter or upload lab results</h2>
+    <button type="button" class="icon-btn" data-close aria-label="Close"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+  </header>
+  <p class="privacy-banner" id="privacy-banner">
+    <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
+    <span><strong>Runs 100% locally in your browser.</strong> Your pathology data never leaves your device.</span>
+  </p>
+  <fieldset class="profile-bar" aria-label="Profile used for reference ranges">
+    <div class="profile-bar-group">
+      <span class="profile-bar-label" id="sex-label">Sex</span>
+      <div class="segmented segmented-compact" id="profile-sex" role="radiogroup" aria-labelledby="sex-label">
+        <button type="button" role="radio" data-sex="female" aria-checked="true">Female</button>
+        <button type="button" role="radio" data-sex="male" aria-checked="false" tabindex="-1">Male</button>
+      </div>
+    </div>
+    <div class="profile-bar-group">
+      <label class="profile-bar-label" for="profile-age">Age</label>
+      <input class="input profile-age-input" id="profile-age" type="number" inputmode="numeric" min="18" max="110" placeholder="Years">
+    </div>
+    <div class="profile-bar-group">
+      <label class="profile-bar-label" for="profile-date">Draw date</label>
+      <input class="input profile-date-input" id="profile-date" type="date" aria-label="Draw date (optional)">
+    </div>
+    <span class="profile-bar-note">Applies sex-specific ranges and CKD-EPI eGFR across all tabs</span>
+  </fieldset>
+  <div class="tabs" role="tablist" id="input-tabs" aria-label="Ways to add results">
+    <button type="button" role="tab" id="input-tab-upload" data-tab="upload" aria-controls="input-panel-upload" aria-selected="true" autofocus>Upload CSV / JSON</button>
+    <button type="button" role="tab" id="input-tab-paste"  data-tab="paste"  aria-controls="input-panel-paste"  aria-selected="false" tabindex="-1">Paste report text</button>
+    <button type="button" role="tab" id="input-tab-manual" data-tab="manual" aria-controls="input-panel-manual" aria-selected="false" tabindex="-1">Manual entry</button>
+  </div>
+  <div class="modal-body">
+    <section class="tab-panel" role="tabpanel" id="input-panel-upload" data-tab="upload" aria-labelledby="input-tab-upload">
+      <label class="dropzone" id="dropzone">
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 11V2.5M4.5 6 8 2.5 11.5 6M2.5 10.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"/></svg>
+        <span class="dropzone-title">Drop a CSV or JSON file here</span>
+        <span class="dropzone-hint">or choose a file from your device</span>
+        <input class="sr-only" type="file" id="file-input" accept=".csv,.tsv,.txt,.json,text/csv,text/plain,application/json">
+      </label>
+      <div class="panel-actions">
+        <button type="button" class="btn" id="load-sample-csv">Load sample CSV</button>
+        <span class="status-line" id="upload-status" role="status"></span>
+      </div>
+    </section>
+
+    <section class="tab-panel" role="tabpanel" id="input-panel-paste" data-tab="paste" aria-labelledby="input-tab-paste" hidden>
+      <label class="field-label" for="paste-text">Pathology report text</label>
+      <textarea class="textarea" id="paste-text" spellcheck="false" placeholder="Paste the results section of your report"></textarea>
+      <div class="panel-actions">
+        <button type="button" class="btn" id="paste-clipboard">Paste from clipboard</button>
+        <button type="button" class="btn" id="load-au-example">Load AU example</button>
+        <span class="status-line" id="paste-status" role="status"></span>
+      </div>
+      <div class="parse-preview" id="parse-preview" aria-live="polite">
+        <h3 class="preview-title">Recognised markers<span class="count" id="parse-count">0</span></h3>
+        <ul class="preview-list" id="preview-list"></ul>
+        <details class="preview-skipped disclosure" id="preview-skipped" hidden>
+          <summary id="preview-skipped-summary">Skipped headers and notes</summary>
+          <ul class="preview-skipped-list" id="preview-skipped-list"></ul>
+        </details>
+        <p class="preview-empty" id="preview-empty">Nothing recognised yet.</p>
+      </div>
+    </section>
+
+    <section class="tab-panel" role="tabpanel" id="input-panel-manual" data-tab="manual" aria-labelledby="input-tab-manual" hidden>
+      <label class="search-field manual-search"><span class="sr-only">Filter manual markers</span>
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></svg>
+        <input type="search" id="manual-filter" placeholder="Filter 30 markers" autocomplete="off">
+      </label>
+      <div id="manual-fields"></div>
+    </section>
+  </div>
+  <div class="baseline-save-row" id="keep-baseline-wrap" hidden>
+    <label class="baseline-opt"><input type="checkbox" id="keep-baseline" checked><span>Keep current panel as baseline for comparison</span></label>
+  </div>
+  <footer class="modal-foot">
+    <span class="status-line" id="input-status" role="status"></span>
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="button" class="btn btn-primary" id="apply-labs" disabled>Analyse panel</button>
+  </footer>
+</dialog>
+
+<!-- 7. Doctor brief. Direct child of <body>. -->
+<dialog class="modal modal-wide" id="brief-modal" aria-labelledby="brief-title">
+  <header class="modal-head">
+    <h2 id="brief-title">Doctor visit brief</h2>
+    <button type="button" class="btn" id="copy-brief">Copy text</button>
+    <button type="button" class="btn btn-primary" id="print-brief" autofocus>Print or save PDF</button>
+    <button type="button" class="icon-btn" data-close aria-label="Close"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+  </header>
+  <div class="modal-body">
+    <div class="brief-customise no-print" id="brief-customise">
+      <div class="brief-note-field">
+        <label class="brief-note-label" for="brief-gp-note">Context for my GP</label>
+        <input class="input" id="brief-gp-note" type="text" maxlength="200" autocomplete="off" placeholder="Optional: fasting window, recent heavy training, symptoms or current supplements">
+      </div>
+      <details class="brief-q-picker disclosure" id="brief-q-picker">
+        <summary id="brief-q-summary">Customise questions for this visit</summary>
+        <div class="brief-q-list" id="brief-q-list"></div>
+      </details>
+    </div>
+    <article class="brief" id="brief-sheet"></article>
+  </div>
+</dialog>
+
+<!-- 8. Passphrase unlock dialog for encrypted preview deployments. Direct child of <body>. -->
+<dialog class="modal" id="unlock-modal" aria-labelledby="unlock-title">
+  <header class="modal-head">
+    <h2 id="unlock-title">Unlock founder panel</h2>
+    <button type="button" class="icon-btn" data-close aria-label="Close"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+  </header>
+  <p class="privacy-banner">
+    <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
+    <span><strong>Decrypted locally in your browser (AES-256-GCM).</strong> Your passphrase never leaves your device, and unlocked results clear when you close this tab.</span>
+  </p>
+  <form class="modal-body" id="unlock-form">
+    <label class="field-label" for="unlock-passphrase">Shared passphrase</label>
+    <input class="input unlock-input" id="unlock-passphrase" type="password" autocomplete="off" spellcheck="false" placeholder="Enter passphrase" required>
+    <p class="status-line" id="unlock-status" role="status"></p>
+  </form>
+  <footer class="modal-foot">
+    <button type="button" class="btn" id="unlock-own-labs">Enter own labs</button>
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-primary" id="unlock-submit" form="unlock-form">Unlock</button>
+  </footer>
+</dialog>
+
+<script type="module" src="./js/blood_app.js"></script>
+<script>
+  // Sidebar: hide links to hidden sections and mark the one being read.
+  (() => {
+    const links = [...document.querySelectorAll(".side-nav a")];
+    const sync = () => {
+      let current = null;
+      for (const a of links) {
+        const t = document.querySelector(a.getAttribute("href"));
+        a.hidden = !t || t.hidden;
+        if (!a.hidden && (!current || t.getBoundingClientRect().top < innerHeight * 0.3)) current = a;
+      }
+      for (const a of links) a === current ? a.setAttribute("aria-current", "location") : a.removeAttribute("aria-current");
+    };
+    addEventListener("scroll", sync, { passive: true });
+    new MutationObserver(sync).observe(document.getElementById("main"), { subtree: true, attributes: true, attributeFilter: ["hidden"] });
+    sync();
+  })();
+</script>
+</body>
+</html>

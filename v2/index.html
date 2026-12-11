@@ -144,7 +144,7 @@
 
           <div class="trace-panel">
             <div class="canvas-caption">
-              <span><strong>Wiggers ODE</strong> — P<sub>LV</sub> (red) &amp; P<sub>Ao</sub> (amber)</span>
+              <span><strong>Wiggers ODE</strong> — P<sub>LV</sub>, P<sub>Ao</sub> &amp; P<sub>LA</sub></span>
               <span class="mono" id="sim-mode-badge">Baseline</span>
             </div>
             <canvas id="wiggers-canvas"></canvas>
@@ -152,7 +152,7 @@
 
           <div class="pv-panel">
             <div class="canvas-caption">
-              <span><strong>Live LV P–V Loop</strong></span>
+              <span><strong id="pv-panel-title">Live LV P–V Loop</strong> <button type="button" id="pv-mode-toggle" class="btn btn-sm" style="padding:1px 6px;font-size:10px;margin-left:4px" title="Switch between Left Ventricle P-V Loop and Two-Component Left Atrial Figure-8 P-V Loop">LA Fig-8</button></span>
               <span class="mono" id="pv-edv-esv">mmHg vs mL</span>
             </div>
             <canvas id="pv-loop-canvas"></canvas>

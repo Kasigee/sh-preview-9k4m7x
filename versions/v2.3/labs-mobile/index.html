@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en-AU" data-units="si">
+<head>
+  <meta charset="utf-8">
+  <meta name="app-version" content="2.3.0">
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f7f5" id="mob-theme-color">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Genesis Labs">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="description" content="Genesis Blood Intelligence mobile app: private, browser-local blood test reading and GP visit brief.">
+  <title>Genesis Blood Intelligence · Phone App</title>
+  <link rel="icon" href="../assets/brand/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="../assets/brand/favicon-32.png">
+  <link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="../labs/fonts/fonts.css?v=2.3.0">
+  <script>try { const t = localStorage.getItem('thp-v2-theme'); if (t) document.documentElement.dataset.theme = t; const u = localStorage.getItem('thp-labs-units'); if (u === 'us' || u === 'si') document.documentElement.dataset.units = u; const isDark = t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = isDark ? '#101312' : '#f6f7f5'; } catch (_) {}</script>
+  <link rel="stylesheet" href="./css/labs_mobile.css?v=2.3.0">
+  <link rel="stylesheet" href="../labs/css/insights.css?v=2.3.0">
+  <link rel="stylesheet" href="../labs/css/onboarding.css?v=2.3.0">
+</head>
+<body>
+<div class="stage">
+  <aside class="notes" aria-label="Phone preview controls">
+    <div class="notes-brand">
+      <img class="brand-logo brand-logo-light" src="../assets/brand/logo-full-light.png" alt="Genesis Foundation Labs">
+      <img class="brand-logo brand-logo-dark" src="../assets/brand/logo-full-dark.png" alt="Genesis Foundation Labs">
+    </div>
+    <p class="notes-kicker">Blood Intelligence · Phone Edition</p>
+    <p class="notes-copy">Educational reading of blood panels sized for a phone screen. Everything parses, converts, and evaluates locally on your device.</p>
+
+    <div class="notes-share">
+      <span class="notes-share-label">Open on iPhone or Android</span>
+      <code class="notes-share-url" id="phone-share-url">https://kasimirgregory.com/sh-preview-9k4m7x/labs-mobile/?unlock=1</code>
+      <button type="button" class="btn btn-sm" id="copy-phone-url">Copy link</button>
+    </div>
+
+    <div class="notes-actions">
+      <a class="btn btn-primary" href="../labs/">Open Desktop App</a>
+      <a class="btn" href="../">3D Body Atlas</a>
+      <button type="button" class="btn" id="notes-unit-btn">SI · AU / US</button>
+      <button type="button" class="btn" id="notes-theme-btn">Light / Dark</button>
+      <button type="button" class="btn" id="notes-intro-btn">Replay Intro &amp; Setup</button>
+    </div>
+
+    <p class="notes-fine">
+      <strong>Install on phone:</strong> On iPhone, open in Safari → Share → <em>Add to Home Screen</em>. On Android, Chrome menu → <em>Add to Home Screen</em>.
+    </p>
+  </aside>
+
+  <div class="phone" id="phone">
+    <header class="app-head">
+      <div class="app-id">
+        <img class="app-icon" src="../assets/brand/app-icon-64.png" width="32" height="32" alt="Genesis">
+        <div class="app-id-text">
+          <h1 id="pane-title">Summary</h1>
+          <p class="app-sub" id="app-sub">Loading…</p>
+        </div>
+      </div>
+      <div class="head-actions">
+        <button type="button" class="pill-btn" id="mob-unit-toggle" aria-label="Toggle SI or US units"><span class="pill-face">SI</span></button>
+        <button type="button" class="icon-btn" id="mob-intro-btn" aria-label="Guided setup and intro">
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5 9.6 6.4 13.5 8 9.6 9.6 8 13.5 6.4 9.6 2.5 8 6.4 6.4Z"/></svg>
+        </button>
+        <button type="button" class="icon-btn account-btn" id="mob-account-btn" aria-label="Devices: connect a watch"></button>
+        <button type="button" class="icon-btn" id="mob-theme-toggle" aria-label="Switch theme">
+          <svg class="icon icon-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.5A5.5 5.5 0 0 1 6.5 2.5a5.5 5.5 0 1 0 7 7Z"/></svg>
+          <svg class="icon icon-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="mob-lock-btn" aria-label="Lock panel" hidden>
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="screen" id="screen">
+      <!-- 1. Summary -->
+      <section class="pane active" id="pane-summary" data-pane="summary" aria-label="Summary">
+        <div class="persona-scroll-wrap">
+          <div class="persona-scroll" id="mob-persona-switch" role="group" aria-label="Profiles"></div>
+        </div>
+        <div class="snapshot-bar" id="mob-snapshot-bar" hidden>
+          <div class="snapshot-controls">
+            <div class="segmented segmented-compact" id="mob-snapshot-switch" role="group" aria-label="Panel date"></div>
+            <button type="button" class="compare-pill" id="mob-compare-toggle" aria-pressed="true" hidden>
+              <span class="compare-dot" aria-hidden="true"></span>
+              <span>Compare</span>
+            </button>
+          </div>
+          <span class="snapshot-context" id="mob-snapshot-context"></span>
+        </div>
+
+        <div class="cg-greeting" id="mob-greeting">
+          <div>
+            <span class="cg-greeting-date" id="mob-greeting-date"></span>
+            <h2 class="cg-greeting-name" id="mob-greeting-name">Your Health</h2>
+          </div>
+        </div>
+
+        <div class="cg-hero-card" id="mob-hero-card">
+          <p class="cg-hero-kicker" id="mob-hero-kicker">BLOOD INTELLIGENCE SUMMARY</p>
+          <h2 class="cg-hero-headline mob-headline" id="mob-headline">Reading panel…</h2>
+          <div class="cg-hero-pills mob-tallies" id="mob-tallies" role="group" aria-label="Filter markers by status"></div>
+          <div class="cg-hero-actions">
+            <button type="button" class="cg-hero-cta" id="mob-hero-all-btn">See all results <span aria-hidden="true">→</span></button>
+          </div>
+        </div>
+
+        <div class="cg-kpi-grid" aria-label="Quick actions">
+          <button type="button" class="cg-kpi-tile is-warm" id="mob-kpi-brief">
+            <span class="cg-kpi-tag">GP brief</span>
+            <span class="cg-kpi-num" id="mob-kpi-brief-num">0</span>
+            <p class="cg-kpi-desc" id="mob-kpi-brief-desc">Brief is ready to review.</p>
+          </button>
+          <button type="button" class="cg-kpi-tile is-cool" id="mob-kpi-tests">
+            <span class="cg-kpi-tag">Tests due</span>
+            <span class="cg-kpi-num" id="mob-kpi-tests-num">0</span>
+            <p class="cg-kpi-desc" id="mob-kpi-tests-desc">Add baseline BP, VO₂max or DXA.</p>
+          </button>
+        </div>
+
+        <div class="critical-alert-banner" id="mob-critical" role="alert" hidden>
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2 14.5 13.5h-13ZM8 6.5v3.5M8 11.8v.2"/></svg>
+          <p class="critical-title" id="mob-critical-title"></p>
+          <p class="critical-body" id="mob-critical-body"></p>
+          <div class="marker-links" id="mob-critical-links"></div>
+        </div>
+
+        <details class="clinical-notice disclosure" id="mob-notice">
+          <summary><span class="notice-head"><span class="notice-label">Clinical notice</span><span class="notice-summary">Educational only. Does not diagnose or replace your doctor.</span></span></summary>
+          <div class="notice-body">
+            <p>Explains what each blood marker measures, where your number sits against sex-specific reference intervals, and what to raise with your GP. Does not diagnose or prescribe.</p>
+            <p>Your laboratory's own reference interval takes precedence. Everything runs locally on your phone; nothing is uploaded or stored on a server.</p>
+          </div>
+        </details>
+
+        <div class="context-wrap" id="mob-context-wrap">
+          <details class="context-bar disclosure" id="mob-context-bar">
+            <summary class="context-bar-summary">
+              <span class="context-bar-title">Draw context</span>
+              <span class="context-bar-state" id="mob-context-state">Balanced view</span>
+            </summary>
+            <div class="context-body">
+              <div class="context-group">
+                <span class="field-label" id="mob-goal-label">Focus lens <span class="field-hint">(within severity tier)</span></span>
+                <div class="ctx-chip-grid" id="mob-goal-chips" role="group" aria-labelledby="mob-goal-label"></div>
+              </div>
+              <div class="context-group">
+                <span class="field-label" id="mob-events-label">Before this blood draw</span>
+                <div class="ctx-chip-grid" id="mob-event-chips" role="group" aria-labelledby="mob-events-label"></div>
+              </div>
+              <div class="context-group" id="mob-cycle-wrap">
+                <label class="field-label" for="mob-cycle-phase">Cycle phase (optional)</label>
+                <select class="select" id="mob-cycle-phase"></select>
+              </div>
+              <div class="context-group">
+                <label class="field-label" for="mob-context-note">One-line context note (optional)</label>
+                <input class="input context-note-input" id="mob-context-note" type="text" maxlength="160" autocomplete="off" placeholder="e.g. 12h fasted, 3 days post-race">
+              </div>
+              <div class="context-actions" id="mob-context-actions" hidden>
+                <button type="button" class="btn btn-sm" id="mob-context-clear">Clear all</button>
+              </div>
+            </div>
+          </details>
+          <div class="context-active-pills" id="mob-context-active-pills" role="group" aria-label="Active draw context" hidden></div>
+        </div>
+
+        <div class="mob-section" id="mob-delta-section" hidden>
+          <div class="mob-sec-head">
+            <h3>Changed since baseline</h3>
+            <span class="sec-meta" id="mob-delta-meta"></span>
+          </div>
+          <div class="delta-card">
+            <p class="delta-backfill-note" id="mob-delta-backfill" hidden></p>
+            <p class="delta-headline" id="mob-delta-headline"></p>
+            <div class="delta-breakdown" id="mob-delta-breakdown"></div>
+            <p class="delta-rcv-note" id="mob-delta-rcv-note"></p>
+            <div class="mob-div-wrap" id="mob-delta-div-bars" hidden></div>
+            <div class="delta-strip-wrap">
+              <div class="delta-strip" id="mob-delta-strip" role="list" aria-label="Changed markers"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mob-section" id="mob-review-section">
+          <div class="mob-sec-head">
+            <h3>Needs review first</h3>
+            <span class="sec-meta" id="mob-review-meta"></span>
+          </div>
+          <div class="review-list" id="mob-review-list"></div>
+        </div>
+
+        <button type="button" class="cg-other-tests-card" id="mob-other-tests-card">
+          <span class="cg-other-ico" aria-hidden="true">+</span>
+          <div>
+            <span class="cg-other-title">Add other tests</span>
+            <span class="cg-other-sub" id="mob-other-tests-sub">Blood pressure, VO₂max, grip, waist or DXA</span>
+            <div class="cg-other-chips" id="mob-other-tests-chips" hidden></div>
+          </div>
+          <span class="cg-other-arrow" aria-hidden="true">→</span>
+        </button>
+
+        <div class="mob-section" id="mob-insights" aria-label="Ages and watch data" hidden></div>
+
+        <div class="mob-section" id="mob-patterns-section">
+          <div class="mob-sec-head">
+            <h3>Patterns across markers</h3>
+            <span class="sec-meta" id="mob-patterns-meta"></span>
+          </div>
+          <div class="pattern-stack" id="mob-pattern-list"></div>
+        </div>
+
+        <div class="mob-section" id="mob-indices-section">
+          <div class="mob-sec-head">
+            <h3>Derived indices</h3>
+            <span class="sec-meta">Tap any index for formula</span>
+          </div>
+          <div class="indices" id="mob-indices-grid" role="list"></div>
+          <div class="index-detail-card" id="mob-index-detail" hidden></div>
+        </div>
+      </section>
+
+      <!-- 2. Body Systems -->
+      <section class="pane" id="pane-systems" data-pane="systems" aria-label="Body systems" hidden>
+        <p class="pane-intro">Tap a system to inspect every marker in that group.</p>
+        <div class="systems-strip" id="mob-systems-strip"></div>
+      </section>
+
+      <!-- 3. All Markers -->
+      <section class="pane" id="pane-markers" data-pane="markers" aria-label="Markers" hidden>
+        <div class="markers-sticky">
+          <div class="search-field">
+            <label class="sr-only" for="mob-search">Search markers</label>
+            <svg class="icon search-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></svg>
+            <input type="search" id="mob-search" placeholder="Search markers…" autocomplete="off" enterkeyhint="search">
+            <button type="button" class="search-clear" id="mob-search-clear" aria-label="Clear search" hidden>
+              <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>
+            </button>
+          </div>
+          <div class="filter-row">
+            <div class="segmented segmented-compact" id="mob-filter" role="group" aria-label="Filter markers">
+              <button type="button" data-filter="all" aria-pressed="true">All <span class="seg-count">0</span></button>
+              <button type="button" data-filter="attention" aria-pressed="false">Review <span class="seg-count">0</span></button>
+              <button type="button" data-filter="changed" aria-pressed="false" hidden>Changed <span class="seg-count">0</span></button>
+              <button type="button" data-filter="optimal" aria-pressed="false">Optimal <span class="seg-count">0</span></button>
+            </div>
+            <button type="button" class="sys-clear-chip" id="mob-sys-clear" hidden></button>
+          </div>
+          <div class="sort-row">
+            <span class="sort-label" id="mob-sort-label">Sort</span>
+            <div class="segmented segmented-compact" id="mob-sort" role="group" aria-labelledby="mob-sort-label">
+              <button type="button" data-sort="system" aria-pressed="true">System</button>
+              <button type="button" data-sort="priority" aria-pressed="false">Priority</button>
+              <button type="button" data-sort="changed" aria-pressed="false" hidden>Changed</button>
+            </div>
+          </div>
+        </div>
+        <div id="mob-marker-groups"></div>
+        <div class="empty-state" id="mob-marker-empty" hidden>
+          <p id="mob-marker-empty-text">No markers match that filter.</p>
+          <button type="button" class="btn btn-sm" id="mob-reset-filters">Reset filters</button>
+        </div>
+      </section>
+
+      <!-- 4. Add Labs -->
+      <section class="pane" id="pane-add" data-pane="add" aria-label="Add labs" hidden>
+        <p class="privacy-banner">
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
+          <span><strong>Runs 100% on-device.</strong> Pathology values never leave your browser.</span>
+        </p>
+
+        <fieldset class="profile-fields profile-bar">
+          <legend>Reference profile (applies to all methods)</legend>
+          <div class="profile-row">
+            <div>
+              <span class="field-label" id="mob-sex-label">Sex</span>
+              <div class="segmented segmented-compact" id="mob-profile-sex" role="radiogroup" aria-labelledby="mob-sex-label">
+                <button type="button" role="radio" data-sex="female" aria-checked="true">Female</button>
+                <button type="button" role="radio" data-sex="male" aria-checked="false">Male</button>
+              </div>
+            </div>
+            <div>
+              <label class="field-label" for="mob-profile-age">Age (18–110)</label>
+              <input class="input age-input" id="mob-profile-age" type="number" inputmode="numeric" min="18" max="110" placeholder="Optional" aria-describedby="mob-age-error">
+            </div>
+            <div class="profile-date-field">
+              <label class="field-label" for="mob-profile-date">Draw date (optional)</label>
+              <input class="input date-input" id="mob-profile-date" type="date">
+            </div>
+          </div>
+          <p class="field-error" id="mob-age-error" role="alert" hidden></p>
+        </fieldset>
+
+        <div class="segmented input-mode-seg" id="mob-input-tabs" role="tablist" aria-label="Input method">
+          <button type="button" role="tab" data-tab="upload" aria-selected="true">Upload file</button>
+          <button type="button" role="tab" data-tab="paste" aria-selected="false">Paste text</button>
+          <button type="button" role="tab" data-tab="manual" aria-selected="false">Manual</button>
+        </div>
+
+        <div class="input-panel" data-panel="upload">
+          <label class="dropzone" id="mob-dropzone">
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 11V2.5M4.5 6 8 2.5 11.5 6M2.5 10.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"/></svg>
+            <span class="dropzone-title">Choose or drop CSV / JSON report</span>
+            <span class="dropzone-hint">Supports SI (AU/UK) and US units · up to 2 MB</span>
+            <input class="sr-only" type="file" id="mob-file-input" accept=".csv,.tsv,.txt,.json,text/csv,text/plain,application/json">
+          </label>
+          <div class="panel-actions">
+            <button type="button" class="btn btn-sm" id="mob-load-sample-csv">Load sample CSV</button>
+            <span class="status-line" id="mob-upload-status" role="status"></span>
+          </div>
+          <div class="parse-preview" id="mob-upload-preview" hidden>
+            <div class="preview-title">Recognised from file <span class="count" id="mob-upload-count">0</span></div>
+            <ul class="preview-list" id="mob-upload-list"></ul>
+            <div class="preview-extras" id="mob-upload-extras"></div>
+          </div>
+        </div>
+
+        <div class="input-panel" data-panel="paste" hidden>
+          <label class="field-label" for="mob-paste-text">Paste pathology text</label>
+          <textarea class="textarea" id="mob-paste-text" spellcheck="false" placeholder="e.g. Hb 143 g/L, Ferritin 79 ug/L, Plat 170 x10^9/L"></textarea>
+          <div class="panel-actions">
+            <button type="button" class="btn btn-sm" id="mob-paste-clipboard">Paste from clipboard</button>
+            <button type="button" class="btn btn-sm" id="mob-load-au-example">Load AU example</button>
+            <span class="status-line" id="mob-paste-status" role="status"></span>
+          </div>
+          <div class="parse-preview">
+            <div class="preview-title">Recognised <span class="count" id="mob-parse-count">0</span></div>
+            <ul class="preview-list" id="mob-preview-list"></ul>
+            <p class="preview-empty" id="mob-preview-empty">Nothing recognised yet.</p>
+            <div class="preview-extras" id="mob-preview-extras"></div>
+          </div>
+        </div>
+
+        <div class="input-panel" data-panel="manual" hidden>
+          <div class="search-field manual-search">
+            <label class="sr-only" for="mob-manual-filter">Filter manual markers</label>
+            <svg class="icon search-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></svg>
+            <input type="search" id="mob-manual-filter" placeholder="Filter 30 markers…" autocomplete="off">
+          </div>
+          <div id="mob-manual-fields"></div>
+        </div>
+
+        <div class="add-footer" id="mob-add-footer">
+          <label class="save-baseline-row" id="mob-save-baseline-wrap" hidden>
+            <input type="checkbox" id="mob-save-baseline" checked>
+            <span>Save current panel as baseline for comparison</span>
+          </label>
+          <span class="status-line" id="mob-input-status" role="status"></span>
+          <button type="button" class="btn btn-primary btn-block" id="mob-apply-labs" disabled>Analyse panel</button>
+        </div>
+      </section>
+
+      <!-- 5. Doctor Brief -->
+      <section class="pane" id="pane-brief" data-pane="brief" aria-label="Doctor brief" hidden>
+        <div class="brief-actions no-print">
+          <button type="button" class="btn btn-primary" id="mob-share-brief">Share brief</button>
+          <button type="button" class="btn" id="mob-copy-brief">Copy text</button>
+          <button type="button" class="btn" id="mob-print-brief">Print / PDF</button>
+        </div>
+        <details class="gp-note-editor disclosure no-print" id="mob-gp-note-wrap">
+          <summary><span class="gp-note-title">Add a note for your GP</span><span class="gp-note-state" id="mob-gp-note-state">Optional</span></summary>
+          <div class="gp-note-body">
+            <label class="sr-only" for="mob-brief-note">Context note for your GP</label>
+            <textarea class="textarea gp-note-input" id="mob-brief-note" rows="3" maxlength="200" placeholder="e.g. Fasted 12 hours, rested 4 days after training, or questions on retest timing"></textarea>
+            <span class="gp-note-hint">Saved locally for this session and included in Share, Copy and Print.</span>
+          </div>
+        </details>
+        <article class="brief" id="mob-brief-sheet"></article>
+      </section>
+    </main>
+
+    <nav class="tabbar" id="mob-tabbar" role="tablist" aria-label="Phone navigation">
+      <button type="button" role="tab" data-pane="summary" aria-selected="true">
+        <span class="tab-icon-wrap">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        </span>
+        <span>Summary</span>
+      </button>
+      <button type="button" role="tab" data-pane="systems" aria-selected="false">
+        <span class="tab-icon-wrap">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        </span>
+        <span>Systems</span>
+      </button>
+      <button type="button" role="tab" data-pane="markers" aria-selected="false">
+        <span class="tab-icon-wrap">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        </span>
+        <span>Markers</span>
+      </button>
+      <button type="button" role="tab" data-pane="add" aria-selected="false">
+        <span class="tab-icon-wrap">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </span>
+        <span>Add Labs</span>
+      </button>
+      <button type="button" role="tab" data-pane="brief" aria-selected="false">
+        <span class="tab-icon-wrap">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+          <span class="tab-badge" id="mob-brief-badge" hidden></span>
+        </span>
+        <span>Brief</span>
+      </button>
+    </nav>
+
+    <!-- Bottom Sheet Dossier (contained inside .phone on desktop, full viewport on mobile) -->
+    <div class="sheet-backdrop" id="sheet-backdrop"></div>
+    <aside class="sheet" id="marker-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-hidden="true" inert tabindex="-1" data-status="unknown">
+      <div class="sheet-drag-zone" id="sheet-drag-zone">
+        <div class="sheet-handle" aria-hidden="true"><span></span></div>
+        <div class="sheet-bar">
+          <span class="sheet-queue-label" id="sheet-queue-label">Marker dossier</span>
+          <button type="button" class="icon-btn sheet-close" id="sheet-close" aria-label="Close dossier"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+        </div>
+      </div>
+      <div class="sheet-scroll" id="sheet-scroll">
+        <header class="sheet-summary" id="sheet-summary">
+          <p class="sheet-system" id="sheet-system"></p>
+          <h2 class="sheet-title" id="sheet-title">Marker</h2>
+          <p class="sheet-sub" id="sheet-sub"></p>
+          <div class="sheet-reading">
+            <span class="sheet-value" id="sheet-value"></span><span class="sheet-unit" id="sheet-unit"></span>
+            <span class="status-pill" id="sheet-status" data-status="unknown"></span>
+          </div>
+          <span class="unit-equiv" id="sheet-equiv"></span>
+          <p class="sheet-measured" id="sheet-measured" hidden></p>
+          <div class="spectrum-zoom" id="sheet-spectrum"></div>
+          <div class="sheet-delta-box" id="sheet-delta-box" hidden></div>
+        </header>
+        <div class="tabs sheet-tabs" role="tablist" id="sheet-tabs" aria-label="Dossier tabs">
+          <button type="button" role="tab" data-tab="overview" aria-selected="true">Overview</button>
+          <button type="button" role="tab" data-tab="biology" aria-selected="false">Biology</button>
+          <button type="button" role="tab" data-tab="clinician" aria-selected="false">Questions</button>
+          <button type="button" role="tab" data-tab="sources" aria-selected="false">Sources</button>
+        </div>
+        <section class="sheet-panel" id="sheet-panel"></section>
+      </div>
+      <footer class="sheet-foot" id="sheet-foot">
+        <button type="button" class="sheet-nav-btn" id="sheet-prev" aria-label="Previous marker">← Prev</button>
+        <span class="sheet-pos" id="sheet-pos"></span>
+        <button type="button" class="sheet-nav-btn" id="sheet-next" aria-label="Next marker">Next →</button>
+        <button type="button" class="sheet-pin-btn" id="sheet-pin" aria-pressed="false">Pin to Brief</button>
+      </footer>
+    </aside>
+  </div>
+</div>
+
+<!-- Passphrase Unlock Modal (AES-256-GCM local decryption) -->
+<dialog class="modal" id="unlock-modal" aria-labelledby="unlock-title">
+  <header class="modal-head">
+    <h2 id="unlock-title">Unlock founder panel</h2>
+    <button type="button" class="icon-btn" data-close aria-label="Close"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+  </header>
+  <p class="privacy-banner">
+    <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
+    <span><strong>Decrypted locally (AES-256-GCM).</strong> Your passphrase never leaves your phone, and unlocked results clear when the tab closes.</span>
+  </p>
+  <form class="modal-body" id="unlock-form">
+    <label class="field-label" for="unlock-passphrase">Shared passphrase</label>
+    <input class="input unlock-input" id="unlock-passphrase" type="password" autocomplete="off" spellcheck="false" placeholder="Enter passphrase" required>
+    <p class="status-line" id="unlock-status" role="status"></p>
+  </form>
+  <footer class="modal-foot">
+    <button type="button" class="btn" id="unlock-own-labs">Enter own labs</button>
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-primary" id="unlock-submit" form="unlock-form">Unlock</button>
+  </footer>
+</dialog>
+
+<script type="module" src="./js/labs_mobile.js?v=2.3.0"></script>
+</body>
+</html>

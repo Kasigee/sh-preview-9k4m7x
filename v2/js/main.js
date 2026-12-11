@@ -26,6 +26,7 @@ let activeSystemId = 'WHOLE_BODY';
 let selectedOntologyId = 'UBERON:0000948';
 let selectedOrganKey = 'heart';
 let activeDisease = null;
+let pvLoopMode = 'lv'; // 'lv' | 'la' (Two-Component Left Atrial Figure-8 P-V loop)
 let userPinnedMuscles = false;
 let twinState = {
   profile: null,
@@ -530,6 +531,57 @@ function populateDiseaseSelector() {
   setTwaveModeUI(odeSolver.ecgTwaveMode || 'inverted_ischemic');
 
   const sel = document.getElementById('disease-select');
+  // Ensure Persistent Atrial Fibrillation (MONDO_0004981, two-component biatrial elastance trial) is available
+  if (!BUNDLE.diseases.some(d => d.id === 'MONDO_0004981')) {
+    BUNDLE.diseases.unshift({
+      id: 'MONDO_0004981',
+      name: 'Atrial fibrillation (Biatrial 0D Twin)',
+      organ_system_id: 'SYS:CARDIOVASCULAR',
+      primary_uberon: 'UBERON:0002079',
+      description: 'Persistent atrial fibrillation with loss of organized biatrial active elastance (A-loop collapse), passive fibrotic remodeling, irregular R-R response, absent P-waves with fibrillatory f-waves, and ~15-20% cardiac output reduction (Picó-Cabiró et al., CMPB 2026).',
+      total_target_count: 138,
+      total_drug_count: 4,
+      ode_modifiers: {
+        af_burden: 1.0,
+        atrial_kick_factor: 0.0,
+        hr_bpm_delta: 16,
+        atrial_stiffness_factor: 1.55,
+        la_v0_delta_ml: 6.0,
+        rr_irregularity: 0.17,
+      },
+      drugs: [
+        {
+          chembl_id: 'CHEMBL473',
+          name: 'DOFETILIDE',
+          max_stage: 'APPROVAL',
+          drug_type: 'Small molecule',
+          mechanisms: [{ action_type: 'BLOCKER', mechanism: 'Class III IKr (hERG) potassium channel blocker — rhythm control restoring atrial booster A-loop', target_symbols: ['KCNH2'] }],
+        },
+        {
+          chembl_id: 'CHEMBL1200822',
+          name: 'FLECAINIDE ACETATE',
+          max_stage: 'APPROVAL',
+          drug_type: 'Small molecule',
+          mechanisms: [{ action_type: 'BLOCKER', mechanism: 'Class Ic Nav1.5 sodium channel blocker — cardioversion & atrial rhythm stabilization', target_symbols: ['SCN5A'] }],
+        },
+        {
+          chembl_id: 'CHEMBL13',
+          name: 'METOPROLOL',
+          max_stage: 'APPROVAL',
+          drug_type: 'Small molecule',
+          mechanisms: [{ action_type: 'ANTAGONIST', mechanism: 'Beta-1 adrenergic antagonist — AV nodal rate control restoring diastolic filling time', target_symbols: ['ADRB1'] }],
+        },
+        {
+          chembl_id: 'CHEMBL1168',
+          name: 'RAMIPRIL',
+          max_stage: 'APPROVAL',
+          drug_type: 'Small molecule',
+          mechanisms: [{ action_type: 'INHIBITOR', mechanism: 'ACE inhibitor — afterload & atrial fibrotic remodeling attenuation', target_symbols: ['ACE'] }],
+        },
+      ],
+    });
+  }
+
   sel.innerHTML = '<option value="">— Healthy Physiological Baseline —</option>';
   for (const d of BUNDLE.diseases) {
     const opt = document.createElement('option');
@@ -538,6 +590,15 @@ function populateDiseaseSelector() {
     sel.appendChild(opt);
   }
   sel.addEventListener('change', () => applyDiseaseSelection(sel.value));
+
+  const pvToggle = document.getElementById('pv-mode-toggle');
+  if (pvToggle) {
+    pvToggle.addEventListener('click', () => {
+      pvLoopMode = pvLoopMode === 'lv' ? 'la' : 'lv';
+      document.getElementById('pv-panel-title').textContent = pvLoopMode === 'la' ? 'LA Figure-8 P–V Loop' : 'Live LV P–V Loop';
+      pvToggle.textContent = pvLoopMode === 'la' ? 'Show LV' : 'LA Fig-8';
+    });
+  }
 
   document.getElementById('reset-sim-btn').addEventListener('click', () => {
     sel.value = '';
@@ -636,11 +697,15 @@ function updateSimBadge() {
 function updateVitalsReadout(m) {
   document.getElementById('v-hr').textContent = `${m.hr} bpm`;
   document.getElementById('v-bp').textContent = `${m.sbp}/${m.dbp}`;
-  document.getElementById('v-co').textContent = `${m.sv}mL · ${m.ef}%`;
+  document.getElementById('v-co').textContent = `${m.sv}mL · ${m.ef}% · ${m.co}L`;
   document.getElementById('v-spo2').textContent = `${m.spo2}% · ${m.caO2}`;
   document.getElementById('v-gfr').textContent = `${m.gfr} mL/m`;
   document.getElementById('v-glu').textContent = `${m.glucose} mg/dL`;
-  document.getElementById('pv-edv-esv').textContent = `EDV ${m.edv} · ESV ${m.esv} mL`;
+  if (pvLoopMode === 'la') {
+    document.getElementById('pv-edv-esv').textContent = `LA EF ${m.laEf}% · Kick ${m.laBoosterSharePct}%`;
+  } else {
+    document.getElementById('pv-edv-esv').textContent = `EDV ${m.edv} · ESV ${m.esv} mL`;
+  }
 }
 
 function fitCanvas(canvas) {
@@ -808,8 +873,10 @@ function drawEcgAndRespiration(metrics) {
   const badge = document.getElementById('ecg-rhythm-badge');
   if (badge && metrics) {
     const hr = metrics.hr || 68;
-    const rhythm = hr > 100 ? 'Tachy' : (hr < 55 ? 'Brady' : 'Sinus');
-    badge.textContent = `· ${rhythm} ${Math.round(hr)} bpm`;
+    const rhythm = metrics.rhythmLabel || (hr > 100 ? 'Tachy' : (hr < 55 ? 'Brady' : 'Sinus'));
+    badge.textContent = metrics.afBurden > 0.35
+      ? `· ${rhythm} ${Math.round(hr)} bpm (RR CV ${metrics.rrCvPct}%)`
+      : `· ${rhythm} ${Math.round(hr)} bpm`;
   }
 }
 
@@ -853,6 +920,20 @@ function drawWiggersTelemetry() {
   });
   ctx.stroke();
 
+  // Left Atrial Pressure P_LA (violet dashed, 2-component a-wave / x-descent / v-wave)
+  ctx.save();
+  ctx.strokeStyle = '#7b5cd6';
+  ctx.lineWidth = 1.35;
+  ctx.setLineDash([3, 2]);
+  ctx.beginPath();
+  hist.forEach((pt, idx) => {
+    const x = (idx / (hist.length - 1)) * w;
+    const y = mapP(pt.pLa);
+    if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.restore();
+
   // Left Ventricular Pressure P_LV (crimson)
   ctx.strokeStyle = '#cc3e28';
   ctx.lineWidth = 2.0;
@@ -870,14 +951,17 @@ function drawPvLoop() {
   const { ctx, w, h } = fitCanvas(canvas);
   ctx.clearRect(0, 0, w, h);
 
-  const pts = odeSolver.pvHistory;
+  const isLa = pvLoopMode === 'la';
+  const pts = isLa ? odeSolver.laPvHistory : odeSolver.pvHistory;
   if (pts.length < 4) return;
 
   const padL = 26, padR = 8, padT = 6, padB = 16;
   const pw = w - padL - padR;
   const ph = h - padT - padB;
-  const vMin = 15, vMax = 210;
-  const pMin = 0, pMax = 200;
+  const vMin = isLa ? 10 : 15;
+  const vMax = isLa ? 95 : 210;
+  const pMin = 0;
+  const pMax = isLa ? 28 : 200;
   const xOf = (v) => padL + ((v - vMin) / (vMax - vMin)) * pw;
   const yOf = (p) => padT + (1.0 - (p - pMin) / (pMax - pMin)) * ph;
 
@@ -892,12 +976,39 @@ function drawPvLoop() {
 
   ctx.fillStyle = style.getPropertyValue('--ink-3').trim() || '#777';
   ctx.font = '10px monospace';
+  if (isLa) {
+    ctx.fillText('24', 5, yOf(24) + 3);
+    ctx.fillText('12', 5, yOf(12) + 3);
+    ctx.fillText('20mL', xOf(20) - 10, h - 3);
+    ctx.fillText('80mL', xOf(80) - 16, h - 3);
+    // Draw LA Figure-8 P-V trajectory: V-loop (reservoir/conduit) in teal, A-loop (active booster) in violet-crimson
+    for (let idx = 1; idx < pts.length; idx++) {
+      const prev = pts[idx - 1];
+      const pt = pts[idx];
+      ctx.strokeStyle = pt.phase === 'booster' ? '#8a3ab9' : '#238296';
+      ctx.lineWidth = pt.phase === 'booster' ? 2.3 : 1.9;
+      ctx.beginPath();
+      ctx.moveTo(xOf(Math.min(vMax, Math.max(vMin, prev.v))), yOf(Math.min(pMax, Math.max(pMin, prev.p))));
+      ctx.lineTo(xOf(Math.min(vMax, Math.max(vMin, pt.v))), yOf(Math.min(pMax, Math.max(pMin, pt.p))));
+      ctx.stroke();
+    }
+    const cur = pts[pts.length - 1];
+    ctx.fillStyle = cur.phase === 'booster' ? '#8a3ab9' : '#238296';
+    ctx.beginPath();
+    ctx.arc(xOf(Math.min(vMax, Math.max(vMin, cur.v))), yOf(Math.min(pMax, Math.max(pMin, cur.p))), 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#8a3ab9';
+    ctx.font = '9px monospace';
+    ctx.fillText(odeSolver.metrics.afBurden > 0.35 ? 'A-loop LOST (AF)' : 'A-loop + V-loop', padL + 4, padT + 9);
+    return;
+  }
+
   ctx.fillText('180', 2, yOf(180) + 3);
   ctx.fillText('90', 6, yOf(90) + 3);
   ctx.fillText('40mL', xOf(40) - 10, h - 3);
   ctx.fillText('160mL', xOf(160) - 16, h - 3);
 
-  // Draw live P-V trajectory
+  // Draw live LV P-V trajectory
   ctx.strokeStyle = '#cc4b27';
   ctx.lineWidth = 2.1;
   ctx.beginPath();

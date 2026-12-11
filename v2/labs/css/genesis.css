@@ -37,7 +37,11 @@
 /* ── Type ── */
 h1, h2, h3, h4 { font-family: var(--display); font-weight: 400; letter-spacing: 0; }
 h3, h4 { font-weight: 500; }
-.headline { font-weight: 300; font-size: clamp(30px, 3.4vw, 44px); line-height: 1.12; letter-spacing: -0.005em; max-width: 24ch; }
+.headline { font-weight: 300; font-size: clamp(24px, 2.5vw, 34px); line-height: 1.18; letter-spacing: -0.005em; max-width: 28ch; }
+.cg-desk-grid { margin-top: 14px; }
+.cg-hero-card .context-toggle { height: auto; min-height: 36px; border-color: var(--ob-white-18); background: var(--ob-white-11); color: var(--ob-obsidian-ink); }
+.cg-hero-card .context-toggle:hover,
+.cg-hero-card .context-toggle[aria-expanded="true"] { background: var(--ob-white-18); color: var(--ob-obsidian-ink); }
 .section-head h2, .ins-title { font-size: 22px; letter-spacing: 0; }
 .section-head-compact h2 { font-size: 17px; }
 .age-value { font: 300 30px/1 var(--display); }
@@ -82,8 +86,8 @@ h3, h4 { font-weight: 500; }
   }
   .topbar-inner {
     display: grid; grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: auto auto auto auto auto auto 1fr auto;
-    grid-template-areas: "brand brand" "cta cta" "nav nav" "brief brief" "atlas atlas" "acct acct" ". ." "units theme";
+    grid-template-rows: auto auto auto auto auto auto auto 1fr auto;
+    grid-template-areas: "brand brand" "cta cta" "nav nav" "brief brief" "atlas atlas" "acct acct" "setup setup" ". ." "units theme";
     align-items: center; gap: 4px 8px;
     max-width: none; height: 100%; min-height: 100%; padding: 26px 14px 18px;
   }
@@ -99,14 +103,14 @@ h3, h4 { font-weight: 500; }
   #open-input:hover { border-color: var(--side-cta-hover); background: var(--side-cta-hover); }
 
   .side-nav { grid-area: nav; display: grid; gap: 2px; padding-bottom: 10px; margin-bottom: 8px; border-bottom: 1px solid var(--side-hover); }
-  .side-nav a, #open-brief, #atlas-link, #account-btn {
+  .side-nav a, #open-brief, #atlas-link, #account-btn, #open-onboarding {
     display: flex; align-items: center; justify-content: flex-start; gap: 12px;
     width: 100%; height: auto; min-height: 42px; padding: 0 12px;
     border: 0; border-radius: 10px; background: none; color: var(--side-ink-2);
     font: 400 14px/1.2 var(--sans); text-decoration: none; text-align: left;
   }
   .side-nav a[hidden] { display: none; }
-  .side-nav a:hover, #open-brief:hover, #atlas-link:hover, #account-btn:hover { background: var(--side-hover); color: var(--side-ink); text-decoration: none; }
+  .side-nav a:hover, #open-brief:hover, #atlas-link:hover, #account-btn:hover, #open-onboarding:hover { background: var(--side-hover); color: var(--side-ink); text-decoration: none; }
   .side-nav a[aria-current] { background: var(--side-on); color: var(--side-ink); }
   .side-nav a[aria-current] .icon { color: var(--side-mark); }
   .side-nav .icon, .side-ico, #account-btn .icon { width: 18px; height: 18px; }
@@ -114,6 +118,7 @@ h3, h4 { font-weight: 500; }
   #open-brief { grid-area: brief; }
   #atlas-link { grid-area: atlas; }
   #account-btn { grid-area: acct; }
+  #open-onboarding { grid-area: setup; }
   #account-btn .account-label { display: inline; }
 
   #unit-toggle { grid-area: units; justify-self: start; background: var(--side-hover); }

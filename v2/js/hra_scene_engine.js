@@ -589,11 +589,21 @@ export class HraSceneEngine {
     }
 
     if (odeSnapshot) {
-      // Ventricular volumetric contraction around local mesh centroid: s = (V_LV / 115)^(1/3)
+      // Closed-loop 4-chamber volumetric deformation around each chamber's local centroid: s = (V / V_ref)^(1/3)
       const vRatio = Math.max(0.84, Math.min(1.08, Math.cbrt((odeSnapshot.vLv || 110) / 115.0)));
-      // Atrial contraction out-of-phase (peaks just before QRS)
+      const rvRatio = odeSnapshot.vRv
+        ? Math.max(0.84, Math.min(1.08, Math.cbrt(odeSnapshot.vRv / 115.0)))
+        : (1.0 + (vRatio - 1.0) * 0.85);
       const phi = odeSnapshot.cyclePhi || 0;
-      const aRatio = phi > 0.86 ? 1.0 - 0.08 * Math.sin(((phi - 0.86) / 0.14) * Math.PI) : 1.0 + 0.03 * Math.sin(phi * Math.PI);
+      const af = odeSnapshot.afBurden || 0;
+      const tSim = odeSnapshot.simTime || 0;
+      const fibQuiver = af > 0.2 ? af * 0.012 * Math.sin(tSim * 44.0) : 0.0;
+      const laRatio = odeSnapshot.vLa
+        ? Math.max(0.82, Math.min(1.16, Math.cbrt(odeSnapshot.vLa / 45.0) + fibQuiver))
+        : (phi > 0.86 ? 1.0 - 0.08 * Math.sin(((phi - 0.86) / 0.14) * Math.PI) : 1.0 + 0.03 * Math.sin(phi * Math.PI));
+      const raRatio = odeSnapshot.vRa
+        ? Math.max(0.82, Math.min(1.16, Math.cbrt(odeSnapshot.vRa / 45.0) - fibQuiver))
+        : laRatio;
 
       const applyCentroidScale = (mesh, s) => {
         const c = mesh.userData.localCentroid;
@@ -622,9 +632,33 @@ export class HraSceneEngine {
           }
         }
       }
-      for (const m of this.dynamicCardiac.rv) applyCentroidScale(m, 1.0 + (vRatio - 1.0) * 0.85);
-      for (const m of this.dynamicCardiac.la) applyCentroidScale(m, aRatio);
-      for (const m of this.dynamicCardiac.ra) applyCentroidScale(m, aRatio);
+      for (const m of this.dynamicCardiac.rv) applyCentroidScale(m, rvRatio);
+      for (const m of this.dynamicCardiac.la) {
+        applyCentroidScale(m, laRatio);
+        if (m !== this.hoveredMesh) {
+          if (af > 0.25) {
+            const shimmer = 0.25 + 0.25 * Math.sin(tSim * 40.0);
+            m.material.emissive.setHex(0x8a3ab9);
+            m.material.emissiveIntensity = Math.max(m.userData.baseEmissiveIntensity || 0, af * shimmer);
+          } else {
+            m.material.emissive.setHex(m.userData.baseEmissiveHex ?? 0x000000);
+            m.material.emissiveIntensity = m.userData.baseEmissiveIntensity ?? 0.0;
+          }
+        }
+      }
+      for (const m of this.dynamicCardiac.ra) {
+        applyCentroidScale(m, raRatio);
+        if (m !== this.hoveredMesh) {
+          if (af > 0.25) {
+            const shimmer = 0.25 + 0.25 * Math.cos(tSim * 43.0);
+            m.material.emissive.setHex(0x8a3ab9);
+            m.material.emissiveIntensity = Math.max(m.userData.baseEmissiveIntensity || 0, af * shimmer);
+          } else {
+            m.material.emissive.setHex(m.userData.baseEmissiveHex ?? 0x000000);
+            m.material.emissiveIntensity = m.userData.baseEmissiveIntensity ?? 0.0;
+          }
+        }
+      }
 
       // Pulmonary tidal expansion (0..600 mL -> subtle realistic 3.5% ribcage/parenchymal excursion)
       const lungScale = 1.0 + Math.min(0.045, Math.max(0.0, (odeSnapshot.vAlv || 0) / 14000.0));
