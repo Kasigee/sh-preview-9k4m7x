@@ -666,7 +666,8 @@ export function mountOnboarding({
   }
 
   function step2HTML() {
-    const docText = st.openDoc ? LEGAL_SUMMARIES[st.openDoc] || "" : "";
+    const topDocText = st.openDoc && st.openDoc !== "research" ? LEGAL_SUMMARIES[st.openDoc] || "" : "";
+    const researchDocText = st.openDoc === "research" ? LEGAL_SUMMARIES.research || "" : "";
     return `<div class="ob-page">
       ${stepHeader(2, 4, 1)}
       <div>
@@ -686,7 +687,7 @@ export function mountOnboarding({
         <button type="button" class="ob-doc-pill" data-open-doc="privacy" aria-expanded="${st.openDoc === "privacy"}">Privacy policy</button>
         <button type="button" class="ob-doc-pill" data-open-doc="data" aria-expanded="${st.openDoc === "data"}">Data agreement</button>
       </div>
-      <div class="ob-doc-panel"${docText ? "" : " hidden"}>${esc(docText)}</div>
+      <div class="ob-doc-panel"${topDocText ? "" : " hidden"}>${esc(topDocText)}</div>
       <label class="ob-agree-box">
         <input type="checkbox" id="ob-agree-terms"${st.prefs.agreedTerms ? " checked" : ""}>
         <span>I'm 18 or over, and I understand this preview is educational only and does not replace my GP. <span class="ob-req-tag">(Required)</span></span>
@@ -711,7 +712,8 @@ export function mountOnboarding({
           </div>
           <button type="button" class="ob-switch" role="switch" data-pref-switch="studyContactOptIn" aria-checked="${st.prefs.studyContactOptIn}" aria-label="Contact me about future studies"></button>
         </div>
-        <button type="button" class="ob-ghost-btn" style="padding-left:0" data-open-doc="research">Read the research information sheet</button>
+        <button type="button" class="ob-ghost-btn" style="padding-left:0;text-align:left" data-open-doc="research" aria-expanded="${st.openDoc === "research"}">Read the research information sheet</button>
+        <div class="ob-doc-panel is-dark" id="ob-research-doc"${researchDocText ? "" : " hidden"}>${esc(researchDocText)}</div>
       </div>
       <p class="ob-disclaimer">You can change any of these or clear your session data at any time in Settings.</p>
       <div class="ob-foot-stack">
@@ -942,9 +944,10 @@ export function mountOnboarding({
     </div>`;
   }
 
-  function renderStep() {
+  function renderStep({ resetScroll = true } = {}) {
     ensureOverlay();
     const scroller = overlay.querySelector("#ob-scroll");
+    const prevScroll = scroller.scrollTop;
     clearAuto();
     let html = "";
     if (st.step === 0) html = step0HTML();
@@ -957,7 +960,7 @@ export function mountOnboarding({
     else html = step7HTML();
 
     scroller.innerHTML = html;
-    scroller.scrollTop = 0;
+    scroller.scrollTop = resetScroll ? 0 : prevScroll;
 
     if (st.step === 0) scheduleIntroAdvance();
     if (st.step === 1 && signInEnabled() && !getAccount()) {
@@ -968,7 +971,7 @@ export function mountOnboarding({
           width: 320,
           onSignedIn: (profile) => {
             st.prefs = saveOnboardingPrefs({ displayName: profile.givenName || profile.name });
-            renderStep();
+            renderStep({ resetScroll: false });
           },
           onError: () => {},
         }).catch(() => {});
@@ -983,7 +986,7 @@ export function mountOnboarding({
     if (!res.detected.length) {
       st.error = "No markers recognised yet. Paste lines like 'Ferritin 22 ug/L' or tap Try AU example.";
       st.pasteOpen = true;
-      renderStep();
+      renderStep({ resetScroll: false });
       return;
     }
     st.error = "";
@@ -1004,7 +1007,7 @@ export function mountOnboarding({
       const n = Number(raw);
       if (!Number.isFinite(n) || n < 0) {
         st.error = `Please enter a valid non-negative number for ${d.name || d.code}.`;
-        renderStep();
+        renderStep({ resetScroll: false });
         return;
       }
       values[d.code] = n;
@@ -1031,7 +1034,7 @@ export function mountOnboarding({
     const appDef = CRAIG_APPS.find((a) => a.id === appId);
     if (!appDef || !fileList?.length) return;
     st.appStatus[appId] = "Reading export locally…";
-    renderStep();
+    renderStep({ resetScroll: false });
     try {
       const res = await importWearableFiles(appDef.deviceId, [...fileList], {});
       const wRaw = getStorage("session")?.getItem(SS_WEARABLES);
@@ -1050,7 +1053,7 @@ export function mountOnboarding({
     } catch (err) {
       st.appStatus[appId] = err?.message || "Could not read that export file.";
     }
-    renderStep();
+    renderStep({ resetScroll: false });
   }
 
   function onOverlayClick(e) {
@@ -1078,7 +1081,7 @@ export function mountOnboarding({
     const node = t.closest("[data-const-node]");
     if (node) {
       st.activeNode = node.dataset.constNode;
-      renderStep();
+      renderStep({ resetScroll: false });
       return;
     }
     if (t.closest("[data-ob-skip]")) {
@@ -1102,14 +1105,17 @@ export function mountOnboarding({
     if (docBtn) {
       const key = docBtn.dataset.openDoc;
       st.openDoc = st.openDoc === key ? null : key;
-      renderStep();
+      renderStep({ resetScroll: false });
+      if (st.openDoc === "research") {
+        overlay.querySelector("#ob-research-doc")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
       return;
     }
     const prefSw = t.closest("[data-pref-switch]");
     if (prefSw) {
       const k = prefSw.dataset.prefSwitch;
       st.prefs = saveOnboardingPrefs({ [k]: !st.prefs[k] });
-      renderStep();
+      prefSw.setAttribute("aria-checked", String(st.prefs[k]));
       return;
     }
     const goalBtn = t.closest("[data-goal-id]");
@@ -1119,7 +1125,7 @@ export function mountOnboarding({
       if (set.has(id)) set.delete(id);
       else set.add(id);
       st.prefs = saveOnboardingPrefs({ goals: [...set] });
-      renderStep();
+      renderStep({ resetScroll: false });
       return;
     }
     if (t.closest("[data-ob-upload]")) {
@@ -1129,7 +1135,7 @@ export function mountOnboarding({
     if (t.closest("[data-ob-toggle-paste]")) {
       st.pasteOpen = !st.pasteOpen;
       st.error = "";
-      renderStep();
+      renderStep({ resetScroll: false });
       return;
     }
     if (t.closest("[data-ob-load-sample]")) {
@@ -1154,12 +1160,12 @@ export function mountOnboarding({
     }
     if (t.closest("[data-ob-toggle-checklist]")) {
       st.checklistOpen = !st.checklistOpen;
-      renderStep();
+      renderStep({ resetScroll: false });
       return;
     }
     if (t.closest("[data-ob-show-all]")) {
       st.showAllRows = true;
-      renderStep();
+      renderStep({ resetScroll: false });
       return;
     }
     if (t.closest("[data-ob-confirm-save]")) {
@@ -1173,7 +1179,7 @@ export function mountOnboarding({
       if (set.has(id)) set.delete(id);
       else set.add(id);
       st.prefs = saveOnboardingPrefs({ preferredApps: [...set] });
-      renderStep();
+      renderStep({ resetScroll: false });
       return;
     }
     const appImp = t.closest("[data-ob-app-import]");
@@ -1189,13 +1195,13 @@ export function mountOnboarding({
       if (set.has(id)) set.delete(id);
       else set.add(id);
       st.selectedEvents = [...set];
-      renderStep();
+      renderStep({ resetScroll: false });
       return;
     }
     const cycBtn = t.closest("[data-ob-cycle]");
     if (cycBtn) {
       st.cyclePhase = cycBtn.dataset.obCycle;
-      renderStep();
+      renderStep({ resetScroll: false });
       return;
     }
     if (t.closest("[data-ob-finish]")) {
@@ -1246,7 +1252,7 @@ export function mountOnboarding({
         parseAndReview(txt, src);
       }).catch(() => {
         st.error = "Could not read that file.";
-        renderStep();
+        renderStep({ resetScroll: false });
       });
     } else if (el.matches("input[data-ob-app-file]") && el.files?.length) {
       const id = el.dataset.obAppFile;

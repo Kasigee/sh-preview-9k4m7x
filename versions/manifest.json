@@ -2,9 +2,9 @@
   "versions": [
     {
       "id": "v2.3",
-      "version": "v2.3.0",
-      "label": "Craig 9-screen onboarding, Home hero/KPIs, Validated Other Tests and live Fitness Age sync",
-      "date": "2026-12-11T04:51:01Z",
+      "version": "v2.3.1",
+      "label": "Craig 9-screen onboarding, Home hero/KPIs, Validated Other Tests & in-step scroll stability fix",
+      "date": "2026-12-11T05:01:39Z",
       "desktop": "versions/v2.3/labs/",
       "mobile": "versions/v2.3/labs-mobile/"
     },

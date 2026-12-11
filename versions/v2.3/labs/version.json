@@ -1,6 +1,6 @@
 {
-  "version": "2.3.0",
+  "version": "2.3.1",
   "shortVersion": "v2.3",
-  "label": "Craig 9-screen onboarding, Home hero/KPIs, Validated Other Tests and live Fitness Age sync",
-  "builtAt": "2026-12-11T04:51:01Z"
+  "label": "Craig 9-screen onboarding, Home hero/KPIs, Validated Other Tests & in-step scroll stability fix",
+  "builtAt": "2026-12-11T05:01:39Z"
 }

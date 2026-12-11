@@ -797,6 +797,11 @@
   line-height: 1.5;
   color: var(--ob-ink-2);
 }
+.ob-doc-panel.is-dark {
+  background: var(--ob-white-08);
+  border-color: var(--ob-white-16);
+  color: var(--ob-obsidian-ink);
+}
 .ob-doc-panel[hidden] { display: none; }
 
 .ob-agree-box {
