@@ -25,7 +25,7 @@ import {
   isValidIsoDate,
   extractCollectionDate,
   formatRecencyLabel,
-} from "../../labs/js/blood_engine.js";
+} from "../../labs/js/blood_engine.js?v=2.4.0";
 import {
   computeSpectrumGeometry,
   renderSpectrumSVG,
@@ -35,9 +35,11 @@ import {
   renderSpectrumRangeSummaryHTML,
   renderSystemsConstellationSVG,
   renderChangeBreakdownBarSVG,
-} from "../../labs/js/blood_viz.js";
-import { mountInsights } from "../../labs/js/insights_ui.js";
-import { getAccount } from "../../labs/js/account.js";
+} from "../../labs/js/blood_viz.js?v=2.4.0";
+import { bindProfilePicker, syncProfilePicker, paintOverview, matchesFilter, statusFilterLabel, markerAnatomy } from "../../labs/js/report_overview.js?v=2.4.0";
+import { mountInsights } from "../../labs/js/insights_ui.js?v=2.4.0";
+import { parseLabPdfFile } from "../../labs/js/pdf_parser.js?v=2.4.0";
+import { getAccount } from "../../labs/js/account.js?v=2.4.0";
 import {
   mountOnboarding,
   loadOtherTests,
@@ -45,7 +47,7 @@ import {
   computeTestsDueSummary,
   formatHomeGreeting,
   shouldAutoOpenOnboarding,
-} from "../../labs/js/onboarding.js";
+} from "../../labs/js/onboarding.js?v=2.4.0";
 
 let insights = null; // account, watches and ages; mounted in boot()
 let onboarding = null; // Craig's intro/onboarding + validated other tests; mounted in boot()
@@ -99,10 +101,10 @@ const HEADLINE_NAMES = {
 };
 
 const PERSONA_LABELS = {
-  ENDURANCE_ATHLETE: "Endurance",
+  ENDURANCE_ATHLETE: "Endurance athlete",
   CARDIOMETABOLIC_DRIFT: "Cardiometabolic",
   OPTIMAL_BASELINE: "Balanced",
-  CLINICAL_SAFETY_DEMO: "Urgent demo",
+  CLINICAL_SAFETY_DEMO: "Urgent review demo",
 };
 
 const PERSONA_CONTEXT = {
@@ -135,39 +137,6 @@ const PANE_TITLES = {
   markers: "Every marker",
   add: "Add labs",
   brief: "Doctor brief",
-};
-
-const ATLAS_ORGAN_NAMES = {
-  blood_vasculature: "blood vessels",
-  heart: "the heart",
-  pancreas: "the pancreas",
-  spleen: "the spleen",
-  lymph_node: "lymph nodes",
-  kidney_left: "the kidneys",
-  kidney_right: "the kidneys",
-  liver: "the liver",
-  brain: "the brain",
-  bp3d_muscles_full: "the muscles",
-  bp3d_skeleton_full: "the skeleton",
-  small_intestine: "the small intestine",
-};
-
-const ORGAN_LABELS = {
-  spleen: "Spleen",
-  heart: "Heart",
-  liver: "Liver",
-  kidney: "Kidney",
-  kidney_l: "Kidney",
-  kidney_r: "Kidney",
-  kidney_left: "Kidney",
-  kidney_right: "Kidney",
-  pancreas: "Pancreas",
-  blood_vasculature: "Blood vasculature",
-  brain: "Brain",
-  muscles_full: "Skeletal muscle",
-  skeleton_full: "Skeleton",
-  lymph_node: "Lymph node",
-  small_intestine: "Small intestine",
 };
 
 const ORGAN_SYSTEM_NAMES = {
@@ -795,7 +764,6 @@ function setPane(name, opts = {}) {
   if (name === "brief") syncGpNoteInput();
   scr.scrollTop = opts.scrollTop !== undefined ? opts.scrollTop : state.paneScroll[name] || 0;
   requestAnimationFrame(() => {
-    syncScrollFade($("#mob-persona-switch"));
     syncScrollFade($("#mob-delta-strip"));
   });
 }
@@ -1121,17 +1089,16 @@ function buildPersonaChips() {
   const personas = state.knowledge.sample_personas || [];
   const chips = personas.map((p) => {
     const label = PERSONA_LABELS[p.id] || p.id;
-    return `<button type="button" class="chip" data-persona="${esc(p.id)}" aria-pressed="false"><span class="chip-face">${esc(label)}</span></button>`;
+    return `<button type="button" class="chip" data-persona="${esc(p.id)}" aria-pressed="false">${esc(label)}</button>`;
   });
   const locked = hasEncryptedLocked() && !state.userPanel;
   const ownLabel = locked
     ? `<svg class="chip-lock-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>Founder Panel`
     : "Your Panel";
-  const ownChip = `<button type="button" class="chip chip-own" data-persona="user" aria-pressed="false"${state.userPanel ? ' data-loaded="true"' : ""}><span class="chip-face">${ownLabel}</span></button>`;
+  const ownChip = `<button type="button" class="chip chip-own" data-persona="user" aria-pressed="false"${state.userPanel ? ' data-loaded="true"' : ""}>${ownLabel}</button>`;
   if (state.userPanel || locked) chips.unshift(ownChip);
   else chips.push(ownChip);
   host.innerHTML = chips.join("");
-  requestAnimationFrame(() => syncScrollFade(host));
 }
 
 function generateHeadline() {
@@ -1146,7 +1113,7 @@ function generateHeadline() {
   const pool = attn.length ? attn : watch;
   const tail = attn.length ? "worth a GP chat" : "worth watching";
   if (pool.length === 1) return `${lead} ${pool[0]} is ${tail}.`;
-  return pool.length ? `${lead} ${pool.length} ${plural(pool.length, "system")} ${tail}.` : lead;
+  return pool.length ? `${lead} ${pool.length} ${plural(pool.length, "system")} are ${tail}.` : lead;
 }
 
 function markerChip(code, extraAttrs = "") {
@@ -1215,8 +1182,7 @@ function renderHeaderAndBar(panel, baseline) {
   lockBtn.hidden = !(panel.id === "user" && !!ENCRYPTED_PERSONAL_SNAPSHOTS && !!PERSONAL_SNAPSHOTS);
 
   const p = panel.profile || {};
-  const n = state.report.summaryCounts.total;
-  const subParts = [sexLabel(p.sex), isNum(p.age) ? `${Number(p.age)} y` : "Age unset", `${n} results`];
+  const subParts = [sexLabel(p.sex), isNum(p.age) ? `${Number(p.age)} y` : "Age unset"];
   $("#app-sub").textContent = subParts.join(" · ");
 }
 
@@ -1232,29 +1198,8 @@ function renderSummary() {
   if (dateEl) dateEl.textContent = dateLine;
   if (nameEl) nameEl.textContent = greeting;
 
-  // Emerald-obsidian Hero Card
-  const kickerEl = $("#mob-hero-kicker");
-  if (kickerEl) {
-    const labelPart = meta.briefDate
-      ? `YOUR ${meta.briefDate.toUpperCase()} REPORT`
-      : panel.id === "user"
-        ? "YOUR PANEL"
-        : (PERSONA_LABELS[panel.id] || panel.title || "SAMPLE PANEL").toUpperCase();
-    kickerEl.textContent = `${labelPart} · ${sc.total} ${plural(sc.total, "RESULT").toUpperCase()}`;
-  }
-  $("#mob-headline").textContent = generateHeadline();
-
-  const tallies = [];
-  if (sc.optimal) tallies.push(["optimal", sc.optimal, "in range", "optimal"]);
-  if (sc.watch) tallies.push(["watch", sc.watch, "to watch", "attention"]);
-  if (sc.attention) tallies.push(["attention", sc.attention, "to discuss", "attention"]);
-  if (sc.critical) tallies.push(["critical", sc.critical, "prompt review", "attention"]);
-  $("#mob-tallies").innerHTML = tallies
-    .map(
-      ([s, n, l, filterTarget]) =>
-        `<button type="button" class="tally cg-hero-pill" data-status="${s}" data-tally-filter="${filterTarget}" aria-label="View ${n} ${l} markers"><span class="cg-pill-dot" aria-hidden="true"></span><b>${n}</b> ${l}</button>`
-    )
-    .join("");
+  paintOverview($("#mob-hero-card"), sc, generateHeadline(), meta.briefDate);
+  syncProfilePicker($("#mob-persona-switch"), panel.id === "user");
 
   // 2-Column KPI Tiles: GP brief & Tests due
   const toRaise = (sc.critical || 0) + (sc.attention || 0) + (sc.watch || 0);
@@ -1263,8 +1208,8 @@ function renderSummary() {
   if (briefNum) briefNum.textContent = String(toRaise);
   if (briefDesc) {
     briefDesc.textContent = toRaise
-      ? `${plural(toRaise, "result")} to raise. Brief is ready.`
-      : "All balanced. One-page brief is ready.";
+      ? `${plural(toRaise, "result")} to discuss with your GP`
+      : "Your one-page brief is ready.";
   }
 
   const otherTests = loadOtherTests();
@@ -1507,7 +1452,7 @@ function renderReviewSection() {
         const delta = comp?.hasComparison ? comp.byCode[m.code] : null;
         const { spxOpts } = buildSpectrumOpts(m, delta);
         const goalTag = ctx.goal !== "all" && m.goalMatch ? `<span class="goal-match-tag">${esc(goalLabel)}</span>` : "";
-        const labRange = m.displayBand ? ` · lab range ${formatBandRange(m.displayBand, m.displayDecimals ?? 1)}` : "";
+        const labRange = m.displayBand ? ` · lab range ${formatBandRange(m.displayBand, m, state.units, { kind: "lab", alreadyConverted: true, decimals: m.displayDecimals })}` : "";
         const noteText = delta && !delta.withinError && delta.prevFormatted
           ? `${DIRECTION[m.status] || PILL[sev]}, ${delta.direction === "down" ? "down" : delta.direction === "up" ? "up" : "changed"} from ${delta.prevFormatted} (${state.baselineLabel || "baseline"}).`
           : m.plainZoneNote || (DIRECTION[m.status] || "");
@@ -1764,13 +1709,7 @@ function applyFilters() {
       if (isChanged) counts.changed++;
       if (sev === "optimal") counts.optimal++;
     }
-    const okF =
-      state.filter === "all" ||
-      (state.filter === "attention"
-        ? REVIEW.has(sev)
-        : state.filter === "changed"
-          ? isChanged
-          : sev === "optimal");
+    const okF = matchesFilter(state.filter, sev, isChanged, REVIEW.has(sev));
     const vis = okF && okS && okQ;
     row.parentElement.hidden = !vis;
     if (vis) shown++;
@@ -1778,6 +1717,10 @@ function applyFilters() {
   for (const grp of $$("#mob-marker-groups .system-group")) {
     grp.hidden = $$("li", grp).every((li) => li.hidden);
   }
+  const scope = statusFilterLabel(state.filter);
+  const clear = $("#mob-status-clear");
+  clear.hidden = !scope;
+  clear.textContent = scope ? `${scope} · ${shown} ×` : "";
   $("#mob-marker-empty").hidden = shown > 0;
   const emptyText = $("#mob-marker-empty-text");
   if (emptyText) emptyText.textContent = q ? "No markers match that search." : "No markers match that filter.";
@@ -2222,19 +2165,6 @@ function overviewPanelHTML(m, meta) {
 const extLink = (href, text, cls = "tag") =>
   `<a class="${cls}" href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>`;
 
-const normOrganKey = (key) =>
-  String(key || "")
-    .toLowerCase()
-    .replace(/^(?:3d[-_](?:vh|allen)[-_][mf][-_]|bp3d[-_](?:vh[-_][mf][-_])?)/, "")
-    .replace(/-/g, "_");
-function organLabel(key) {
-  const k = normOrganKey(key);
-  return ORGAN_LABELS[k] || (k ? capFirst(k.replace(/_/g, " ")) : "");
-}
-function atlasOrganPhrase(key) {
-  return ATLAS_ORGAN_NAMES[key] || ATLAS_ORGAN_NAMES[normOrganKey(key)] || (organLabel(key) ? organLabel(key).toLowerCase() : "this system");
-}
-
 const isOrganScope = (x) => x && x.match_scope === "organ_system";
 function scopeNote(list) {
   const organ = list.filter(isOrganScope).length;
@@ -2256,15 +2186,11 @@ function biologyPanelHTML(m, meta) {
   const bio = meta.mined_biology || {};
   const parts = [];
   const kv = [];
-  const organ = organLabel(meta.atlas_organ_key) || ORGAN_SYSTEM_NAMES[meta.organ_system_id] || "";
-  if (organ || meta.uberon_id) {
-    kv.push(
-      `<dt>Organ</dt><dd>${esc(organ)}${
-        meta.uberon_id
-          ? ` ${extLink(`https://www.ebi.ac.uk/ols4/ontologies/uberon/classes?obo_id=${encodeURIComponent(meta.uberon_id)}`, meta.uberon_id)}`
-          : ""
-      }</dd>`
-    );
+  const atlas = markerAnatomy(meta, document.documentElement.dataset.atlasBase);
+  if (atlas.source) kv.push(`<dt>Hormone source</dt><dd>${esc(atlas.source)}</dd>`);
+  if (atlas.id) {
+    const term = extLink(`https://www.ebi.ac.uk/ols4/ontologies/uberon/classes?obo_id=${encodeURIComponent(atlas.id)}`, atlas.id);
+    kv.push(`<dt>Atlas context</dt><dd>${esc(atlas.label)} ${term}</dd>`);
   }
   if (bio.gene_symbol) kv.push(`<dt>Gene</dt><dd>${esc(bio.gene_symbol)}</dd>`);
   if (bio.protein_name || bio.uniprot_id) {
@@ -2369,10 +2295,8 @@ function biologyPanelHTML(m, meta) {
       `</div>`;
   }
 
-  const organPhrase = atlasOrganPhrase(meta.atlas_organ_key);
-  const atlasHref = `../?${new URLSearchParams({ sys: meta.organ_system_id || "", struct: meta.uberon_id || "" }).toString()}`;
-  const cta =
-    `<a class="btn btn-primary btn-block cta-atlas" href="${esc(atlasHref)}">Explore ${esc(organPhrase)} in 3D Atlas ` +
+  const cta = (atlas.note ? `<p class="block-note">${esc(atlas.note)}</p>` : "") +
+    `<a class="btn btn-primary btn-block cta-atlas" href="${esc(atlas.href)}">View ${esc(atlas.phrase)} in 3D ` +
     `<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>`;
   parts.push(`<div class="dossier-block">${card}${cta}</div>`);
   return parts.join("");
@@ -3066,18 +2990,35 @@ function mergeIntoMobManual(values, qualifiers = null) {
 async function handleUploadedFile(file) {
   const statusEl = $("#mob-upload-status");
   if (!file) return;
-  if (file.size > MAX_UPLOAD_BYTES) {
-    setStatus(statusEl, "File exceeds 2 MB limit. Upload a plain CSV, TSV, TXT, or JSON lab file.", "error");
+  const isPdf = /\.pdf$/i.test(file.name) || file.type === "application/pdf";
+  const maxBytes = isPdf ? 25_000_000 : MAX_UPLOAD_BYTES;
+  if (file.size > maxBytes) {
+    setStatus(
+      statusEl,
+      isPdf
+        ? "PDF exceeds 25 MB limit. Try exporting just the pathology pages."
+        : "File exceeds 2 MB limit. Upload a plain CSV, TSV, TXT, or JSON lab file.",
+      "error"
+    );
     return;
   }
   const uEpoch = ++state.uploadEpoch;
   const lEpoch = state.lockEpoch;
   try {
-    const text = await file.text();
-    if (uEpoch !== state.uploadEpoch || lEpoch !== state.lockEpoch) return;
-    const parse = parseLabInputText(text, state.knowledge);
-    const inferred = normalizeIsoDate(extractCollectionDate(text));
-    state.input.upload = { parse, name: file.name, detectedDate: inferred };
+    let parse;
+    let inferred = "";
+    if (isPdf) {
+      setStatus(statusEl, `Reading ${file.name} locally…`, null);
+      parse = await parseLabPdfFile(file, state.knowledge);
+      if (uEpoch !== state.uploadEpoch || lEpoch !== state.lockEpoch) return;
+      inferred = normalizeIsoDate(parse.drawDate || "");
+    } else {
+      const text = await file.text();
+      if (uEpoch !== state.uploadEpoch || lEpoch !== state.lockEpoch) return;
+      parse = parseLabInputText(text, state.knowledge);
+      inferred = normalizeIsoDate(extractCollectionDate(text));
+    }
+    state.input.upload = { parse, name: file.name, detectedDate: inferred, isPdf };
     if (inferred) {
       state.input.dateByTab.upload = inferred;
       state.input.manualDateByTab.upload = false;
@@ -3085,13 +3026,30 @@ async function handleUploadedFile(file) {
       state.input.dateByTab.upload = "";
     }
     syncMobDateField();
-    setStatus(statusEl, `${file.name} · ${parse.detected.length} ${plural(parse.detected.length, "marker")} read`, parse.detected.length ? "ok" : "error");
+    if (isPdf && parse.isLikelyScanned) {
+      setStatus(statusEl, "Scanned PDF (no selectable text). Export a digital PDF from your lab or enter manually.", "error");
+    } else if (isPdf && !parse.detected.length && parse.nonBloodHint) {
+      setStatus(statusEl, parse.nonBloodHint, "error");
+    } else {
+      const extra = isPdf && parse.detected.length ? ` · ${parse.pageCount} ${plural(parse.pageCount, "page")}` : "";
+      setStatus(
+        statusEl,
+        `${file.name} · ${parse.detected.length} ${plural(parse.detected.length, "marker")} read${extra}`,
+        parse.detected.length ? "ok" : "error"
+      );
+    }
     renderUploadPreview(parse);
     mergeIntoMobManual(parse.values, parse.qualifiers);
     updateApplyState();
   } catch (_) {
     if (uEpoch !== state.uploadEpoch || lEpoch !== state.lockEpoch) return;
-    setStatus(statusEl, "Could not read that file. Please try another CSV or JSON export.", "error");
+    setStatus(
+      statusEl,
+      isPdf
+        ? "Could not read that PDF locally. Try a digital PDF export or paste the text."
+        : "Could not read that file. Please try another CSV or JSON export.",
+      "error"
+    );
   }
 }
 
@@ -3133,19 +3091,14 @@ function wire() {
   });
 
   // Scroll fade cues
-  $("#mob-persona-switch").addEventListener("scroll", (e) => syncScrollFade(e.currentTarget), { passive: true });
   $("#mob-delta-strip").addEventListener("scroll", (e) => syncScrollFade(e.currentTarget), { passive: true });
   window.addEventListener("resize", () => {
-    syncScrollFade($("#mob-persona-switch"));
     syncScrollFade($("#mob-delta-strip"));
   });
 
-  $("#mob-persona-switch").addEventListener("click", (e) => {
-    const c = e.target.closest(".chip[data-persona]");
-    if (c) {
-      haptic(6);
-      selectPersona(c.dataset.persona);
-    }
+  bindProfilePicker($("#mob-persona-switch"), (id) => {
+    haptic(6);
+    selectPersona(id);
   });
 
   $("#mob-snapshot-switch").addEventListener("click", (e) => {
@@ -3194,6 +3147,8 @@ function wire() {
 
   // Craig's Home Hero CTA, KPI tiles, Other Tests, and Intro replay
   $("#mob-hero-all-btn")?.addEventListener("click", () => {
+    state.search = "";
+    $("#mob-search").value = "";
     state.filter = "all";
     state.system = "all";
     applyFilters();
@@ -3224,7 +3179,7 @@ function wire() {
   $("#mob-tallies").addEventListener("click", (e) => {
     const btn = e.target.closest("button.tally[data-tally-filter]");
     if (!btn) return;
-    state.filter = btn.dataset.tallyFilter === "optimal" ? "optimal" : "attention";
+    state.filter = btn.dataset.tallyFilter;
     state.system = "all";
     state.search = "";
     const searchEl = $("#mob-search");
@@ -3266,6 +3221,12 @@ function wire() {
   $("#mob-sys-clear").addEventListener("click", () => {
     state.system = "all";
     applyFilters();
+  });
+
+  $("#mob-status-clear").addEventListener("click", () => {
+    state.filter = "all";
+    applyFilters();
+    $('#mob-filter [data-filter="all"]').focus({ preventScroll:true });
   });
 
   $("#mob-filter").addEventListener("click", (e) => {
@@ -3585,9 +3546,11 @@ function wire() {
 
     const sourceLabel =
       state.input.tab === "upload"
-        ? /\.json$/i.test(state.input.upload?.name || "")
-          ? "JSON upload"
-          : "CSV upload"
+        ? state.input.upload?.isPdf || /\.pdf$/i.test(state.input.upload?.name || "")
+          ? "PDF upload"
+          : /\.json$/i.test(state.input.upload?.name || "")
+            ? "JSON upload"
+            : "CSV upload"
         : state.input.tab === "paste"
           ? "Pasted report"
           : "Manual entry";

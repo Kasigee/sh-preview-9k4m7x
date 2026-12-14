@@ -1,0 +1,23 @@
+{
+  "name": "Genesis Blood Intelligence",
+  "short_name": "Genesis Labs",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f6f7f5",
+  "theme_color": "#f6f7f5",
+  "description": "Educational blood test analysis in your browser: marker spectra, cross-marker patterns, derived indices, and GP visit briefs.",
+  "icons": [
+    {
+      "src": "../assets/brand/app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../assets/brand/app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

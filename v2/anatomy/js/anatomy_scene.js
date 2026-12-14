@@ -24,8 +24,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { modelScene, modelJson, modelBytes } from '../../js/model_loader.js?v=2.4.0';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { MUSCLE_ATTACHMENTS } from './anatomy_data.js';
+import { MUSCLE_ATTACHMENTS, SKINNING_POINTS } from './anatomy_data.js?v=2.4.0';
 
 // Exact 18-slice Thoracic Ribcage Outer Barrier measured from BodyParts3D ribs/sternum/T1–T12
 // Rows: [y, cz, rx, rz, archMinX] in thorax local meters (subcostal arch open anteriorly below y=0.34)
@@ -215,11 +216,12 @@ export class AnatomyScene {
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 0.92;
     this.container.appendChild(this.renderer.domElement);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.55;
     pmrem.dispose();
 
     const hemi = new THREE.HemisphereLight(0xfffdf9, 0x30363c, 0.96);
@@ -232,8 +234,15 @@ export class AnatomyScene {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
-    this.controls.minDistance = 0.12;
-    this.controls.maxDistance = 4.2;
+    this.controls.minDistance = 0.045;
+    this.controls.maxDistance = 8;
+    this.autoFrame = true;
+    this.reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    this.controls.addEventListener('start', () => {
+      this.autoFrame = false;
+      this._camTween = null;
+      this.onHover(null);
+    });
 
     this.root = new THREE.Group();
     this.scene.add(this.root);
@@ -295,6 +304,8 @@ export class AnatomyScene {
       showAntagonists: true,
       showAllMusclesGhost: false,
       showVectors: true,
+      showAllPins: false,
+      showForceLines: false,
       showXrayMuscles: false,
       isolatedHighlight: null,
     };
@@ -329,6 +340,8 @@ export class AnatomyScene {
         roughness: 0.25,
       })
     );
+    this.fulcrumRing.material.depthTest = false;
+    this.fulcrumRing.material.depthWrite = false;
     this.fulcrumRing.renderOrder = 8;
     this.fulcrumDot = new THREE.Mesh(
       new THREE.SphereGeometry(0.0068, 16, 16),
@@ -440,45 +453,31 @@ export class AnatomyScene {
   }
 
   applyTheme() {
-    const meta = document.querySelector('meta[name="color-scheme"]');
-    const content = meta ? meta.content.trim() : 'light dark';
-    const isDark = content === 'dark' ||
-      (content === 'light dark' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    this.scene.background = new THREE.Color(isDark ? 0x101418 : 0xf4f6f4);
-    if (this.floorDisc && this.floorDisc.material) {
-      this.floorDisc.material.color.setHex(isDark ? 0x3b4852 : 0x9aa4a0);
-    }
+    this.scene.background = new THREE.Color(0x10282a);
+    if (this.floorDisc) this.floorDisc.material.color.setHex(0x3b5857);
   }
 
   resize() {
-    const w = Math.max(240, this.container.clientWidth || 720);
-    const h = Math.max(220, this.container.clientHeight || 480);
+    const w = this.container.clientWidth, h = this.container.clientHeight;
+    if (!w || !h) return;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(w, h);
+    this.renderer.setSize(w, h, false);
+    if (this.autoFrame && this._motionEnvelope) this._fitMotion(false);
   }
 
   async loadModels(baseAssetsUrl = '../assets/models/anatomy/') {
     const loader = new GLTFLoader();
-    const loadGlb = (url, label) => new Promise((resolve, reject) => {
-      loader.load(
-        url,
-        (gltf) => resolve(gltf.scene),
-        (ev) => {
-          if (ev.total > 0) this.onProgress(label, Math.round((ev.loaded / ev.total) * 100));
-        },
-        reject
-      );
-    });
+    const loadGlb = (url, label) => modelScene(loader, url, pct => this.onProgress(label, pct));
 
     this.onProgress('Skeleton & Kinematics', 5);
     const [skelScene, muscScene, manifest, kin, sdfBuf, skinBuf] = await Promise.all([
       loadGlb(`${baseAssetsUrl}bp3d-anatomy-skeleton.glb`, 'Skeleton (242 parts)'),
       loadGlb(`${baseAssetsUrl}bp3d-anatomy-muscles.glb`, 'Muscles (428 heads)'),
-      fetch(`${baseAssetsUrl}anatomy_manifest.json`).then(r => r.json()),
-      fetch(`${baseAssetsUrl}anatomy_kinematics.json`).then(r => r.json()),
-      fetch(`${baseAssetsUrl}anatomy_bone_sdfs.bin`).then(r => r.arrayBuffer()),
-      fetch(`${baseAssetsUrl}anatomy_skin_weights.bin`).then(r => r.arrayBuffer()),
+      modelJson(`${baseAssetsUrl}anatomy_manifest.json`),
+      modelJson(`${baseAssetsUrl}anatomy_kinematics.json`),
+      modelBytes(`${baseAssetsUrl}anatomy_bone_sdfs.bin`),
+      modelBytes(`${baseAssetsUrl}anatomy_skin_weights.bin`),
     ]);
 
     this.manifest = manifest;
@@ -702,13 +701,14 @@ export class AnatomyScene {
         normAttr.array.set(mesh.userData.origNorm);
         posAttr.needsUpdate = true;
         normAttr.needsUpdate = true;
+        mesh.geometry.boundingBox = mesh.geometry.boundingSphere = null;
       }
     }
     this._deformedMuscles.clear();
   }
 
   _measureChordLength(slug, km) {
-    const att = slug ? this._getAttachmentPair(slug) : null;
+    const att = slug ? this._getAttachmentPair(slug, true) : null;
     if (att) {
       _v0.set(att.oPos[0], att.oPos[1], att.oPos[2]).applyMatrix4(this.segMatrices[att.oSegIdx]);
       _v1.set(att.iPos[0], att.iPos[1], att.iPos[2]).applyMatrix4(this.segMatrices[att.iSegIdx]);
@@ -752,22 +752,93 @@ export class AnatomyScene {
     this.applyVisualStyling();
     this.setContraction(0.0);
 
-    if (flyCamera && move.camPos && move.camTarget) {
-      this.flyTo(new THREE.Vector3(...move.camPos), new THREE.Vector3(...move.camTarget));
+    this._motionEnvelope = this._sampleMotion(move);
+    if (flyCamera) this.resetCamera();
+  }
+
+  // Use one camera for the whole movement. Fit the swept limb bounds plus
+  // attachment sites so the joint doesn't chase the moving hand or foot.
+  _sampleMotion(move) {
+    const points = [];
+    const moving = new Set(move.movingSegments);
+    // Opposition is meaningful relative to the other fingers.
+    if (move.id === 'thumb-opposition') moving.add('hand_r');
+    const compound = move.id.startsWith('compound-');
+    const corners = [];
+    for (const part of this.manifest.skeleton.parts) {
+      const seg = this.boneToSegIdx.get(part.id);
+      if (seg === undefined || (!compound && !moving.has(this.kin.segments[seg].name))) continue;
+      const a = part.bboxMin, b = part.bboxMax;
+      for (const x of [a[0], b[0]]) for (const y of [a[1], b[1]]) for (const z of [a[2], b[2]]) {
+        corners.push([seg, new THREE.Vector3(x, y, z)]);
+      }
     }
+    const include = new Set(move.agonists);
+    if (this.focusedMuscle) include.add(this.focusedMuscle);
+    else if (this.options.showVectors && this.options.showAllPins && this.options.showStabilizers) {
+      for (const slug of move.stabilizers) include.add(slug);
+    }
+    for (const slug of include) {
+      const pair = this._getAttachmentPair(slug);
+      if (pair) {
+        corners.push([pair.oSegIdx, new THREE.Vector3(...pair.oPos)]);
+        corners.push([pair.iSegIdx, new THREE.Vector3(...pair.iPos)]);
+      }
+    }
+    for (let frame = 0; frame <= 8; frame++) {
+      this.computeSegmentTransforms(move, frame / 8);
+      for (const [seg, p] of corners) points.push(p.clone().applyMatrix4(this.segMatrices[seg]));
+    }
+    this.computeSegmentTransforms(move, this.contraction);
+    const out = new THREE.Vector3(...move.camPos).sub(new THREE.Vector3(...move.camTarget)).normalize();
+    return { points, out };
+  }
+
+  _fitMotion(animate) {
+    const { points, out } = this._motionEnvelope;
+    if (!points.length) return;
+    const right = new THREE.Vector3().crossVectors(this.camera.up, out).normalize();
+    const up = new THREE.Vector3().crossVectors(out, right);
+    const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const kx = tan * this.camera.aspect * 0.84, ky = tan * 0.84;
+    let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
+    let zMin = Infinity, zMax = -Infinity;
+    for (const point of points) {
+      const x = right.dot(point), y = up.dot(point), z = out.dot(point);
+      xMin = Math.min(xMin, x - z * kx);
+      xMax = Math.max(xMax, x + z * kx);
+      yMin = Math.min(yMin, y - z * ky);
+      yMax = Math.max(yMax, y + z * ky);
+      zMin = Math.min(zMin, z);
+      zMax = Math.max(zMax, z);
+    }
+    const target = right.multiplyScalar((xMax + xMin) / 2).addScaledVector(up, (yMax + yMin) / 2);
+    const depth = Math.max((xMax - xMin) / (2 * kx), (yMax - yMin) / (2 * ky), zMax + 0.055);
+    const pos = target.clone().addScaledVector(out, depth);
+    target.addScaledVector(out, (zMin + zMax) / 2);
+    this.flyTo(pos, target, animate);
   }
 
   setFocusedMuscle(slug) {
     this.focusedMuscle = slug || null;
-    this.applyVisualStyling();
-    this._updateAttachmentPins(performance.now() * 0.001);
-    this._updateProjectedCallouts();
+    this._refreshDisplay(true);
   }
 
   setOptions(partial) {
     Object.assign(this.options, partial);
+    const reframe = ['showAllPins', 'showStabilizers', 'showVectors'].some(key => key in partial);
+    this._refreshDisplay(reframe);
+  }
+
+  _refreshDisplay(reframe) {
     this.applyVisualStyling();
     this.setContraction(this.contraction);
+    if (reframe && this.activeMove && !this.options.isolatedHighlight) {
+      // Keep a manually rotated camera in place. Fit view will also use
+      // the updated envelope if the user is studying an opposing muscle.
+      this._motionEnvelope = this._sampleMotion(this.activeMove);
+      if (this.autoFrame) this._fitMotion(true);
+    }
     this._updateAttachmentPins(performance.now() * 0.001);
     this._updateProjectedCallouts();
   }
@@ -775,6 +846,7 @@ export class AnatomyScene {
   focusSingleStructure(kind, name) {
     this._restoreAllRestGeometry();
     this.options.isolatedHighlight = { kind, name };
+    this._activePinWorld.length = 0;
     this.focusedMuscle = null;
     this.overlayGroup.visible = false;
     this.applyVisualStyling();
@@ -782,15 +854,18 @@ export class AnatomyScene {
     const rec = kind === 'bone' ? this.boneNodes.get(name) : this.muscleNodes.get(name);
     if (!rec) return;
     const box = new THREE.Box3();
-    for (const m of rec.meshes) box.expandByObject(m);
+    rec.obj.updateWorldMatrix(true, true);
+    for (const m of rec.meshes) box.expandByObject(m, true);
     const center = new THREE.Vector3();
-    const size = new THREE.Vector3();
     box.getCenter(center);
-    box.getSize(size);
-    const dist = Math.max(0.36, Math.min(1.65, size.length() * 2.2));
     const sideSign = center.x < 0 ? -1 : 1;
-    const camPos = center.clone().add(new THREE.Vector3(sideSign * dist * 0.55, dist * 0.16, dist * 0.85));
-    this.flyTo(camPos, center);
+    const out = new THREE.Vector3(sideSign * 0.55, 0.16, 0.85).normalize();
+    const points = [];
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+      points.push(new THREE.Vector3(x, y, z));
+    }
+    this._motionEnvelope = { points, out };
+    this.resetCamera();
   }
 
   applyVisualStyling() {
@@ -801,18 +876,20 @@ export class AnatomyScene {
       for (const [bName, rec] of this.boneNodes.entries()) {
         const isHit = iso.kind === 'bone' && iso.name === bName;
         for (const m of rec.meshes) {
-          m.visible = true;
-          m.material.color.setHex(isHit ? 0x18a999 : rec.baseColor);
-          m.material.emissive.setHex(isHit ? 0x0c6358 : 0x000000);
+          m.visible = isHit;
+          m.material.depthWrite = isHit;
+          m.material.color.setHex(rec.baseColor);
+          m.material.emissive.setHex(0x000000);
           m.material.emissiveIntensity = isHit ? 0.45 : 0;
+          if (m.material.transparent !== !isHit) m.material.needsUpdate = true;
           m.material.transparent = !isHit;
-          m.material.opacity = isHit ? 1.0 : 0.34;
+          m.material.opacity = isHit ? 1.0 : 0.045;
         }
       }
       for (const [mName, rec] of this.muscleNodes.entries()) {
         const isHit = iso.kind === 'muscle' && iso.name === mName;
         for (const m of rec.meshes) {
-          m.visible = isHit || this.options.showAllMusclesGhost;
+          m.visible = isHit;
           m.material.color.setHex(isHit ? 0xd94538 : 0x996560);
           m.material.emissive.setHex(isHit ? 0x7c1d16 : 0x000000);
           m.material.emissiveIntensity = isHit ? 0.42 : 0;
@@ -831,34 +908,37 @@ export class AnatomyScene {
     const anchorSegSet = new Set(move.anchorSegments || []);
     const movingSegSet = new Set(move.movingSegments || []);
     const segNames = this.kin.segments.map(s => s.name);
+    const pair = this.focusedMuscle && this._getAttachmentPair(this.focusedMuscle);
+    const focusSegments = new Set(pair ? [pair.oSegIdx, pair.iSegIdx] : []);
+    // Keep the pelvis and neighbouring limbs out of a hand or foot study.
+    const distal = ['thumb-opposition', 'wrist-flexion', 'forearm-pronation',
+      'ankle-plantarflexion', 'ankle-dorsiflexion'].includes(move.id);
 
     for (const [, rec] of this.boneNodes.entries()) {
       const sName = segNames[rec.segIdx];
       const isMoving = movingSegSet.has(sName);
       const isAnchor = anchorSegSet.has(sName);
       for (const m of rec.meshes) {
-        m.visible = true;
+        // THREE compiles a different shader for solid bone. Invalidate it
+        // when switching to or from context, including after isolated study.
+        const ghost = !isMoving && !isAnchor;
+        if (m.material.transparent !== ghost) m.material.needsUpdate = true;
+        m.material.transparent = ghost;
+        m.material.depthWrite = !ghost;
+        m.material.opacity = ghost ? 0.095 : 1;
+        m.visible = !ghost || !distal || focusSegments.has(rec.segIdx);
         if (isMoving) {
           m.material.color.setHex(m.userData && m.userData.isDisc ? 0x9fb5be : 0xf3ede0);
           m.material.emissive.setHex(0x164a44);
           m.material.emissiveIntensity = 0.10;
-          m.material.transparent = false;
-          m.material.opacity = 1.0;
-          m.material.depthWrite = true;
         } else if (isAnchor) {
           m.material.color.setHex(rec.baseColor);
           m.material.emissive.setHex(0x000000);
           m.material.emissiveIntensity = 0;
-          m.material.transparent = false;
-          m.material.opacity = 1.0;
-          m.material.depthWrite = true;
         } else {
           m.material.color.setHex(0xd8d2c6);
           m.material.emissive.setHex(0x000000);
           m.material.emissiveIntensity = 0;
-          m.material.transparent = true;
-          m.material.opacity = 0.28;
-          m.material.depthWrite = false;
         }
       }
     }
@@ -883,7 +963,7 @@ export class AnatomyScene {
             ? (dimOthers ? 0.12 : (isFoc ? 0.44 : 0.34))
             : (dimOthers ? 0.24 : 0.88);
           m.material.depthWrite = !xray && !dimOthers;
-        } else if (isStab && this.options.showStabilizers) {
+        } else if (isStab && (this.options.showStabilizers || isFoc)) {
           m.visible = true;
           m.material.color.copy(_cStabilizer);
           m.material.emissive.setHex(0x704505);
@@ -892,7 +972,7 @@ export class AnatomyScene {
             ? (dimOthers ? 0.10 : (isFoc ? 0.38 : 0.24))
             : (dimOthers ? 0.20 : 0.70);
           m.material.depthWrite = !xray && !dimOthers;
-        } else if (isAnt && this.options.showAntagonists) {
+        } else if (isAnt && (this.options.showAntagonists || isFoc)) {
           m.visible = true;
           m.material.color.copy(_cAntagonist);
           m.material.emissive.setHex(0x0a5a52);
@@ -1313,6 +1393,7 @@ export class AnatomyScene {
           na.array.set(mesh0.userData.origNorm);
           pa.needsUpdate = true;
           na.needsUpdate = true;
+          mesh0.geometry.boundingBox = mesh0.geometry.boundingSphere = null;
         }
         this._deformedMuscles.add(mName);
         if (isAg || isAnt) {
@@ -1892,6 +1973,8 @@ export class AnatomyScene {
     }
 
     posAttr.needsUpdate = true;
+    // Raycaster must use the deformed positions, including after a full sweep.
+    mesh.geometry.boundingBox = mesh.geometry.boundingSphere = null;
     mesh.geometry.computeVertexNormals();
 
     // Real physiological radial diameter delta (%) when shortening relative to u=0
@@ -1906,26 +1989,34 @@ export class AnatomyScene {
   // Dynamic Per-Muscle Origin (O) & Insertion (I) 3D Bone-Surface Landmarks
   // + X-Ray Halo / Footprint Rings + Live 3D-to-2D Projected Callout Labels
   // -------------------------------------------------------------------------
-  _getAttachmentPair(slug) {
+  primaryPinMuscle(move) {
+    return move.agonists.find(slug => this._getAttachmentPair(slug));
+  }
+
+  _getAttachmentPair(slug, forSkinning = false) {
     const att = MUSCLE_ATTACHMENTS[slug];
+    const controls = forSkinning ? SKINNING_POINTS[slug] : null;
+    // Numerical skinning controls can lie on a neighbouring rigid segment.
+    // They are never a substitute for anatomical landmarks in the viewer.
+    if (!forSkinning && (!att?.origin.pos || !att?.insertion.pos)) return null;
     if (att && att.origin && att.insertion) {
       const oSegIdx = this.segNameToIdx.get(att.origin.seg);
-      const iSegIdx = this.segNameToIdx.get(att.insertion.seg);
+      const iSegIdx = this.segNameToIdx.get(controls?.insertionSegment || att.insertion.seg);
       if (typeof oSegIdx === 'number' && typeof iSegIdx === 'number') {
         return {
-          oPos: att.origin.pos,
+          oPos: controls?.origin || att.origin.pos,
           oSegIdx,
           oBone: att.origin.bone,
           oLabel: att.origin.label,
-          iPos: att.insertion.pos,
+          iPos: controls?.insertion || att.insertion.pos,
           iSegIdx,
           iBone: att.insertion.bone,
           iLabel: att.insertion.label,
         };
       }
     }
-    const km = this.kin && this.kin.muscles && this.kin.muscles[slug];
-    if (km && km.originAnchor && km.insertionAnchor) {
+    const km = forSkinning && this.kin?.muscles?.[slug];
+    if (km?.originAnchor && km?.insertionAnchor) {
       return {
         oPos: km.originAnchor.pos,
         oSegIdx: km.originAnchor.segIdx,
@@ -1988,6 +2079,9 @@ export class AnatomyScene {
     const pinEntries = [];
     if (this.focusedMuscle) {
       pinEntries.push({ slug: this.focusedMuscle, role: 'focused' });
+    } else if (!this.options.showAllPins) {
+      const primary = this.primaryPinMuscle(move);
+      if (primary) pinEntries.push({ slug: primary, role: 'agonist' });
     } else {
       for (const s of (move.agonists || [])) {
         if (pinEntries.length >= this.pinPool.length) break;
@@ -2066,9 +2160,9 @@ export class AnatomyScene {
       pa.setXYZ(0, _v0.x, _v0.y, _v0.z);
       pa.setXYZ(1, _v1.x, _v1.y, _v1.z);
       pa.needsUpdate = true;
-      slot.line.visible = true;
+      slot.line.visible = this.options.showForceLines;
 
-      const showBeads = !isStab || isFoc;
+      const showBeads = this.options.showForceLines && !this.reduced.matches && (!isStab || isFoc);
       for (let bi = 0; bi < slot.beads.length; bi++) {
         if (!showBeads) {
           slot.beads[bi].visible = false;
@@ -2091,6 +2185,26 @@ export class AnatomyScene {
     }
   }
 
+  _measureCallout(slot, item, width) {
+    const key = `${item.slug}|${item.kind}|${item.label}|${item.role}`;
+    if (slot.lastKey !== key) {
+      slot.lastKey = key;
+      slot.el.dataset.slug = item.slug;
+      slot.el.className = `callout-pill ${item.kind === 'I' ? 'is-insertion' : 'is-origin'}${item.role === 'focused' ? ' is-focused' : (item.role === 'stabilizer' ? ' is-stabilizer' : '')}`;
+      slot.tag.textContent = item.kind;
+      slot.txt.textContent = item.label;
+      slot.el.setAttribute('aria-label', (item.kind === 'O' ? 'Origin of ' : 'Insertion of ') +
+        item.slug.replace(/-/g, ' ') + ', ' + item.label);
+      slot.el.title = (item.kind === 'O' ? 'Origin · ' : 'Insertion · ') + item.label;
+      if (slot.line) {
+        slot.line.setAttribute('class', `callout-leader ${item.kind === 'I' ? 'is-insertion' : 'is-origin'}`);
+      }
+    }
+    slot.el.hidden = false;
+    if (slot.el.style.width !== width + 'px') slot.el.style.width = width + 'px';
+    return slot.el.getBoundingClientRect().height;
+  }
+
   _updateProjectedCallouts() {
     if (!this._calloutLayer || this._calloutPool.length === 0) return;
     if (!this.activeMove || !this.options.showVectors || this.options.isolatedHighlight || this._activePinWorld.length === 0) {
@@ -2100,8 +2214,7 @@ export class AnatomyScene {
 
     const w = this.container.clientWidth || 720;
     const h = this.container.clientHeight || 480;
-    const hudTop = this._hudTop || (this._hudTop = this.container.querySelector('.hud-top'));
-    const topSafe = hudTop ? Math.max(64, Math.ceil(hudTop.offsetTop + hudTop.offsetHeight + 10)) : 88;
+    const topSafe = 8;
     const isFocused = Boolean(this.focusedMuscle);
     const candidates = [];
 
@@ -2145,7 +2258,7 @@ export class AnatomyScene {
 
     // Deduplicate identical landmark labels near the same bone & avoid overlap
     const placed = [];
-    const maxLabels = isFocused ? 2 : 7;
+    const maxLabels = isFocused ? 2 : w < 510 ? 3 : 6;
     for (let i = 0; i < projected.length && placed.length < maxLabels; i++) {
       const c = projected[i];
       let dup = false;
@@ -2158,28 +2271,32 @@ export class AnatomyScene {
       }
       if (dup) continue;
 
-      const estW = Math.min(196, 36 + c.label.length * 6.4);
-      const flipLeft = c.sx + estW + 24 > w;
-      const baseX = flipLeft ? Math.max(8, c.sx - estW - 18) : Math.min(w - estW - 8, c.sx + 18);
-      const tryY = isFocused ? [c.sy - 14, c.sy + 14, c.sy - 36] : [c.sy - 13, c.sy + 13, c.sy - 35];
-
+      const maxW = Math.floor(w / 2) - 23;
+      const estW = Math.min(maxW, 224, 42 + c.label.length * 6.3);
+      // Use the real button. Long anatomical words, font metrics and the
+      // bolder focused state can change wrapping by a full line.
+      const height = this._measureCallout(this._calloutPool[placed.length], c, estW);
+      // Put names in the margin with a leader back to each 3D point. Choose
+      // the less obstructed side, then look for space above and below.
+      const preferLeft = c.sx > w / 2;
       let chosen = null;
-      for (let t = 0; t < tryY.length; t++) {
-        const py = Math.max(topSafe, Math.min(h - 26, tryY[t]));
-        let hit = false;
-        for (let j = 0; j < placed.length; j++) {
-          const q = placed[j];
-          const overlapX = baseX < q.bx + q.bw + 6 && baseX + estW + 6 > q.bx;
-          const overlapY = Math.abs(py - q.by) < 25;
-          if (overlapX && overlapY) {
-            hit = true;
-            break;
-          }
-        }
-        if (!hit) {
-          chosen = { ...c, bx: baseX, by: py, bw: estW, flipLeft };
+      for (const flipLeft of [preferLeft, !preferLeft]) {
+        const baseX = flipLeft ? 10 : w - estW - 10;
+        if (flipLeft ? c.sx < baseX + estW + 12 : c.sx > baseX - 12) continue;
+        const ideal = c.sy - height / 2;
+        const offsets = [0, -32, 32, -50, 50, -64, 64, -96, 96];
+        for (const q of placed) offsets.push(q.by - height - 9 - ideal, q.by + q.bh + 9 - ideal);
+        for (const offset of offsets.sort((a, b) => Math.abs(a) - Math.abs(b))) {
+          const py = Math.round(Math.max(topSafe, Math.min(h - height - 6, ideal + offset)));
+          const clashes = placed.some(q => baseX < q.bx + q.bw + 7 && baseX + estW + 7 > q.bx &&
+            py < q.by + q.bh + 7 && py + height + 7 > q.by);
+          if (clashes) continue;
+          if (projected.length === 2 && projected.some(p => p.sx >= baseX - 7 && p.sx <= baseX + estW + 7 &&
+            p.sy >= py - 7 && p.sy <= py + height + 7)) continue;
+          chosen = { ...c, bx: baseX, by: py, bw: estW, bh: height, flipLeft };
           break;
         }
+        if (chosen) break;
       }
       if (chosen) placed.push(chosen);
     }
@@ -2192,23 +2309,10 @@ export class AnatomyScene {
         if (slot.line) slot.line.style.display = 'none';
         continue;
       }
-      const key = `${item.slug}|${item.kind}|${item.label}|${item.role}`;
-      if (slot.lastKey !== key) {
-        slot.lastKey = key;
-        slot.el.dataset.slug = item.slug;
-        slot.el.className = `callout-pill ${item.kind === 'I' ? 'is-insertion' : 'is-origin'}${item.role === 'focused' ? ' is-focused' : (item.role === 'stabilizer' ? ' is-stabilizer' : '')}`;
-        slot.tag.textContent = item.kind;
-        slot.txt.textContent = item.label;
-        if (slot.line) {
-          slot.line.setAttribute('class', `callout-leader ${item.kind === 'I' ? 'is-insertion' : 'is-origin'}`);
-        }
-      }
-      slot.el.hidden = false;
       slot.el.style.transform = `translate3d(${Math.round(item.bx)}px, ${Math.round(item.by)}px, 0)`;
       if (slot.line) {
-        const pillW = slot.el.offsetWidth || item.bw;
-        const anchorX = item.flipLeft ? (item.bx + pillW) : item.bx;
-        const anchorY = item.by + 11;
+        const anchorX = item.flipLeft ? item.bx + item.bw : item.bx;
+        const anchorY = item.by + item.bh / 2;
         slot.line.style.display = '';
         slot.line.setAttribute('x1', item.sx.toFixed(1));
         slot.line.setAttribute('y1', item.sy.toFixed(1));
@@ -2218,7 +2322,14 @@ export class AnatomyScene {
     }
   }
 
-  flyTo(targetCamPos, targetLookAt) {
+  flyTo(targetCamPos, targetLookAt, animate = true) {
+    if (!animate || this.reduced.matches) {
+      this._camTween = null;
+      this.camera.position.copy(targetCamPos);
+      this.controls.target.copy(targetLookAt);
+      this.controls.update();
+      return;
+    }
     this._camTween = {
       startPos: this.camera.position.clone(),
       endPos: targetCamPos.clone(),
@@ -2230,9 +2341,8 @@ export class AnatomyScene {
   }
 
   resetCamera() {
-    if (this.activeMove) {
-      this.flyTo(new THREE.Vector3(...this.activeMove.camPos), new THREE.Vector3(...this.activeMove.camTarget));
-    }
+    this.autoFrame = true;
+    if (this._motionEnvelope) this._fitMotion(true);
   }
 
   renderFrame(dt, timeSec) {
@@ -2246,15 +2356,30 @@ export class AnatomyScene {
     this.controls.update();
     this.camera.updateMatrixWorld();
     if (this.activeMove && this.options.showVectors && !this.options.isolatedHighlight) {
-      this._updateAttachmentPins(timeSec);
+      this._updateAttachmentPins(this.reduced.matches ? 0 : timeSec);
       this._updateProjectedCallouts();
     }
     this.renderer.render(this.scene, this.camera);
   }
 
-  captureCanvasDataUrl() {
+  // Copy synchronously, before WebGL clears the drawing buffer. Project pins
+  // through the same camera and the very same fit transform as the snapshot.
+  drawMovementFrame(ctx, x, y, w, h, slug) {
     this.renderer.render(this.scene, this.camera);
-    return this.renderer.domElement.toDataURL('image/png');
+    const canvas = this.renderer.domElement;
+    const scale = Math.min(w / canvas.width, h / canvas.height);
+    const dw = canvas.width * scale, dh = canvas.height * scale;
+    const left = x + (w - dw) / 2, top = y + (h - dh) / 2;
+    ctx.drawImage(canvas, left, top, dw, dh);
+
+    const pin = this._activePinWorld.find(p => p.slug === slug);
+    if (!pin || !this.options.showVectors) return [];
+    const project = (a, b, c) => {
+      const p = new THREE.Vector3(a, b, c).project(this.camera);
+      if (Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z)) > 1) return null;
+      return [left + (1 + p.x) * dw / 2, top + (1 - p.y) * dh / 2];
+    };
+    return [project(pin.ox, pin.oy, pin.oz), project(pin.ix, pin.iy, pin.iz)];
   }
 
   _bindPointer() {
@@ -2264,8 +2389,7 @@ export class AnatomyScene {
       this.pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
       this.pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
       this.raycaster.setFromCamera(this.pointer, this.camera);
-      const hits = this.raycaster.intersectObjects(this.pickables, false);
-      const visHit = hits.find(h => h.object.visible && h.object.material.opacity > 0.08);
+      const [visHit] = this.raycaster.intersectObjects(this.pickables.filter(m => m.visible && m.material.opacity > 0.1), false);
       return visHit ? { ...visHit.object.userData, x: ev.clientX - rect.left, y: ev.clientY - rect.top } : null;
     };
 

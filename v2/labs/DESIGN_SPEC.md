@@ -17,13 +17,15 @@ Contents: 1 Direction · 2 Files and head · 3 Tokens · 4 Vocabulary · 5 Page 
 
 ## 1. Direction
 
-**Desktop web app, December 2026.** Kas chose the look of Pete's Genesis app prototype for the web app.
-`css/genesis.css`, loaded by `labs/index.html` only, layers it over this spec. From 1200 px wide the topbar is
-a 236 px ink sidebar (brand, Enter Labs, section links, Doctor Brief, 3D Atlas, account, units, theme). From
-641 px the synthesis band and each section sit on white 16 px cards. Headings are Jost 300 to 500; text and
-numbers are Inter with tabular figures. Both are vendored in `fonts/` with their OFL licences. Colour, status
-glyphs, the spectrum track and every other rule below still apply. The phone app (`labs-mobile/`) keeps this
-spec as written.
+**Genesis, December 2026.** The desktop layout retains Pete’s Genesis design, with an ink
+sidebar from 1200 px, Jost headings and Inter text. The phone layout keeps its bottom navigation.
+Both use the same report summary, sample profile chooser, illustrated welcome and anatomy links.
+A segment in the dial represents one reported value. Each status button opens that exact group.
+The GP review queue can combine statuses. Urgent notices precede the summary.
+
+The anatomy link shows related structures. On the three hormone results, the Biology panel
+distinguishes the producing gland from the regulatory anatomy available in the atlas. Kidney
+function links open both kidneys. See `../../ANATOMY_CHECKS.md` for the model limitations.
 
 A Swiss medical monograph, not a dashboard. Porcelain paper, deep ink, hairline rules, one
 restrained teal. The page is a ruled document: sections are separated by rules and whitespace,

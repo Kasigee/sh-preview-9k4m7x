@@ -1,9 +1,9 @@
 // Genesis Blood Intelligence: account, connected watches and ages. Shared by the desktop and phone apps.
 // Everything stays in this tab: watch data in sessionStorage; the Google profile and settings in localStorage.
-import { signInEnabled, getAccount, renderGoogleButton, signOutGoogle } from "./account.js";
-import { DEVICES, importWearableFiles, summariseWearables, aroundDraw, latestVo2 } from "./wearables.js";
-import { ageClocks, AGE_EXTRAS, FITNESS_NORMS } from "./ages.js";
-import { PANEL_CONTEXT_EVENTS } from "./blood_engine.js";
+import { signInEnabled, getAccount, renderGoogleButton, signOutGoogle } from "./account.js?v=2.4.0";
+import { DEVICES, importWearableFiles, summariseWearables, aroundDraw, latestVo2 } from "./wearables.js?v=2.4.0";
+import { ageClocks, AGE_EXTRAS, FITNESS_NORMS } from "./ages.js?v=2.4.0";
+import { PANEL_CONTEXT_EVENTS } from "./blood_engine.js?v=2.4.0";
 
 const SS_WEARABLES = "gbi-wearables";
 const SS_AGE_EXTRAS = "gbi-age-extras";

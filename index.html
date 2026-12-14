@@ -1,231 +1,247 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="robots" content="noindex, nofollow, noarchive" />
-  <meta name="theme-color" content="#f6f7f5" />
-  <link rel="icon" href="brand/favicon.ico" sizes="any" />
-  <link rel="icon" type="image/png" sizes="32x32" href="brand/favicon-32.png" />
-  <link rel="apple-touch-icon" href="brand/apple-touch-icon.png" />
-  <title>Genesis Foundation Labs — Co-Founder Platform Preview</title>
+  <meta charset="utf-8">
+  <meta name="app-version" content="2.4.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="theme-color" content="#0b2226">
+  <title>The Human Project · Genesis Foundation Labs</title>
+  <link rel="icon" href="brand/favicon.ico">
+  <link rel="stylesheet" href="v2/labs/fonts/fonts.css?v=2.4.0">
   <script>
-    try { const t = localStorage.getItem('gfl-hub-theme'); if (t) document.documentElement.dataset.theme = t; } catch (_) {}
+    try {
+      const saved = localStorage.getItem('gfl-hub-theme');
+      if (['light','dark'].includes(saved)) document.documentElement.style.colorScheme = saved;
+    } catch {}
   </script>
   <style>
+    @font-face { font-family:Jost; font-weight:400; font-display:swap; src:url(v2/labs/fonts/jost-latin-400-normal.woff2) format("woff2"); }
     :root {
-      color-scheme: light;
-      --bg: #f6f7f5; --paper: #ffffff; --ink: #101418; --ink-2: #485158; --ink-3: #768087;
-      --rule: #d5dbd7; --accent: #0f8e80; --accent-bright: #18a999; --ok: #1b8364;
-      --font: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color-scheme:light dark;
+      --paper:light-dark(#f6f7f5,#0d1518); --surface:light-dark(white,#152024);
+      --ink:light-dark(#101b20,#eaf3ef); --muted:light-dark(#4c5b60,#adbebc); --rule:light-dark(#d2dad6,#314345);
+      --teal:light-dark(#056b60,#81e1c7); --mint:#81e1c7; --dark:#0a2526;
+      --display:Jost,system-ui,sans-serif; --body:Geist,system-ui,sans-serif;
+      background:var(--paper); color:var(--ink); font:400 15px/1.5 var(--body);
     }
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-theme="light"]) {
-        color-scheme: dark;
-        --bg: #101418; --paper: #171d22; --ink: #eef2f1; --ink-2: #a5b0b6; --ink-3: #737f87;
-        --rule: #252e35; --accent: #18a999; --accent-bright: #22c1af; --ok: #46c399;
-      }
+    * { box-sizing:border-box; }
+    [hidden] { display:none !important; }
+    body { max-width:1240px; margin:auto; padding:0 clamp(16px,4vw,56px); }
+    a { color:inherit; text-underline-offset:3px; }
+    h1,h2,h3,p { margin:0; }
+    h2,h3 { font:400 29px/1.15 var(--display); letter-spacing:-.035em; }
+    p,small { color:var(--muted); }
+    .topbar,.brand,.actions,footer,li { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
+    .topbar,footer,li { justify-content:space-between; }
+    .topbar { padding:22px 0; }
+    .brand { font:400 22px/1 var(--display); letter-spacing:-.045em; gap:12px; }
+    .brand img { border-radius:10px; }
+    .btn {
+      display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:10px 15px;
+      font:550 13px/1.25 var(--body); background:var(--surface); text-decoration:none;
+      color:var(--ink); border:1px solid var(--rule); border-radius:10px; min-height:42px; cursor:pointer;
+      transition:background .16s ease,border-color .16s ease;
     }
-    :root[data-theme="dark"] {
-      color-scheme: dark;
-      --bg: #101418; --paper: #171d22; --ink: #eef2f1; --ink-2: #a5b0b6; --ink-3: #737f87;
-      --rule: #252e35; --accent: #18a999; --accent-bright: #22c1af; --ok: #46c399;
+    .btn:hover { border-color:var(--teal); }
+    :focus-visible { outline:3px solid var(--teal); outline-offset:3px; }
+    .hero :focus-visible { outline-color:var(--mint); }
+    .btn.primary { background:var(--teal); border-color:transparent; color:var(--paper); }
+    .btn.primary:hover { filter:brightness(1.1); }
+    .icon { width:42px; padding:0; }
+    .btn svg { width:18px; height:18px; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; fill:none; }
+    .label { display:block; color:var(--teal); font-size:11px; letter-spacing:.14em; text-transform:uppercase; font-weight:600; }
+    .hero {
+      position:relative; isolation:isolate; overflow:hidden;
+      background:radial-gradient(ellipse at 75% 74%,#154342,transparent 60%),linear-gradient(130deg,#081c20,#0a2526);
+      border-radius:24px; color:#f1faf7; padding:clamp(36px,4vw,62px); min-height:405px; display:grid; align-items:center;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: var(--font); background: var(--bg); color: var(--ink); line-height: 1.55; padding: 36px 20px 64px; -webkit-font-smoothing: antialiased; }
-    .wrap { max-width: 980px; margin: 0 auto; }
-    .hero-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
-    .logo-light { display: block; width: min(340px, 78vw); height: auto; }
-    .logo-dark { display: none; width: min(340px, 78vw); height: auto; }
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-theme="light"]) .logo-light { display: none; }
-      :root:not([data-theme="light"]) .logo-dark { display: block; }
+    .hero img {
+      z-index:-1; pointer-events:none; height:105%; width:57%; object-fit:contain; object-position:50% top;
+      position:absolute; inset:0 -2% auto auto; mix-blend-mode:screen;
     }
-    :root[data-theme="dark"] .logo-light { display: none; }
-    :root[data-theme="dark"] .logo-dark { display: block; }
-    .eyebrow { font-family: var(--mono); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); font-weight: 600; margin-top: 8px; }
-    .lead { color: var(--ink-2); font-size: 15.5px; max-width: 760px; margin-top: 10px; }
-    .notice { margin-top: 18px; padding: 11px 14px; border-radius: 8px; border: 1px solid var(--rule); background: var(--paper); font-size: 13px; color: var(--ink-2); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(295px, 1fr)); gap: 16px; margin-top: 24px; }
-    .card { background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; padding: 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 16px; }
-    .card.featured { border-color: var(--accent); border-width: 1.5px; }
-    .tag { display: inline-block; font-family: var(--mono); font-size: 11px; padding: 2px 7px; border-radius: 4px; background: var(--bg); color: var(--ink-2); margin-bottom: 8px; }
-    .card h2 { font-size: 18px; line-height: 1.25; margin-bottom: 6px; }
-    .card p { font-size: 13.5px; color: var(--ink-2); }
-    .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    a.btn, button.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 6px; font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer; border: 1px solid var(--rule); background: var(--bg); color: var(--ink); font-family: inherit; }
-    a.btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-    :root[data-theme="dark"] a.btn.primary { color: #061816; }
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-theme="light"]) a.btn.primary { color: #061816; }
+    .hero .label { color:var(--mint); }
+    .hero h1 { font:400 clamp(58px,6.2vw,86px)/.99 var(--display); letter-spacing:-.052em; margin:19px 0; }
+    .hero p { max-width:41ch; font-size:16px; color:#c4dbd9; }
+    .hero .actions { margin-top:26px; }
+    .hero .btn { color:#f1faf7; border-color:#ffffff45; background:#ffffff08; min-height:45px; }
+    .hero .btn:hover { background:#ffffff18; }
+    .hero .btn.primary { background:var(--mint); color:var(--dark); }
+    .blood { display:flex; align-items:center; gap:25px; padding:25px; background:var(--surface); border:1px solid var(--rule); border-radius:20px; margin:18px 0 36px; }
+    .blood-art { flex:none; width:136px; height:126px; background:var(--dark) url("v2/assets/brand/blood-cells.webp") center / cover; background-blend-mode:screen; border-radius:13px; }
+    .blood h2 { font-size:32px; margin:5px 0; }
+    .blood p { max-width:47ch; font-size:14px; }
+    .blood .actions { flex:none; margin-left:auto; }
+    .paths { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px; }
+    .paths article { display:flex; flex-direction:column; border-top:1px solid var(--rule); gap:10px; padding:22px 0; }
+    .paths h2 { font-size:24px; }
+    .paths p { color:var(--muted); font-size:14px; flex:1; margin:0 0 6px; }
+    .paths a { color:var(--teal); font-weight:600; font-size:14px; text-decoration:none; }
+    .paths a:hover { text-decoration:underline; }
+    details { border-top:1px solid var(--rule); }
+    summary { font-size:16px; font-weight:550; cursor:pointer; padding:19px 0; }
+    details p { margin-bottom:12px; }
+    details .actions { margin-bottom:16px; }
+    ul { padding:0; margin:0; list-style:none; }
+    li { border-top:1px solid var(--rule); padding:10px 0; }
+    li .actions,li p { margin:0; }
+    footer { border-top:1px solid var(--rule); padding:22px 0 40px; font-size:12px; color:var(--muted); }
+    #copy-status { position:fixed; z-index:3; bottom:24px; left:50%; transform:translateX(-50%); background:var(--ink); color:var(--paper); border-radius:10px; padding:10px 15px; box-shadow:0 4px 24px #081e2120; font-size:13px; }
+    #copy-status:empty { display:none; }
+    @media (max-width:1000px) {
+      .blood { display:grid; grid-template-columns:126px minmax(0,1fr); gap:14px 20px; }
+      .blood-art { grid-row:1 / 3; width:100%; height:100%; }
+      .blood .actions { margin-left:0; }
+      .hero img { object-fit:cover; right:-7%; }
+      .hero p { max-width:48%; }
     }
-    .url-line { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); word-break: break-all; margin-top: 8px; }
-    footer { margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--rule); font-size: 12.5px; color: var(--ink-3); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; align-items: center; }
+    @media (max-width:740px) {
+      .paths { grid-template-columns:minmax(0,1fr); gap:0; }
+      .paths article { padding:18px 0; gap:6px; }
+      .brand { font-size:18px; gap:8px; }
+      .brand img { width:30px; height:30px; }
+      .brand span { display:none; }
+      .topbar { padding:14px 0; }
+      .blood { display:flex; flex-wrap:wrap; border-radius:18px; padding:19px; margin:14px 0 24px; gap:16px; }
+      .blood h2 { font-size:28px; }
+      .blood-art { display:none; }
+      .actions { gap:6px; }
+      .blood .btn.desktop-link { background:var(--surface); color:var(--ink); border-color:var(--rule); }
+      .blood .btn.phone-link { order:-1; background:var(--teal); color:var(--paper); }
+      .hero { padding:24px 20px; min-height:0; border-radius:18px; }
+      .hero img { width:min(76%,340px); height:236px; right:max(-16%,-62px); top:4px; object-fit:contain; mask-image:linear-gradient(to bottom,black 54%,transparent 83%); }
+      .hero h1 { font-size:clamp(39px,10vw,60px); letter-spacing:-.05em; margin:48px 0 35px; text-shadow:0 1px 30px #081e22; }
+      .hero p { max-width:36ch; font-size:14px; }
+      .hero .actions { margin-top:20px; }
+      .hero .btn, .blood .btn { flex:1 0 auto; padding:10px; }
+      .hero .icon { flex:0 0 45px; }
+      .btn { font-size:12px; padding:10px; }
+      .blood .icon { flex:0 0 42px; }
+      .blood .actions { width:100%; }
+      .label { font-size:10px; }
+    }
+    @media (max-width:409px) {
+      .hero .actions { display:flex; }
+      .hero .btn.primary { flex-basis:100%; }
+      .hero img { top:10px; right:-18%; }
+      .hero h1 { font-size:clamp(35px,10.3vw,41px); }
+      .blood .btn { padding:9px 6px; }
+    }
+    @media (prefers-reduced-motion:reduce) { .btn { transition:none; } }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="hero-top">
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M16 5V4.5A1.5 1.5 0 0 0 14.5 3h-10A1.5 1.5 0 0 0 3 4.5v10A1.5 1.5 0 0 0 4.5 16H5"/></symbol>
+  </svg>
+  <header class="topbar">
+    <div class="brand"><img width="36" height="36" src="brand/app-icon-64.png" alt=""><div>Genesis<span> Foundation Labs</span></div></div>
+    <div class="actions">
+      <button class="btn" data-copy-url="https://kasimirgregory.com/sh-preview-9k4m7x/"><svg aria-hidden="true"><use href="#copy"/></svg>Copy hub link</button>
+      <button class="btn icon" data-action="toggle-theme" aria-label="Toggle light or dark theme">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path fill="currentColor" stroke="none" d="M12 3a9 9 0 0 0 0 18Z"/></svg>
+      </button>
+    </div>
+  </header>
+  <main>
+    <section class="hero">
+      <img src="v2/assets/brand/atlas-portrait.webp?v=2.4.0" alt="" fetchpriority="high">
       <div>
-        <img class="logo-light" src="brand/logo-full-light.png" alt="Genesis Foundation Labs" />
-        <img class="logo-dark" src="brand/logo-full-dark.png" alt="Genesis Foundation Labs" />
-        <div class="eyebrow">Private Co-Founder Preview · Unlisted Link (noindex)</div>
+        <span class="label">Co-founder preview</span>
+        <h1>The Human<br>Project</h1>
+        <p>Explore the body in 3D, from the chambers of the heart to the muscles that move a joint.</p>
+        <div class="actions">
+          <a class="btn primary" href="v2/">Open 3D atlas <span aria-hidden="true">→</span></a>
+          <a class="btn" href="v2/anatomy/">Movement library</a>
+          <button class="btn icon" data-copy-url="https://kasimirgregory.com/sh-preview-9k4m7x/anatomy/" title="Copy movement library link" aria-label="Copy movement library link"><svg aria-hidden="true"><use href="#copy"/></svg></button>
+        </div>
       </div>
-      <div style="display:flex;align-items:center;gap:10px">
-        <img src="brand/app-icon-64.png" width="38" height="38" alt="Genesis App Icon" style="border-radius:9px;box-shadow:0 0 0 1px rgba(255,255,255,0.14)" />
-        <button type="button" class="btn" data-action="toggle-theme">Light / Dark</button>
+    </section>
+    <section class="blood">
+      <div class="blood-art" aria-hidden="true"></div>
+      <div>
+        <span class="label">Genesis · v2.4.0</span>
+        <h2>Blood Intelligence</h2>
+        <p>Start with a sample report. Open a result for the details, compare tests and preview a GP brief.</p>
       </div>
-    </div>
-
-    <p class="lead">Interactive platform preview across desktop and mobile for <strong>Genesis Foundation Labs</strong>: the 34-organ NIH HRA 3D Reference Body &amp; Coupled Biophysical ODE Simulator, Personal Health Twin (<code>.FIT</code> + Blood Labs + Inverted T-Wave ECG), Genomics &times; 72h Circadian Rhythm Pilot, and the Participant Phone App.</p>
-
-    <div class="notice">
-      <span><strong>Shareable Base URL:</strong> <code style="font-family:var(--mono)">https://kasimirgregory.com/sh-preview-9k4m7x/</code> &nbsp;·&nbsp; <strong style="color:var(--accent)">Release v2.3.1</strong></span>
-      <button type="button" class="btn" data-copy-url="https://kasimirgregory.com/sh-preview-9k4m7x/" data-copy-label="Copied Link!">Copy Hub Link</button>
-    </div>
-
-    <div class="grid">
-      <article class="card featured">
-        <div>
-          <span class="tag">BLOOD INTELLIGENCE · v2.3.1 · 100% IN-BROWSER</span>
-          <h2>Genesis Blood Intelligence — Interactive Blood Test Analysis</h2>
-          <p>Guided 9-screen onboarding, interactive biomarker constellation, CSV/JSON/AU pathology parser with value verification, 30 sex-aware biomarkers across 8 body systems, RCV error whiskers &amp; longitudinal deltas, validated other tests (BP, VO₂max, grip, waist, DXA), watch imports &amp; Fitness/PhenoAge, and a 1-page printable Doctor Brief.</p>
-          <div class="url-line">https://kasimirgregory.com/sh-preview-9k4m7x/labs/ &nbsp;·&nbsp; https://kasimirgregory.com/sh-preview-9k4m7x/labs-mobile/</div>
-        </div>
+      <div class="actions">
+        <a class="btn primary desktop-link" href="v2/labs/">Desktop <span aria-hidden="true">→</span></a>
+        <a class="btn phone-link" href="v2/labs-mobile/">Phone app <span aria-hidden="true">→</span></a>
+        <button class="btn icon" data-copy-url="https://kasimirgregory.com/sh-preview-9k4m7x/labs-mobile/" title="Copy phone link" aria-label="Copy phone link"><svg aria-hidden="true"><use href="#copy"/></svg></button>
+      </div>
+    </section>
+    <section class="paths" aria-label="More prototypes">
+      <article>
+        <h2>Rhythm pilot</h2>
+        <p>Explore the research demo with sample activity, blood and genetic data.</p>
+        <div class="actions"><a href="v2/?view=pilot">Open the pilot →</a></div>
+      </article>
+      <article>
+        <h2>Participant app</h2>
+        <p>Try the participant experience on your phone or use the presenter view on a computer.</p>
         <div class="actions">
-          <a class="btn primary" href="v2/labs/">Launch Desktop &rarr;</a>
-          <a class="btn" href="v2/labs-mobile/">Launch Phone PWA &rarr;</a>
-          <button type="button" class="btn" data-copy-url="https://kasimirgregory.com/sh-preview-9k4m7x/labs-mobile/" data-copy-label="Copied Phone Link!">Copy Phone URL</button>
+          <a href="mobile/">Open participant app →</a>
+          <button class="btn icon" data-copy-url="https://kasimirgregory.com/sh-preview-9k4m7x/mobile/" title="Copy participant link" aria-label="Copy participant link"><svg aria-hidden="true"><use href="#copy"/></svg></button>
         </div>
       </article>
-      <article class="card featured">
-        <div>
-          <span class="tag">SIDE-BY-SIDE VERSION HISTORY</span>
-          <h2>Blood Intelligence — Release Versions</h2>
-          <p>Compare the latest build against archived snapshots directly in your browser. Each version is self-contained with its own Desktop and Phone PWA.</p>
-          <div style="margin-top:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--rule)"><div><strong style="font-size:13.5px">v2.3.1</strong> <span class="tag" style="margin:0 4px">LATEST</span><span style="font-size:12px;color:var(--ink-3)">2026-12-11</span><div style="font-size:12.5px;color:var(--ink-2);margin-top:2px">Craig 9-screen onboarding, Home hero/KPIs, Validated Other Tests &amp; in-step scroll stability fix</div></div><div class="actions"><a class="btn" href="versions/v2.3/labs/">Desktop</a><a class="btn" href="versions/v2.3/labs-mobile/">Phone</a></div></div><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--rule)"><div><strong style="font-size:13.5px">v2.2</strong> <span class="tag" style="margin:0 4px">ARCHIVED</span><span style="font-size:12px;color:var(--ink-3)">2026-12-11</span><div style="font-size:12.5px;color:var(--ink-2);margin-top:2px">Pete Genesis desktop sidebar, watch imports, ages section and RCV engine</div></div><div class="actions"><a class="btn" href="versions/v2.2/labs/">Desktop</a><a class="btn" href="versions/v2.2/labs-mobile/">Phone</a></div></div></div>
-        </div>
+      <article>
+        <h2>Nourish</h2>
+        <p>Log meals, plan a menu within a budget and explore the local marketplace.</p>
         <div class="actions">
-          <a class="btn" href="versions/manifest.json">View versions/manifest.json</a>
+          <a href="nourish/">Open Nourish →</a>
+          <button class="btn icon" data-copy-url="https://kasimirgregory.com/sh-preview-9k4m7x/nourish/" title="Copy Nourish link" aria-label="Copy Nourish link"><svg aria-hidden="true"><use href="#copy"/></svg></button>
         </div>
       </article>
-
-      <article class="card featured">
-        <div>
-          <span class="tag">FREE MARKETING ENGINE · $0 vs A$339 ANATOBASE</span>
-          <h2>Genesis Open Anatomy — Free 3D Muscle &amp; Movement Library</h2>
-          <p>Free-forever lead-gen tool built on unwarped BodyParts3D (242 skeletal parts including pelvis, sacrum &amp; 23 discs + 428 individual FMA muscle &amp; head meshes): mesh-fitted joints, harmonic DQS + Bone-SDF muscle wrapping, per-head Origin &rarr; Insertion landmarks, all 6 Synovial Joint demos, Bodyweight Squat, and CC BY-SA attributed PNG share cards.</p>
-          <div class="url-line">https://kasimirgregory.com/sh-preview-9k4m7x/anatomy/</div>
-        </div>
-        <div class="actions">
-          <a class="btn primary" href="v2/anatomy/">Launch Free 3D Muscle Library &rarr;</a>
-          <button type="button" class="btn" data-copy-url="https://kasimirgregory.com/sh-preview-9k4m7x/anatomy/" data-copy-label="Copied Anatomy Link!">Copy Share URL</button>
-        </div>
-      </article>
-
-      <article class="card featured">
-        <div>
-          <span class="tag">BLOOD INTELLIGENCE · DESKTOP &amp; PHONE PWA</span>
-          <h2>Genesis Blood Intelligence — Desktop &amp; Phone App</h2>
-          <p>30 biomarkers with interactive clinical spectra, cross-marker mechanisms, AU/US units, CSV/report text parsing, printable GP visit brief, and AES-256-GCM encrypted founder panel.</p>
-          <div class="url-line">https://kasimirgregory.com/sh-preview-9k4m7x/labs/?unlock=1 &nbsp;·&nbsp; https://kasimirgregory.com/sh-preview-9k4m7x/labs-mobile/?unlock=1</div>
-        </div>
-        <div class="actions">
-          <a class="btn primary" href="labs/?unlock=1">Desktop App &rarr;</a>
-          <a class="btn" href="labs-mobile/?unlock=1">Phone App &rarr;</a>
-          <button type="button" class="btn" data-copy-url="https://kasimirgregory.com/sh-preview-9k4m7x/labs-mobile/?unlock=1" data-copy-label="Copied Labs Phone Link!">Copy Phone Link</button>
-        </div>
-      </article>
-
-      <article class="card featured">
-        <div>
-          <span class="tag">COMPUTER / WEBSITE · v2.0</span>
-          <h2>Genesis 3D Reference Body, Biophysics ODE, Health Twin &amp; Genomics Pilot</h2>
-          <p>34 NIH HRA + BodyParts3D 3D organs (1,166 sub-meshes, full skeleton &amp; 177 muscles), 60 fps Coupled Cardiovascular-Pulmonary-Renal-Glycemic ODE with Inverted T-Wave ECG, binary Garmin <code>.FIT</code> + Lab <code>.CSV</code> Health Twin, AlphaGenome 2 Dual-Engine ToS Firewall, and DS/DE/HC Multi-Agent Council.</p>
-          <div class="url-line">https://kasimirgregory.com/sh-preview-9k4m7x/v2/</div>
-        </div>
-        <div class="actions">
-          <a class="btn primary" href="v2/">Launch v2 Website &rarr;</a>
-          <a class="btn" href="v2/?view=pilot">Open Genomics &times; Rhythm Pilot</a>
-        </div>
-      </article>
-
-      <article class="card featured">
-        <div>
-          <span class="tag">IPHONE &amp; ANDROID PWA + DESKTOP BEZEL</span>
-          <h2>Genesis · Participant Phone App</h2>
-          <p>On a computer, displays the interactive phone bezel alongside presenter study notes. Open this exact URL on an iPhone (Safari &rarr; Share &rarr; Add to Home Screen) or Android (Chrome &rarr; Add to Home Screen) to install with the Genesis DNA App Icon, offline <code>.FIT</code> binary decoding, Resting Inverted-T ECG strip, and 3D Atlas deep links.</p>
-          <div class="url-line">https://kasimirgregory.com/sh-preview-9k4m7x/mobile/</div>
-        </div>
-        <div class="actions">
-          <a class="btn primary" href="mobile/">Open Phone App &rarr;</a>
-          <button type="button" class="btn" data-copy-url="https://kasimirgregory.com/sh-preview-9k4m7x/mobile/" data-copy-label="Copied Phone Link!">Copy Phone URL</button>
-        </div>
-      </article>
-
-      <article class="card featured">
-        <div>
-          <span class="tag">INTEGRATIVE NUTRITION · MEAL PLANNER · LOCAL MARKET</span>
-          <h2>Nourish — Nutrition Logger, Budget AI Meal Planner &amp; Local Farmer Marketplace</h2>
-          <p>All three phases interactive in-browser: multi-modal meal logger (natural-text macro parser, camera barcode scanner via Open Food Facts, daily macro dashboard), budget-aware 7-day &amp; batch meal planner with pantry tracking, and local NSW producer marketplace + Gosford Greens supplier portal.</p>
-          <div class="url-line">https://kasimirgregory.com/sh-preview-9k4m7x/nourish/</div>
-        </div>
-        <div class="actions">
-          <a class="btn primary" href="nourish/">Launch Nourish Preview &rarr;</a>
-          <button type="button" class="btn" data-copy-url="https://kasimirgregory.com/sh-preview-9k4m7x/nourish/" data-copy-label="Copied Nourish Link!">Copy Nourish URL</button>
-        </div>
-      </article>
-
-      <article class="card">
-        <div>
-          <span class="tag">ARCHITECTURE &amp; STRATEGY BRIEF</span>
-          <h2>Co-Founder Technical Brief &amp; System Diagrams</h2>
-          <p>Executive walkthrough, end-to-end data mining provenance (UBERON, NIH HRA, Open Targets, ChEMBL, RCSB PDB, GTEx, AlphaGenome 2 vs. Sovereign Open Engine), Mermaid flow diagrams, and 90-day pilot roadmap.</p>
-          <div class="url-line">https://kasimirgregory.com/sh-preview-9k4m7x/brief/</div>
-        </div>
-        <div class="actions">
-          <a class="btn" href="brief/">Read Architecture &amp; Brief &rarr;</a>
-        </div>
-      </article>
-
-      <article class="card">
-        <div>
-          <span class="tag">STANDALONE OFFLINE BUNDLE &amp; v1 ATLAS</span>
-          <h2>Capacitor Offline Bundle &amp; v1 Prototype</h2>
-          <p>Compare the self-contained offline Android/Capacitor bundle (<code>phone/</code>) and the earlier single-file <code>v1</code> Three.js prototype (<code>v1/</code>) to see the architectural progression.</p>
-          <div class="url-line">https://kasimirgregory.com/sh-preview-9k4m7x/phone/ &nbsp;·&nbsp; https://kasimirgregory.com/sh-preview-9k4m7x/v1/</div>
-        </div>
-        <div class="actions">
-          <a class="btn" href="phone/">Offline Phone Bundle</a>
-          <a class="btn" href="v1/">Open v1 Prototype</a>
-        </div>
-      </article>
-    </div>
-
-    <footer>
-      <span>Genesis Foundation Labs · Research &amp; wellness decision-support prototype (non-diagnostic).</span>
-      <span>Temporary preview hosted via kasimirgregory.com</span>
-    </footer>
-  </div>
+    </section>
+    <details>
+      <summary>Founder panel access</summary>
+      <p>Use these links for passphrase access when a protected panel has been configured for this preview.</p>
+      <div class="actions">
+        <a class="btn" href="labs/?unlock=1">Desktop</a>
+        <a class="btn" href="labs-mobile/?unlock=1">Phone</a>
+        <button class="btn" data-copy-url="https://kasimirgregory.com/sh-preview-9k4m7x/labs-mobile/?unlock=1">Copy phone link</button>
+      </div>
+    </details>
+    <details >
+      <summary>Blood Intelligence releases</summary>
+      <ul><li><div><strong>v2.4.0</strong> <small>Latest · 2026-12-14</small><p>New atlas portrait, clearer anatomy layers and movement labels, refreshed blood reports</p></div><div class="actions"><a class="btn" href="versions/v2.4/labs/">Desktop</a><a class="btn" href="versions/v2.4/labs-mobile/">Phone</a></div></li><li><div><strong>v2.3.1</strong> <small>Archived · 2026-12-11</small><p>Craig 9-screen onboarding, Home hero/KPIs, Validated Other Tests &amp; in-step scroll stability fix</p></div><div class="actions"><a class="btn" href="versions/v2.3/labs/">Desktop</a><a class="btn" href="versions/v2.3/labs-mobile/">Phone</a></div></li><li><div><strong>v2.2</strong> <small>Archived · 2026-12-11</small><p>Pete Genesis desktop sidebar, watch imports, ages section and RCV engine</p></div><div class="actions"><a class="btn" href="versions/v2.2/labs/">Desktop</a><a class="btn" href="versions/v2.2/labs-mobile/">Phone</a></div></li></ul>
+      <div class="actions"><a class="btn" href="versions/manifest.json">Version manifest</a></div>
+    </details>
+    <details>
+      <summary>Project brief and earlier prototypes</summary>
+      <div class="actions">
+        <a class="btn" href="brief/">Read the project brief</a>
+        <a class="btn" href="phone/">Offline phone bundle</a>
+        <a class="btn" href="v1/">Original atlas</a>
+      </div>
+    </details>
+  </main>
+  <footer>
+    <span>Unlisted preview · Anyone with the link can open it. Use sample data for testing.</span>
+    <div class="actions"><a href="v2/assets/brand/model-credits.txt">3D models</a><a href="v2/assets/brand/illustrations.txt">Illustrations</a></div>
+  </footer>
+  <div id="copy-status" role="status"></div>
   <script>
-    document.addEventListener('click', function (e) {
-      var t = e.target.closest('[data-action="toggle-theme"]');
-      if (t) {
-        var r = document.documentElement;
-        var dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-        r.dataset.theme = dark ? 'light' : 'dark';
-        try { localStorage.setItem('gfl-hub-theme', r.dataset.theme); } catch (_) {}
-        return;
-      }
-      var c = e.target.closest('[data-copy-url]');
-      if (c) {
-        var label = c.getAttribute('data-copy-label') || 'Copied';
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(c.getAttribute('data-copy-url')).then(function () { c.textContent = label; }, function () { c.textContent = 'Copy failed'; });
+    const root = document.documentElement;
+    const statusBox = document.getElementById('copy-status');
+    let message;
+    document.querySelector('[data-action="toggle-theme"]').onclick = () => {
+      const scheme = root.style.colorScheme || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light');
+      root.style.colorScheme = scheme === 'dark' ? 'light' : 'dark';
+      try { localStorage.setItem('gfl-hub-theme', root.style.colorScheme); } catch {}
+    };
+    for (const button of document.querySelectorAll('[data-copy-url]')) {
+      button.onclick = async () => {
+        clearTimeout(message);
+        try {
+          await navigator.clipboard.writeText(button.dataset.copyUrl);
+          statusBox.textContent = 'Link copied';
+          message = setTimeout(() => statusBox.textContent = '', 2200);
+        } catch {
+          window.prompt('Copy this link', button.dataset.copyUrl);
         }
-      }
-    });
+      };
+    }
   </script>
 </body>
 </html>

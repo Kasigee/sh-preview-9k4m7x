@@ -8,9 +8,10 @@ import {
   parseLabInputText,
   extractCollectionDate,
   formatBandRange,
-} from "./blood_engine.js";
-import { signInEnabled, getAccount, renderGoogleButton } from "./account.js";
-import { importWearableFiles } from "./wearables.js";
+} from "./blood_engine.js?v=2.4.0";
+import { signInEnabled, getAccount, renderGoogleButton } from "./account.js?v=2.4.0";
+import { importWearableFiles } from "./wearables.js?v=2.4.0";
+import { parseLabPdfFile } from "./pdf_parser.js?v=2.4.0";
 
 const LS_ONBOARDING = "gbi-onboarding-v1";
 const SS_OTHER_TESTS = "gbi-other-tests";
@@ -438,7 +439,8 @@ export function mountOnboarding({
 } = {}) {
   let overlay = null;
   let otherDlg = null;
-  let autoTimer = null;
+  let restoreFocus = null;
+  const inertSiblings = new Set();
 
   const st = {
     step: 0, // 0..7
@@ -450,6 +452,7 @@ export function mountOnboarding({
     age: "",
     pasteOpen: false,
     checklistOpen: false,
+    loadingPdf: false,
     pasteText: "",
     parseResult: null,
     editedValues: {},
@@ -464,30 +467,12 @@ export function mountOnboarding({
     error: "",
   };
 
-  function clearAuto() {
-    if (autoTimer) {
-      clearTimeout(autoTimer);
-      autoTimer = null;
-    }
-  }
-
-  function scheduleIntroAdvance() {
-    clearAuto();
-    if (!overlay || overlay.hidden || st.step !== 0 || st.introSlide >= 3) return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
-    const ms = st.introSlide === 2 ? 4200 : 2800;
-    autoTimer = setTimeout(() => {
-      if (!overlay || overlay.hidden || st.step !== 0 || st.introSlide >= 3) return;
-      st.introSlide += 1;
-      renderStep();
-    }, ms);
-  }
-
   function ensureOverlay() {
     if (overlay) return overlay;
     overlay = document.createElement("div");
     overlay.className = `ob-overlay${contained ? " is-phone-contained" : ""}`;
     overlay.id = "genesis-onboarding";
+    overlay.tabIndex = -1;
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-modal", "true");
     overlay.setAttribute("aria-label", "Genesis onboarding");
@@ -499,22 +484,27 @@ export function mountOnboarding({
     overlay.addEventListener("input", onOverlayInput);
     overlay.addEventListener("change", onOverlayChange);
     overlay.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") finishSkip();
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        finishSkip();
+      } else if ((e.key === " " || e.key === "Enter") && e.target.closest("[data-const-node]")) {
+        e.preventDefault();
+        e.target.closest("[data-const-node]").dispatchEvent(new MouseEvent("click", { bubbles:true }));
+      }
     });
     return overlay;
   }
 
   function finishSkip() {
-    clearAuto();
     st.prefs = saveOnboardingPrefs({ dismissed: true });
-    if (overlay) overlay.hidden = true;
+    close();
     onSkip?.();
   }
 
   function finishComplete() {
-    clearAuto();
     st.prefs = saveOnboardingPrefs({ completed: true, dismissed: true });
-    if (overlay) overlay.hidden = true;
+    close();
     onComplete?.();
   }
 
@@ -557,52 +547,39 @@ export function mountOnboarding({
   }
 
   function step0HTML() {
-    const bars = [0, 1, 2, 3].map((i) => {
-      const stateAttr = i < st.introSlide ? "done" : i === st.introSlide ? "active" : "todo";
-      return `<button type="button" class="ob-story-bar" data-intro-slide="${i}" data-state="${stateAttr}" aria-label="Intro slide ${i + 1} of 4"><span class="ob-story-bar-fill"></span></button>`;
-    }).join("");
-
-    let body = "";
-    let foot = "";
-    const topRight = st.introSlide === 3
-      ? `<button type="button" class="ob-ghost-btn" data-intro-replay>↻ Replay</button>`
-      : `<button type="button" class="ob-ghost-btn" data-go-step="1">Skip</button>`;
-
-    if (st.introSlide === 0) {
-      body = `<div class="ob-pulse-dot" aria-hidden="true"></div>` +
-        `<h1 class="ob-intro-h1">Your health numbers.<br><span class="ob-mint">Finally in one place.</span></h1>` +
-        `<p class="ob-intro-copy">Blood tests live in pathology portals. Fitness lives on your watch. Genesis brings them together privately on your device.</p>`;
-      foot = `<div class="ob-intro-next-row"><button type="button" class="ob-circle-next" data-intro-next aria-label="Next"><svg viewBox="0 0 20 20"><path d="M4 10h12M11 5l5 5-5 5"/></svg></button></div>`;
-    } else if (st.introSlide === 1) {
-      body = `<div class="ob-pulse-dot" aria-hidden="true"></div>` +
-        `<h1 class="ob-intro-h1">Real shifts,<br><span class="ob-mint">not lab noise.</span></h1>` +
-        `<p class="ob-intro-copy">Every blood test has natural biological and lab variation. Genesis separates meaningful shifts from noise and highlights what to raise with your GP.</p>`;
-      foot = `<div class="ob-intro-next-row"><button type="button" class="ob-circle-next" data-intro-next aria-label="Next"><svg viewBox="0 0 20 20"><path d="M4 10h12M11 5l5 5-5 5"/></svg></button></div>`;
-    } else if (st.introSlide === 2) {
-      const items = VALIDATED_MEASURES_INTRO.map((m) =>
-        `<li><span class="ob-measure-num">${m.num}</span><div><span class="ob-measure-name">${esc(m.title)}</span><span class="ob-measure-sub">${esc(m.sub)}</span></div></li>`
-      ).join("");
-      body = `<h1 class="ob-intro-h1">Only validated<br>measures.</h1>` +
-        `<ol class="ob-measures-list">${items}</ol>` +
-        `<p class="ob-intro-footnote">If the evidence isn't there yet, it isn't in the app.</p>`;
-      foot = `<div class="ob-intro-next-row"><button type="button" class="ob-circle-next" data-intro-next aria-label="Next"><svg viewBox="0 0 20 20"><path d="M4 10h12M11 5l5 5-5 5"/></svg></button></div>`;
-    } else {
-      body = `<div class="ob-pulse-dot" aria-hidden="true"></div>` +
-        `<h1 class="ob-intro-h1">Know your numbers.<br>Understand them.<br><span class="ob-lime">Act on them.</span></h1>` +
-        `<p class="ob-intro-copy">Genesis turns your blood tests and fitness results into plain English and a clear plan, and keeps your GP in the loop.</p>`;
-      foot = `<button type="button" class="ob-cta-mint" data-go-step="1">Get started</button>` +
-        `<button type="button" class="ob-cta-dark-outline" data-ob-skip>I already have an account</button>` +
-        `<p class="ob-disclaimer-dark">Educational only. Genesis does not diagnose and does not replace your GP.</p>`;
-    }
-
-    return `<div class="ob-intro">
+    const i = st.introSlide;
+    const slides = [
+      ["Blood results", "in context.", "See your results together and add details from your watch or the days before your test."],
+      ["What’s changed", "since last time?", "Compare two reports side by side. Open a marker to see its range, how much it changed and what that might mean."],
+      ["What you can", "track.", ""],
+      ["Take a summary", "to your GP.", "Your GP brief brings the results worth discussing onto one page. You decide when to print or share it."],
+    ];
+    const [title, accent, detail] = slides[i];
+    const bars = slides.map((_, j) =>
+      `<button type="button" class="ob-story-bar" data-intro-slide="${j}" data-state="${j<i ? "done" : j===i ? "active" : "todo"}" aria-current="${j===i ? "step" : "false"}" aria-label="Intro slide ${j+1} of ${slides.length}"><span class="ob-story-bar-fill"></span></button>`
+    ).join("");
+    const measures = i === 2 ? `<ol class="ob-measures-list">${VALIDATED_MEASURES_INTRO.map(m =>
+      `<li><span class="ob-measure-num">${m.num}</span><div><span class="ob-measure-name">${esc(m.title)}</span><span class="ob-measure-sub">${esc(m.sub)}</span></div></li>`
+    ).join("")}</ol>` : "";
+    return `<div class="ob-intro" data-slide="${i}">
       <div class="ob-story-bars" role="group" aria-label="Intro progress">${bars}</div>
       <div class="ob-intro-top">
         <span class="ob-wordmark">GENESIS</span>
-        ${topRight}
+        <button type="button" class="ob-ghost-btn" data-ob-skip>Open app <span aria-hidden="true">↗</span></button>
       </div>
-      <div class="ob-intro-body">${body}</div>
-      <div class="ob-intro-foot">${foot}</div>
+      <div class="ob-art" aria-hidden="true"></div>
+      <div class="ob-intro-body">
+        <h1 class="ob-intro-h1">${title}<br><span class="ob-mint">${accent}</span></h1>
+        ${detail ? `<p class="ob-intro-copy">${detail}</p>` : ""}
+        ${measures}
+      </div>
+      <div class="ob-intro-foot">
+        <button type="button" class="ob-cta-mint" data-go-step="1">Get started</button>
+        ${i === 3
+          ? `<button type="button" class="ob-cta-dark-outline" data-intro-replay>Replay introduction</button>`
+          : `<button type="button" class="ob-cta-dark-outline" data-intro-next>${i === 0 ? "Take a quick tour" : "Next"} <span aria-hidden="true">→</span></button>`}
+        <p class="ob-disclaimer-dark">For education only. Genesis does not diagnose or replace your GP.</p>
+      </div>
     </div>`;
   }
 
@@ -621,8 +598,8 @@ export function mountOnboarding({
         <span class="ob-step-segs" aria-hidden="true"><span class="ob-step-seg is-on"></span><span class="ob-step-seg"></span><span class="ob-step-seg"></span><span class="ob-step-seg"></span></span>
         <span class="ob-step-label-dark">Step 1 of 4</span>
       </div>
-      <h1 class="ob-signup-h1">Know your health numbers. Then act on them.</h1>
-      <p class="ob-signup-copy">Add your blood tests and fitness results, see what each means in plain English, and get a clear plan to share with your GP.</p>
+      <h1 class="ob-signup-h1">Your profile</h1>
+      <p class="ob-signup-copy">Select a marker above to see where it comes from. Enter your details below to set up your report.</p>
     </div>
     <div class="ob-signup-lower">
       ${acct ? `<div class="ob-privacy-note"><svg viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.75"/><path d="M2.75 14c.6-2.9 2.7-4.5 5.25-4.5s4.65 1.6 5.25 4.5"/></svg><span>Signed in with Google as <strong>${esc(acct.name)}</strong>.</span></div>` : ""}
@@ -645,7 +622,7 @@ export function mountOnboarding({
       </div>
       ${gisOn && !acct ? `<div class="ob-gis-host" id="ob-gis-host"></div>` : ""}
       <button type="button" class="ob-btn-primary" data-go-step="2">${acct ? "Continue as " + esc(acct.givenName || acct.name) : "Continue on this device"}</button>
-      <button type="button" class="ob-link-center" data-ob-skip>Already have an account? <strong>Open app</strong></button>
+      <button type="button" class="ob-link-center" data-ob-skip>Skip setup and <strong>open the app</strong></button>
       <div class="ob-privacy-note">
         <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
         <span>Private by default. Everything stays in your browser on this device — you choose whether your data is ever shared, and you can change your mind at any time.</span>
@@ -753,15 +730,16 @@ export function mountOnboarding({
         <h1 class="ob-page-h1">Add your first results</h1>
         <p class="ob-page-sub">We read the numbers for you. You check them before anything is saved.</p>
       </div>
-      <input type="file" id="ob-lab-file" accept=".csv,.tsv,.txt,.json,text/csv,text/plain,application/json" hidden>
-      <button type="button" class="ob-add-hero" data-ob-upload>
+      <input type="file" id="ob-lab-file" accept=".pdf,.csv,.tsv,.txt,.json,application/pdf,text/csv,text/plain,application/json" hidden>
+      <button type="button" class="ob-add-hero" data-ob-upload${st.loadingPdf ? " disabled" : ""}>
         <span class="ob-add-hero-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 16V5m0 0-4 4m4-4 4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>
         <div>
-          <span class="ob-add-hero-title">Upload your lab report</span>
+          <span class="ob-add-hero-title">${st.loadingPdf ? "Reading PDF locally…" : "Upload your lab report"}</span>
           <span class="ob-quick-pill">Quickest</span>
-          <span class="ob-add-hero-sub">CSV, TSV, JSON or text export from your portal.</span>
+          <span class="ob-add-hero-sub">PDF, CSV, TSV, JSON or text export from your lab or My Health Record.</span>
         </div>
       </button>
+      ${st.error && !st.pasteOpen ? `<p class="ob-err-line" role="alert">${esc(st.error)}</p>` : ""}
       <div class="ob-add-list">
         <button type="button" class="ob-add-option" data-ob-toggle-paste>
           <span class="ob-add-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></span>
@@ -948,7 +926,11 @@ export function mountOnboarding({
     ensureOverlay();
     const scroller = overlay.querySelector("#ob-scroll");
     const prevScroll = scroller.scrollTop;
-    clearAuto();
+    const current = document.activeElement;
+    const restore = !resetScroll && scroller.contains(current) && current !== scroller;
+    const key = restore && (current.id ? "#" + CSS.escape(current.id) :
+      ["data-const-node", "data-goal-id", "data-open-doc"].map(attr =>
+        current.hasAttribute(attr) ? `[${attr}="${CSS.escape(current.getAttribute(attr))}"]` : "").find(Boolean));
     let html = "";
     if (st.step === 0) html = step0HTML();
     else if (st.step === 1) html = step1HTML();
@@ -962,7 +944,8 @@ export function mountOnboarding({
     scroller.innerHTML = html;
     scroller.scrollTop = resetScroll ? 0 : prevScroll;
 
-    if (st.step === 0) scheduleIntroAdvance();
+    const nextFocus = (key && scroller.querySelector(key)) || overlay;
+    if (!overlay.hidden && !overlay.contains(document.activeElement)) nextFocus.focus({preventScroll:true});
     if (st.step === 1 && signInEnabled() && !getAccount()) {
       const gisHost = scroller.querySelector("#ob-gis-host");
       if (gisHost) {
@@ -1247,13 +1230,55 @@ export function mountOnboarding({
     } else if (el.id === "ob-lab-file" && el.files?.[0]) {
       const file = el.files[0];
       el.value = "";
-      file.text().then((txt) => {
-        const src = /\.json$/i.test(file.name) ? "JSON upload" : "CSV upload";
-        parseAndReview(txt, src);
-      }).catch(() => {
-        st.error = "Could not read that file.";
+      const isPdf = /\.pdf$/i.test(file.name) || file.type === "application/pdf";
+      if (isPdf) {
+        if (file.size > 25_000_000) {
+          st.error = "PDF exceeds 25 MB limit. Try exporting just the pathology pages.";
+          renderStep({ resetScroll: false });
+          return;
+        }
+        const knowledge = getKnowledge?.();
+        if (!knowledge) return;
+        st.loadingPdf = true;
+        st.error = "";
+        st.pasteOpen = false;
         renderStep({ resetScroll: false });
-      });
+        parseLabPdfFile(file, knowledge)
+          .then((res) => {
+            st.loadingPdf = false;
+            if (res.isLikelyScanned) {
+              st.error = "This PDF looks like a scanned image with no selectable text. Export a digital PDF from your lab or My Health Record, or type key values by hand.";
+              renderStep({ resetScroll: false });
+              return;
+            }
+            if (!res.detected.length) {
+              st.error = res.nonBloodHint || "No blood biomarkers were recognised in that PDF. Try pasting key lines or typing by hand.";
+              renderStep({ resetScroll: false });
+              return;
+            }
+            st.error = "";
+            st.parseResult = res;
+            st.parseSource = "PDF upload";
+            st.parseDate = res.drawDate || "";
+            st.editedValues = { ...res.values };
+            st.showAllRows = false;
+            st.step = 5;
+            renderStep();
+          })
+          .catch(() => {
+            st.loadingPdf = false;
+            st.error = "Could not read that PDF locally. Try exporting a digital PDF or pasting the text.";
+            renderStep({ resetScroll: false });
+          });
+      } else {
+        file.text().then((txt) => {
+          const src = /\.json$/i.test(file.name) ? "JSON upload" : "CSV upload";
+          parseAndReview(txt, src);
+        }).catch(() => {
+          st.error = "Could not read that file.";
+          renderStep({ resetScroll: false });
+        });
+      }
     } else if (el.matches("input[data-ob-app-file]") && el.files?.length) {
       const id = el.dataset.obAppFile;
       const files = [...el.files];
@@ -1378,13 +1403,26 @@ export function mountOnboarding({
     st.error = "";
     st.openDoc = null;
     ensureOverlay();
+    if (overlay.hidden) {
+      restoreFocus = document.activeElement;
+      // Limit inertness to the current app, including the simulated phone.
+      for (const el of overlay.parentElement.children) {
+        if (el === overlay || el.inert || !(el instanceof HTMLElement) || el.matches("script, style, link")) continue;
+        inertSiblings.add(el);
+        el.inert = true;
+      }
+    }
     overlay.hidden = false;
     renderStep();
   }
 
   function close() {
-    clearAuto();
-    if (overlay) overlay.hidden = true;
+    if (!overlay || overlay.hidden) return;
+    overlay.hidden = true;
+    for (const el of inertSiblings) el.inert = false;
+    inertSiblings.clear();
+    if (restoreFocus?.isConnected) restoreFocus.focus({preventScroll:true});
+    restoreFocus = null;
   }
 
   return {

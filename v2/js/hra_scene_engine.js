@@ -1,14 +1,8 @@
-// ============================================================================
-// TheHumanProject v2 — Real-Anatomy 32-Organ NIH HRA .glb Three.js Engine
-// ============================================================================
-// Loads and co-registers 32 authentic NIH Human Reference Atlas (Visible Human
-// & Allen Brain) 3D .glb organ models (773 anatomical sub-meshes, 3.75M tris)
-// with PBR RoomEnvironment lighting, anatomical layer peeling, exploded system
-// dissection, 3-axis surgical cross-section clipping, sub-mesh raycasting,
-// smooth camera fly-to, and live ODE-coupled cardiac/respiratory biomechanics!
-// ============================================================================
-
+// Three.js reference body. Never mutate source vertex positions or scale neighbouring
+// anatomical parts separately. Exploded view is explicitly a diagram mode.
+import { matchesEntry, KNEES, isVenous } from './atlas_anatomy.js?v=2.4.0';
 import * as THREE from 'three';
+import { modelScene } from './model_loader.js?v=2.4.0';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -27,56 +21,64 @@ const SYSTEM_PALETTE = {
 };
 
 export class HraSceneEngine {
-  constructor(canvasContainer, callbacks = {}) {
+  constructor(canvasContainer, anatomy, callbacks = {}) {
     this.container = canvasContainer;
+    this.anatomy = anatomy;
+    this.onView = callbacks.onView || (() => {});
+    this.failed = new Set();
+    this.needsRender = true;
+    this.autoFrame = true;
+    this.preset = 'whole_body';
+    this.family = 'hra';
+    this.isolated = false;
+    this.phaseTint = false;
+    this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     this.onSelectMesh = callbacks.onSelectMesh || (() => {});
     this.onHoverMesh = callbacks.onHoverMesh || (() => {});
     this.onLoadProgress = callbacks.onLoadProgress || (() => {});
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(36, 1, 0.015, 25);
-    // Initial framing of full 1.82m standing human body (Y in [-0.91, +0.91], centered near Y=+0.15)
-    this.camera.position.set(0.0, 0.22, 2.55);
+    this.camera = new THREE.PerspectiveCamera(34, 1, 0.001, 32);
+    this.camera.position.set(0, 0, 3.4);
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 0.93;
     this.renderer.localClippingEnabled = true;
     this.container.appendChild(this.renderer.domElement);
 
     // Subtle studio PBR environment
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.46;
     pmrem.dispose();
 
-    const hemi = new THREE.HemisphereLight(0xfffcf7, 0x3b3d3a, 0.85);
-    const dirKey = new THREE.DirectionalLight(0xfffaf2, 1.35);
-    dirKey.position.set(1.8, 2.4, 2.6);
-    const dirRim = new THREE.DirectionalLight(0xd9e8f5, 0.65);
-    dirRim.position.set(-2.2, 0.8, -1.8);
+    const hemi = new THREE.HemisphereLight(0xfffaf5, 0x434c55, 0.6);
+    const dirKey = new THREE.DirectionalLight(0xfff3db, 1.96);
+    dirKey.position.set(-1.8, 2.4, 2.6);
+    const dirRim = new THREE.DirectionalLight(0xb4fff3, 1.68);
+    dirRim.position.set(2.2, 1.1, -1.8);
     this.scene.add(hemi, dirKey, dirRim);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.075;
-    this.controls.target.set(0.0, 0.16, 0.0);
-    this.controls.minDistance = 0.08;
-    this.controls.maxDistance = 5.5;
+    this.controls.target.set(0, 0, 0);
+    this.controls.minDistance = 0.022;
+    this.controls.maxDistance = 12;
+    this.controls.addEventListener('change', () => { this.needsRender = true; });
+    this.controls.addEventListener('start', () => {
+      this.autoFrame = false;
+      this._camTween = null;
+      this.onHoverMesh(null);
+    });
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => { this.needsRender = true; });
 
     this.bodyRoot = new THREE.Group();
     this.scene.add(this.bodyRoot);
 
-    // Subtle anatomical floor reference grid / ring at feet (Y = -0.915 m)
-    this.floorRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.28, 0.286, 64),
-      new THREE.MeshBasicMaterial({ color: 0x99968e, side: THREE.DoubleSide, transparent: true, opacity: 0.35 })
-    );
-    this.floorRing.rotation.x = -Math.PI / 2;
-    this.floorRing.position.y = -0.915;
-    this.scene.add(this.floorRing);
-
-    // Surgical cross-section clipping plane
+    // Axis in the reference body's coordinates, in metres.
     this.clipAxis = 'off'; // 'off' | 'x' | 'y' | 'z'
     this.clipOffset = 0.0;
     this.clipPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0.0);
@@ -89,19 +91,17 @@ export class HraSceneEngine {
       musculature: false,
       organs: true,
       serosa: false,
+      adipose: false,
     };
     this.activeSystemFilter = 'WHOLE_BODY';
-    this.selectedOntologyId = null;
-    this.selectedNodeName = null;
+    this.selection = null;
     this.explodeFactor = 0.0; // 0..1
 
     // Registries populated as GLBs load
     this.organGroups = new Map();        // organKey -> THREE.Group
-    this.pickableMeshes = [];            // THREE.Mesh[]
-    this.meshesByOntology = new Map();   // ontologyId -> THREE.Mesh[]
-    this.dynamicCardiac = { lv: [], rv: [], la: [], ra: [] };
-    this.dynamicLungs = [];
-    this.dynamicRespMuscles = [];
+    this.meshes = [];
+    this.meshByKey = new Map();
+    this.phaseMeshes = [];
 
     // Camera fly-to tween state
     this._camTween = null;
@@ -112,7 +112,6 @@ export class HraSceneEngine {
     this._downPos = { x: 0, y: 0 };
     this._bindPointerEvents();
 
-    this.applyTheme();
     this.resize();
     window.addEventListener('resize', () => this.resize());
     if (typeof ResizeObserver !== 'undefined') {
@@ -121,51 +120,39 @@ export class HraSceneEngine {
     }
   }
 
-  applyTheme() {
-    const isDark = document.documentElement.dataset.theme === 'dark' ||
-      (!document.documentElement.dataset.theme && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    this.scene.background = new THREE.Color(isDark ? 0x131514 : 0xf2f0eb);
-    if (this.floorRing && this.floorRing.material) {
-      this.floorRing.material.color.setHex(isDark ? 0x4b4e4a : 0xa8a49b);
-    }
-  }
-
   resize() {
-    const w = Math.max(240, this.container.clientWidth || 800);
-    const h = Math.max(180, this.container.clientHeight || 520);
+    const w = this.container.clientWidth, h = this.container.clientHeight;
+    if (!w || !h) return; // Hidden tab
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(w, h);
+    this.renderer.setSize(w, h, false);
+    if (this.autoFrame) this.frame(false);
+    this.needsRender = true;
   }
 
   async loadAllHraOrgans(organManifests) {
     const loader = new GLTFLoader();
-    // Load priority 1 first, then priority 2, then priority 3 so core organs appear immediately!
-    const sorted = [...organManifests].sort((a, b) => a.priority - b.priority);
+    // A Biology link should show its target before unrelated large models.
+    const wanted = this.selection?.keys || [];
+    const priority = o => wanted.includes(o.key) ? -1 : o.priority;
+    const sorted = [...organManifests].sort((a, b) => priority(a) - priority(b));
     let completed = 0;
     const total = sorted.length;
 
-    const loadOne = (orgMeta) => new Promise((resolve) => {
-      loader.load(
-        orgMeta.glb_rel_url,
-        (gltf) => {
-          this._registerLoadedOrgan(orgMeta, gltf.scene);
-          completed++;
-          this.onLoadProgress(completed, total, orgMeta);
-          resolve();
-        },
-        undefined,
-        (err) => {
-          console.warn('GLB load warning:', orgMeta.key, err);
-          completed++;
-          this.onLoadProgress(completed, total, orgMeta);
-          resolve();
-        }
-      );
-    });
+    const loadOne = async orgMeta => {
+      try {
+        const scene = await modelScene(loader, orgMeta.glb_rel_url);
+        this._registerLoadedOrgan(orgMeta, scene);
+        if (this.autoFrame && this.selection?.keys.includes(orgMeta.key)) this.frame(false);
+      } catch (err) {
+        console.warn('GLB load warning:', orgMeta.key, err);
+        this.failed.add(orgMeta.key);
+      } finally {
+        this.onLoadProgress(++completed, total, orgMeta);
+      }
+    };
 
-    // Concurrency-limited parallel batching (6 simultaneous local HTTP fetches)
-    const concurrency = 6;
+    const concurrency = 4;
     let idx = 0;
     const workers = Array.from({ length: concurrency }, async () => {
       while (idx < sorted.length) {
@@ -175,164 +162,162 @@ export class HraSceneEngine {
     });
     await Promise.all(workers);
     this.updateVisibilityAndHighlighting();
+    if (this.autoFrame) this.frame(false);
   }
 
   _registerLoadedOrgan(orgMeta, gltfScene) {
     const wrapper = new THREE.Group();
     wrapper.name = `organ_${orgMeta.key}`;
     wrapper.userData = {
+      family: orgMeta.family,
       organKey: orgMeta.key,
       organSystemId: orgMeta.organ_system_id,
-      layer: orgMeta.layer,
-      baseCenter: new THREE.Vector3(...(orgMeta.center || [0, 0, 0])),
+      layer: this.anatomy.organs.get(orgMeta.key).organ.layer,
+      baseCenter: new THREE.Vector3(...orgMeta.center),
     };
 
-    // Map node metadata by glTF node name
-    const nodeMetaByName = new Map();
-    for (const n of (orgMeta.nodes || [])) {
-      nodeMetaByName.set(n.node_name, n);
-    }
-
+    const { nodes, organ } = this.anatomy.organs.get(orgMeta.key);
     const pal = SYSTEM_PALETTE[orgMeta.organ_system_id] || SYSTEM_PALETTE['SYS:CARDIOVASCULAR'];
-    const isSkin = orgMeta.key === 'skin' || orgMeta.key === 'adipose';
+    const isSkin = orgMeta.key === 'skin';
     const isVasc = orgMeta.key === 'blood_vasculature';
     const isBone = orgMeta.layer === 'skeleton';
     const isMuscle = orgMeta.layer === 'musculature';
 
+    const parts = [];
     gltfScene.traverse((obj) => {
       if (!obj.isMesh) return;
       // Walk up ancestors if mesh is an unnamed primitive child of a named glTF node
       let namedNode = obj;
-      while (namedNode && !nodeMetaByName.has(namedNode.name) && namedNode.parent) {
-        namedNode = namedNode.parent;
+      while (namedNode && !nodes.has(namedNode.name)) namedNode = namedNode.parent;
+      const entry = nodes.get(namedNode?.name);
+      if (!entry) {
+        // The separately modelled renal pelvis occurs again inside each ureter GLB.
+        obj.visible = false;
+        if (!/^VH_M_renal_pelvis_[LR]$/.test(obj.name)) console.warn('Unknown mesh', orgMeta.key, obj.name);
+        return;
       }
-      const nMeta = nodeMetaByName.get(namedNode ? namedNode.name : obj.name) || {
-        node_name: obj.name || orgMeta.key,
-        ontology_id: orgMeta.primary_ontology_id,
-        pref_label: orgMeta.label,
-      };
-
       let baseColor = pal.color;
       let roughness = pal.roughness;
       let clearcoat = pal.clearcoat;
       let transparent = false;
       let opacity = 1.0;
 
-      // Subtle anatomical sub-structure color differentiation!
-      const nmLower = (nMeta.node_name || '').toLowerCase();
+      const nmLower = entry.nodeName.toLowerCase();
       if (isSkin) {
-        baseColor = orgMeta.key === 'adipose' ? 0xd9b86c : 0xcbb5a6;
+        baseColor = 0x75b7bc;
         transparent = true;
-        opacity = orgMeta.key === 'adipose' ? 0.16 : 0.11;
-        roughness = 0.72;
-        clearcoat = 0.0;
+        opacity = 0.28;
+        roughness = 0.8;
+        clearcoat = 0;
+      } else if (orgMeta.key === 'adipose') {
+        baseColor = 0xeab665;
       } else if (isVasc) {
-        baseColor = nmLower.includes('vein') || nmLower.includes('venous') || nmLower.includes('vena_cava')
-          ? 0x355c96
-          : 0xc22f27;
-        roughness = 0.28;
-        clearcoat = 0.55;
+        // Code vessel type, not oxygen saturation (including the pulmonary circuit).
+        baseColor = isVenous(nmLower) ? 0x4574bc : 0xd83b32;
+        roughness = 0.34;
+        clearcoat = 0.32;
       } else if (isBone) {
         baseColor = (
           nmLower.includes('disk') || nmLower.includes('disc') ||
           nmLower.includes('cartilage') || nmLower.includes('meniscus')
         )
-          ? 0xb8cad4
-          : 0xe5dfd1;
-        roughness = 0.50;
-        clearcoat = 0.14;
+          ? 0x9eb8c4
+          : 0xeadcc5;
+        roughness = 0.65;
+        clearcoat = 0.04;
       } else if (isMuscle) {
         const isTendinous = (
           nmLower.includes('tendon') || nmLower.includes('aponeurosis') ||
           nmLower.includes('tract') || nmLower.includes('retinaculum') ||
           nmLower.includes('linea-alba') || nmLower.includes('ligament')
         );
-        baseColor = isTendinous ? 0xdad1c2 : 0xa63930;
-        roughness = isTendinous ? 0.36 : 0.44;
-        clearcoat = isTendinous ? 0.28 : 0.20;
+        const tone = [...nmLower.replace(/left|right/g, '')].reduce((total, ch) => total + ch.charCodeAt(0), 0);
+        baseColor = isTendinous ? 0xdbc9ad : [0x982d28, 0xb43b32, 0xaa3a30, 0x933027, 0xad453a][tone % 5];
+        roughness = isTendinous ? 0.58 : 0.66;
+        clearcoat = 0.06;
       } else if (orgMeta.key === 'heart') {
+        roughness = 0.54;
+        clearcoat = 0.14;
         if (nmLower.includes('valve')) baseColor = 0xe8dfd1;
         else if (nmLower.includes('papillary')) baseColor = 0xa83b32;
-        else if (nmLower.includes('right')) baseColor = 0x9e3644;
-        else baseColor = 0xbd332a;
+        else if (nmLower.includes('right')) baseColor = 0x892c39;
+        else baseColor = 0xab3028;
+      } else if (orgMeta.key === 'brain') {
+        const white = nmLower.includes('white_matter') || nmLower.includes('corpus_callosum');
+        baseColor = white ? 0xead8c8 : 0xc7998a;
+        roughness = 0.63;
+        clearcoat = 0.08;
       } else if (orgMeta.key === 'trachea' || orgMeta.key === 'main_bronchus' || orgMeta.key === 'larynx') {
         baseColor = 0xd6c7be;
       }
 
       const mat = new THREE.MeshPhysicalMaterial({
         color: baseColor,
-        roughness,
-        metalness: 0.02,
-        clearcoat,
+        roughness: Math.max(roughness, 0.45),
+        metalness: 0,
+        clearcoat: clearcoat * 0.66,
         clearcoatRoughness: 0.28,
         transparent,
         opacity,
         depthWrite: !transparent,
-        side: THREE.DoubleSide,
+        side: isSkin ? THREE.FrontSide : THREE.DoubleSide,
         clippingPlanes: this.clipAxis === 'off' ? [] : [this.clipPlane],
       });
 
+      if (isSkin) {
+        // A light silhouette at grazing angles keeps the outline legible while
+        // leaving the internal structures clear. Positions are untouched.
+        mat.onBeforeCompile = shader => {
+          shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+            float edge = 1.0 - abs(dot(normalize(vViewPosition), normal));
+            diffuseColor.a *= 0.36 + 1.6 * edge * edge;
+            #include <opaque_fragment>
+          `);
+        };
+      }
+      mat.forceSinglePass = true;
       obj.material = mat;
       obj.userData = {
-        organKey: orgMeta.key,
-        organLabel: orgMeta.label,
-        organSystemId: orgMeta.organ_system_id,
-        layer: orgMeta.layer,
-        nodeName: nMeta.node_name,
-        prefLabel: nMeta.pref_label || orgMeta.label,
-        ontologyId: nMeta.ontology_id || orgMeta.primary_ontology_id,
-        baseColorHex: baseColor,
-        baseOpacity: opacity,
-        isSkinLike: isSkin,
+        entry, organKey: orgMeta.key, organLabel: organ.title,
+        organSystemId: orgMeta.organ_system_id, layer: organ.layer,
+        nodeName: entry.nodeName, prefLabel: entry.title, ontologyId: entry.id,
+        baseColorHex: baseColor, baseOpacity: opacity,
       };
-
-      if (!isSkin) {
-        this.pickableMeshes.push(obj);
-      }
-      const ontId = obj.userData.ontologyId;
-      if (!this.meshesByOntology.has(ontId)) this.meshesByOntology.set(ontId, []);
-      this.meshesByOntology.get(ontId).push(obj);
-
-      // Register dynamic biomechanical meshes (pivot-safe local centroid scaling)
-      if (orgMeta.key === 'heart') {
-        obj.geometry.computeBoundingBox();
-        const c = new THREE.Vector3();
-        obj.geometry.boundingBox.getCenter(c);
-        obj.userData.localCentroid = c;
-        obj.userData.origPos = obj.position.clone();
-        if (nmLower.includes('left_ventricle') || nmLower.includes('septum')) this.dynamicCardiac.lv.push(obj);
-        else if (nmLower.includes('right_ventricle')) this.dynamicCardiac.rv.push(obj);
-        else if (nmLower.includes('left_cardiac_atrium')) this.dynamicCardiac.la.push(obj);
-        else if (nmLower.includes('right_cardiac_atrium')) this.dynamicCardiac.ra.push(obj);
-      } else if (orgMeta.key === 'lung') {
-        obj.geometry.computeBoundingBox();
-        const c = new THREE.Vector3();
-        obj.geometry.boundingBox.getCenter(c);
-        obj.userData.localCentroid = c;
-        obj.userData.origPos = obj.position.clone();
-        this.dynamicLungs.push(obj);
-      } else if (isMuscle && (nmLower === 'diaphragm' || nmLower.includes('intercostal'))) {
-        obj.geometry.computeBoundingBox();
-        const c = new THREE.Vector3();
-        obj.geometry.boundingBox.getCenter(c);
-        obj.userData.localCentroid = c;
-        obj.userData.origPos = obj.position.clone();
-        this.dynamicRespMuscles.push(obj);
-      }
+      parts.push(obj);
+      this.meshByKey.set(`${orgMeta.key}/${entry.nodeName}`, obj);
+      if (orgMeta.key === 'heart' || orgMeta.key === 'lung') this.phaseMeshes.push(obj);
     });
 
-    wrapper.add(gltfScene);
+    // A glTF mesh can parent other, separately selectable meshes (e.g. the
+    // femur contains condyles). Preserve world matrices while making every
+    // part independently visible and keeping its bounds local to that part.
+    gltfScene.updateMatrixWorld(true);
+    for (const part of parts) wrapper.attach(part);
+    this.meshes.push(...parts);
     this.bodyRoot.add(wrapper);
     this.organGroups.set(orgMeta.key, wrapper);
+    if (this.explodeFactor) this.setExplodeFactor(this.explodeFactor);
+    this.updateVisibilityAndHighlighting();
   }
 
   _bindPointerEvents() {
     const dom = this.renderer.domElement;
+    dom.setAttribute('aria-label', '3D anatomical reference. Drag to rotate, pinch or scroll to zoom. Use the labelled controls for keyboard navigation.');
     dom.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !e.isPrimary) { this._downPos = null; return; }
       this._downPos = { x: e.clientX, y: e.clientY };
     });
 
     dom.addEventListener('pointermove', (e) => {
+      if (e.buttons || e.pointerType === 'touch' || this._camTween) return;
+      if (this._hoverFrame) cancelAnimationFrame(this._hoverFrame);
+      this._hoverFrame = requestAnimationFrame(() => {
+        this._hoverFrame = null;
+        this._handleHover(e);
+      });
+    });
+
+    this._handleHover = (e) => {
       const rect = dom.getBoundingClientRect();
       this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -348,13 +333,15 @@ export class HraSceneEngine {
         dom.style.cursor = 'grab';
         this.onHoverMesh(null);
       }
-    });
+    };
 
     dom.addEventListener('pointerleave', () => {
+      cancelAnimationFrame(this._hoverFrame);
       this.onHoverMesh(null);
     });
 
     dom.addEventListener('pointerup', (e) => {
+      if (!this._downPos || e.button !== 0 || !e.isPrimary) return;
       const dist = Math.hypot(e.clientX - this._downPos.x, e.clientY - this._downPos.y);
       if (dist > 5) return; // orbit drag, not click
       const rect = dom.getBoundingClientRect();
@@ -363,32 +350,35 @@ export class HraSceneEngine {
       const hit = this._raycastVisible();
       if (hit) {
         const ud = hit.object.userData;
-        this.selectStructure(ud.ontologyId, ud.nodeName, true);
+        this.onHoverMesh(null);
         this.onSelectMesh(ud);
       }
     });
   }
 
   _raycastVisible() {
-    if (!this.pickableMeshes.length) return null;
+    if (!this.meshes.length) return null;
     this.raycaster.setFromCamera(this.pointer, this.camera);
-    const candidates = this.pickableMeshes.filter(m => this._isMeshEffectivelyVisible(m) && m.material.opacity > 0.14);
+    const candidates = this.meshes.filter(m => m.visible && this.organGroups.get(m.userData.organKey)?.visible && m.userData.pickable);
     const hits = this.raycaster.intersectObjects(candidates, false);
     if (!hits.length) return null;
     if (this.clipAxis !== 'off') {
-      const valid = hits.find(h => this.clipPlane.distanceToPoint(h.point) >= -0.001);
+      const valid = hits.find(h => this.clipPlane.distanceToPoint(h.point) >= 0);
       return valid || null;
     }
     return hits[0];
   }
 
-  _isMeshEffectivelyVisible(mesh) {
-    let cur = mesh;
-    while (cur) {
-      if (!cur.visible) return false;
-      cur = cur.parent;
-    }
-    return true;
+  show({ system = 'WHOLE_BODY', preset = 'whole_body', selection = null } = {}) {
+    if (selection) this.family = selection.family;
+    this.activeSystemFilter = system;
+    this.preset = preset;
+    this.selection = selection;
+    this.isolated = false;
+    this.autoFrame = true;
+    this.onHoverMesh(null);
+    this.updateVisibilityAndHighlighting();
+    this.frame(true, new THREE.Vector3(0, 0, 1));
   }
 
   setLayerVisible(layerName, visible) {
@@ -396,14 +386,9 @@ export class HraSceneEngine {
     this.updateVisibilityAndHighlighting();
   }
 
-  setSystemFilter(sysId) {
-    this.activeSystemFilter = sysId || 'WHOLE_BODY';
+  setIsolated(isolated) {
+    this.isolated = Boolean(isolated && (this.selection || this.activeSystemFilter !== 'WHOLE_BODY'));
     this.updateVisibilityAndHighlighting();
-    if (sysId && sysId !== 'WHOLE_BODY') {
-      this.flyToSystem(sysId);
-    } else {
-      this.flyToPreset('whole_body');
-    }
   }
 
   setExplodeFactor(val) {
@@ -415,259 +400,212 @@ export class HraSceneEngine {
         continue;
       }
       const c = ud.baseCenter.clone();
-      // Museum-grade lateral system separation + visceral radial expansion
+      // Diagram mode only. The reference layout is restored at zero.
       const radial = new THREE.Vector3(c.x * 1.9, (c.y - 0.30) * 0.40, c.z * 2.0);
       if (ud.layer === 'vasculature') radial.set(-0.52, 0, -0.06);
       else if (ud.layer === 'skeleton') radial.set(0.52, 0, -0.08);
       else if (ud.layer === 'musculature') radial.set(1.04, 0, -0.08);
       grp.position.copy(radial.multiplyScalar(this.explodeFactor));
     }
+    this.bodyRoot.updateMatrixWorld(true);
+    this.needsRender = true;
+    if (this.autoFrame) this.frame(false);
   }
 
-  setClipping(axis, normalizedOffset = 0.0) {
-    this.clipAxis = axis;
-    this.clipOffset = Number(normalizedOffset) || 0.0;
-    if (axis === 'x') {
-      this.clipPlane.set(new THREE.Vector3(-1, 0, 0), this.clipOffset * 0.45);
-    } else if (axis === 'y') {
-      this.clipPlane.set(new THREE.Vector3(0, -1, 0), 0.25 + this.clipOffset * 0.75);
-    } else if (axis === 'z') {
-      this.clipPlane.set(new THREE.Vector3(0, 0, -1), this.clipOffset * 0.22);
+  setClipping(axis, fraction = 0) {
+    const previous = this.clipAxis;
+    this.clipAxis = ['x', 'y', 'z'].includes(axis) ? axis : 'off';
+    this.clipOffset = 0;
+    if (this.clipAxis !== 'off') {
+      // A zero slider position bisects the current region rather than the
+      // entire body. The readout still reports the reference-space offset.
+      const box = this.viewBounds();
+      const normal = new THREE.Vector3();
+      normal[this.clipAxis] = -1;
+      const min = box.min[axis], max = box.max[axis];
+      this.clipOffset = THREE.MathUtils.lerp(min, max, (THREE.MathUtils.clamp(fraction, -1, 1) + 1) / 2);
+      this.clipPlane.set(normal, this.clipOffset);
     }
-    const planes = axis === 'off' ? [] : [this.clipPlane];
-    this.bodyRoot.traverse((obj) => {
-      if (obj.isMesh && obj.material) {
+    if (previous !== this.clipAxis) {
+      const planes = this.clipAxis === 'off' ? [] : [this.clipPlane];
+      for (const obj of this.meshes) {
         obj.material.clippingPlanes = planes;
         obj.material.needsUpdate = true;
       }
-    });
+    }
+    this.needsRender = true;
+    return Number((this.clipOffset * 1000).toFixed(1));
   }
 
-  selectStructure(ontologyId, specificNodeName = null, fly = true) {
-    this.selectedOntologyId = ontologyId;
-    this.selectedNodeName = specificNodeName;
-    this.updateVisibilityAndHighlighting();
-    if (fly && ontologyId) {
-      this.flyToOntology(ontologyId, specificNodeName);
-    }
+  get detailKnee() {
+    return this.preset === 'knees' || this.selection?.keys.some(key => KNEES.includes(key));
   }
 
   updateVisibilityAndHighlighting() {
-    const sysFilter = this.activeSystemFilter;
-    const selOnt = this.selectedOntologyId;
-    const selNode = this.selectedNodeName;
-
-    for (const grp of this.organGroups.values()) {
-      const layerOn = this.layers[grp.userData.layer] !== false;
-      grp.visible = layerOn;
+    const filtered = this.activeSystemFilter !== 'WHOLE_BODY';
+    const focused = !!this.selection;
+    const detail = !!this.detailKnee;
+    for (const [key, group] of this.organGroups) {
+      const { family, layer } = group.userData;
+      // Keep complete skeletons independent. The HRA knee models include
+      // the femur, patella, tibia and fibula, all also present in BP3D.
+      group.visible = this.layers[layer] && family === this.family && (!detail || KNEES.includes(key));
     }
-
-    this.bodyRoot.traverse((obj) => {
-      if (!obj.isMesh || !obj.userData.organKey) return;
-      const ud = obj.userData;
-      const mat = obj.material;
-
-      if (ud.isSkinLike) {
-        mat.opacity = sysFilter === 'WHOLE_BODY' ? ud.baseOpacity : ud.baseOpacity * 0.45;
-        mat.emissive.setHex(0x000000);
-        return;
+    for (const mesh of this.meshes) {
+      const { organKey: key, organSystemId, layer, nodeName, baseOpacity, baseColorHex } = mesh.userData;
+      const selected = matchesEntry(this.selection, key, nodeName);
+      const sameGroup = this.selection?.keys.includes(key);
+      const systemHit = organSystemId === this.activeSystemFilter;
+      const context = focused ? !selected : filtered && !systemHit;
+      const mat = mesh.material;
+      mesh.visible = !context || !this.isolated;
+      let opacity = baseOpacity;
+      if (context) {
+        // Keep a faint anatomical context without making the opposite side
+        // pickable through a selected structure.
+        const dense = key === 'brain' || key.startsWith('bp3d_');
+        opacity = sameGroup ? (dense ? 0.048 : 0.075) : layer === 'skin' ? 0.06 : 0.018;
+        if (detail && !sameGroup) mesh.visible = false;
+      } else if (layer === 'skin') {
+        opacity = selected || systemHit ? 0.72 : baseOpacity;
       }
-
-      const inActiveSystem = (sysFilter === 'WHOLE_BODY') || (ud.organSystemId === sysFilter);
-      const isOntMatch = Boolean(selOnt && ud.ontologyId === selOnt);
-      const isExactNode = Boolean(isOntMatch && (!selNode || ud.nodeName === selNode));
-
-      if (isExactNode) {
-        mat.transparent = false;
-        mat.opacity = 1.0;
-        mat.depthWrite = true;
-        mat.emissive.setHex(0x6e1f0e);
-        mat.emissiveIntensity = 0.62;
-      } else if (isOntMatch) {
-        mat.transparent = false;
-        mat.opacity = 0.92;
-        mat.depthWrite = true;
-        mat.emissive.setHex(0x2e0d05);
-        mat.emissiveIntensity = 0.25;
-      } else if (!inActiveSystem) {
-        mat.transparent = true;
-        mat.opacity = 0.08;
-        mat.depthWrite = false;
-        mat.emissive.setHex(0x000000);
-        mat.emissiveIntensity = 0.0;
-      } else if (selOnt) {
-        // Keep sibling structures clearly visible for anatomical context
-        const isFrameLayer = ud.layer === 'skeleton' || ud.layer === 'musculature';
-        mat.transparent = true;
-        mat.opacity = ud.organSystemId === sysFilter ? 0.72 : (isFrameLayer ? 0.46 : 0.42);
-        mat.depthWrite = true;
-        mat.emissive.setHex(0x000000);
-        mat.emissiveIntensity = 0.0;
-      } else {
-        mat.transparent = false;
-        mat.opacity = 1.0;
-        mat.depthWrite = true;
-        mat.emissive.setHex(0x000000);
-        mat.emissiveIntensity = 0.0;
-      }
-      ud.baseEmissiveHex = mat.emissive.getHex();
-      ud.baseEmissiveIntensity = mat.emissiveIntensity;
-    });
+      mesh.userData.pickable = !context && (layer !== 'skin' || selected || systemHit);
+      // In focus views, draw the ghosted context first. Only the highlighted
+      // surfaces write depth, so they still occlude each other normally. This
+      // prevents stacks of translucent brain regions obscuring a deep nucleus.
+      mesh.renderOrder = context ? 0 : layer === 'skin' ? 3 : 2;
+      mat.color.setHex(context ? 0x709b9e : baseColorHex);
+      mat.opacity = opacity;
+      const blendedPass = focused || filtered || opacity < 1;
+      if (mat.transparent !== blendedPass) mat.needsUpdate = true;
+      mat.transparent = blendedPass;
+      mat.depthWrite = opacity === 1;
+      mat.emissive.setHex(0x000000);
+      mat.emissiveIntensity = 0;
+    }
+    this.needsRender = true;
   }
 
-  flyToOntology(ontologyId, specificNodeName = null) {
-    const meshes = this.meshesByOntology.get(ontologyId) || [];
-    if (!meshes.length) return;
-    const targetMeshes = specificNodeName
-      ? meshes.filter(m => m.userData.nodeName === specificNodeName)
-      : meshes;
+  // The camera fits the projected extents of all eight box corners, including
+  // depth. Width matters on phones and for a posterior or lateral view.
+  viewBounds() {
     const box = new THREE.Box3();
-    for (const m of (targetMeshes.length ? targetMeshes : meshes)) {
-      box.expandByObject(m);
-    }
-    if (box.isEmpty()) return;
-    const center = new THREE.Vector3();
-    const size = new THREE.Vector3();
-    box.getCenter(center);
-    box.getSize(size);
-    const radius = Math.max(0.045, size.length() * 0.5);
-    const dist = Math.min(2.6, Math.max(0.22, radius * 2.75));
-    const offsetDir = new THREE.Vector3(0.28, 0.16, 0.94).normalize();
-    this._startCameraTween(center.clone().addScaledVector(offsetDir, dist), center);
-  }
-
-  flyToSystem(sysId) {
-    const box = new THREE.Box3();
-    let count = 0;
-    for (const grp of this.organGroups.values()) {
-      if (grp.userData.organSystemId === sysId && grp.userData.layer !== 'skin') {
-        box.expandByObject(grp);
-        count++;
+    const include = (min, max) => box.set(new THREE.Vector3(...min), new THREE.Vector3(...max));
+    const bounds = {
+      whole_body: this.family === 'hra' ? [[-0.53, -0.917, -0.17], [0.53, 0.917, 0.17]]
+        : [[-0.325, -0.825, -0.14], [0.325, 0.825, 0.14]],
+      thorax: [[-0.21, 0.31, -0.13], [0.21, 0.65, 0.15]],
+      head: [[-0.118, 0.64, -0.1], [0.118, 0.92, 0.145]],
+      abdomen: [[-0.21, 0.0, -0.128], [0.21, 0.45, 0.16]],
+      skull: [[-0.112, 0.57, -0.123], [0.112, 0.83, 0.113]],
+      ribs: [[-0.218, 0.25, -0.148], [0.218, 0.584, 0.116]],
+      hand: [[-0.335, -0.21, -0.075], [-0.192, 0.039, 0.086]],
+      hips: [[-0.19, -0.119, -0.137], [0.19, 0.184, 0.105]],
+      joints: [[-0.156, -0.541, -0.115], [0.156, -0.269, 0.078]],
+    };
+    if (this.selection && (!this.detailKnee || this.selection.nodeName || this.selection.parts)) {
+      for (const mesh of this.meshes) {
+        if (matchesEntry(this.selection, mesh.userData.organKey, mesh.userData.nodeName)) box.expandByObject(mesh);
+      }
+    } else if (this.detailKnee) {
+      // The GLB includes the entire shaft of each bone. Frame just the joints.
+      for (const key of this.selection?.keys || KNEES) {
+        const group = this.organGroups.get(key);
+        group?.traverse(obj => {
+          if (obj.isMesh && !/^VH_M_(?:femur|fibula|tibia)_[LR]$/.test(obj.userData.nodeName)) box.expandByObject(obj);
+        });
+      }
+      box.expandByScalar(0.035);
+    } else if (this.preset === 'system' || this.explodeFactor > 0) {
+      for (const group of this.organGroups.values()) {
+        if (!group.visible) continue;
+        if (this.preset === 'system' && group.userData.organSystemId !== this.activeSystemFilter) continue;
+        box.expandByObject(group);
       }
     }
-    if (!count || box.isEmpty()) return;
-    const center = new THREE.Vector3();
-    const size = new THREE.Vector3();
-    box.getCenter(center);
-    box.getSize(size);
-    const dist = Math.min(2.7, Math.max(0.32, size.length() * 1.25));
-    this._startCameraTween(center.clone().add(new THREE.Vector3(0.22 * dist, 0.12 * dist, dist)), center);
+    if (box.isEmpty()) include(...(bounds[this.preset] || bounds.whole_body));
+    return box;
   }
 
-  flyToPreset(preset) {
-    const presets = {
-      whole_body: { pos: new THREE.Vector3(0.0, 0.06, 2.62), tgt: new THREE.Vector3(0.0, 0.01, 0.0) },
-      thorax:     { pos: new THREE.Vector3(0.14, 0.48, 0.72), tgt: new THREE.Vector3(0.0, 0.46, 0.0) },
-      heart:      { pos: new THREE.Vector3(0.08, 0.50, 0.34), tgt: new THREE.Vector3(0.02, 0.47, 0.03) },
-      head:       { pos: new THREE.Vector3(0.16, 0.81, 0.48), tgt: new THREE.Vector3(0.0, 0.79, 0.0) },
-      abdomen:    { pos: new THREE.Vector3(0.10, 0.22, 0.72), tgt: new THREE.Vector3(0.0, 0.20, 0.0) },
-      knees:      { pos: new THREE.Vector3(0.18, -0.28, 1.15), tgt: new THREE.Vector3(0.0, -0.34, -0.02) },
-    };
-    const p = presets[preset] || presets.whole_body;
-    this._startCameraTween(p.pos, p.tgt);
+  frame(animate = true, direction = null) {
+    const box = this.viewBounds();
+    const center = box.getCenter(new THREE.Vector3());
+    const out = direction || this.camera.position.clone().sub(this.controls.target).normalize();
+    const right = new THREE.Vector3().crossVectors(this.camera.up, out).normalize();
+    const up = new THREE.Vector3().crossVectors(out, right);
+    const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const padding = this.preset === 'whole_body' && !this.selection ? 1.055 : 1.13;
+    let distance = this.controls.minDistance;
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+      const v = new THREE.Vector3(x, y, z).sub(center);
+      const projected = Math.max(Math.abs(v.dot(right)) / this.camera.aspect, Math.abs(v.dot(up)));
+      distance = Math.max(distance, v.dot(out) + projected * padding / tan);
+    }
+    const cardiacView = this.selection === this.anatomy.organs.get('heart').organ;
+    // Reserve space beside a close-up for the label leaders on wide screens.
+    if (cardiacView && this.camera.aspect >= 1.15 && this.container.clientWidth >= 560) {
+      distance = Math.max(distance, box.getSize(new THREE.Vector3()).x * 1.14 / (tan * this.camera.aspect));
+    }
+    this.moveCamera(center, out, distance, animate);
   }
 
-  _startCameraTween(destPos, destTarget) {
-    this._camTween = {
-      t0: performance.now(),
-      dur: 680,
-      startPos: this.camera.position.clone(),
-      endPos: destPos.clone(),
-      startTgt: this.controls.target.clone(),
-      endTgt: destTarget.clone(),
-    };
+  orient(side) {
+    const axes = { front: [0, 0, 1], back: [0, 0, -1], left: [1, 0, 0], right: [-1, 0, 0] };
+    const out = new THREE.Vector3(...axes[side]);
+    if (this.autoFrame) this.frame(true, out);
+    else this.moveCamera(this.controls.target.clone(), out, this.controls.getDistance(), true);
   }
 
-  // Update 3D organ biomechanics synchronized to live ODE ventricular & alveolar volumes!
-  updateBiomechanicsAndRender(odeSnapshot) {
+  zoom(factor) {
+    this.autoFrame = false;
+    this._camTween = null;
+    const out = this.camera.position.clone().sub(this.controls.target).normalize();
+    this.moveCamera(this.controls.target.clone(), out, this.controls.getDistance() * factor, false);
+  }
+
+  moveCamera(center, out, distance, animate) {
+    const start = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
+    const end = new THREE.Spherical().setFromVector3(out);
+    // Orbit around the target, even when going from anterior to posterior.
+    end.theta = start.theta + Math.atan2(Math.sin(end.theta - start.theta), Math.cos(end.theta - start.theta));
+    end.radius = THREE.MathUtils.clamp(distance, this.controls.minDistance, this.controls.maxDistance);
+    this._camTween = null;
+    if (!animate || this.reducedMotion.matches) {
+      this.controls.target.copy(center);
+      this.camera.position.copy(out).multiplyScalar(end.radius).add(center);
+      this.controls.update();
+    } else {
+      this._camTween = { t0: performance.now(), start, end, origin: this.controls.target.clone(), center };
+    }
+    this.needsRender = true;
+  }
+
+  // Lighting follows the simulated cardiac / respiratory cycles on request.
+  // No independent deformation of chambers, valves, airways or muscle origins.
+  updateBiomechanicsAndRender(snapshot) {
     if (this._camTween) {
-      const u = Math.min(1.0, (performance.now() - this._camTween.t0) / this._camTween.dur);
-      const ease = 1.0 - Math.pow(1.0 - u, 3);
-      this.camera.position.lerpVectors(this._camTween.startPos, this._camTween.endPos, ease);
-      this.controls.target.lerpVectors(this._camTween.startTgt, this._camTween.endTgt, ease);
-      if (u >= 1.0) this._camTween = null;
+      const { t0, start, end, origin, center } = this._camTween;
+      const u = Math.min(1, (performance.now() - t0) / 540);
+      const ease = u * u * (3 - 2 * u);
+      const interpolate = field => THREE.MathUtils.lerp(start[field], end[field], ease);
+      this.controls.target.lerpVectors(origin, center, ease);
+      this.camera.position.setFromSphericalCoords(interpolate('radius'), interpolate('phi'), interpolate('theta')).add(this.controls.target);
+      if (u >= 1) this._camTween = null;
+      this.needsRender = true;
     }
-
-    if (odeSnapshot) {
-      // Closed-loop 4-chamber volumetric deformation around each chamber's local centroid: s = (V / V_ref)^(1/3)
-      const vRatio = Math.max(0.84, Math.min(1.08, Math.cbrt((odeSnapshot.vLv || 110) / 115.0)));
-      const rvRatio = odeSnapshot.vRv
-        ? Math.max(0.84, Math.min(1.08, Math.cbrt(odeSnapshot.vRv / 115.0)))
-        : (1.0 + (vRatio - 1.0) * 0.85);
-      const phi = odeSnapshot.cyclePhi || 0;
-      const af = odeSnapshot.afBurden || 0;
-      const tSim = odeSnapshot.simTime || 0;
-      const fibQuiver = af > 0.2 ? af * 0.012 * Math.sin(tSim * 44.0) : 0.0;
-      const laRatio = odeSnapshot.vLa
-        ? Math.max(0.82, Math.min(1.16, Math.cbrt(odeSnapshot.vLa / 45.0) + fibQuiver))
-        : (phi > 0.86 ? 1.0 - 0.08 * Math.sin(((phi - 0.86) / 0.14) * Math.PI) : 1.0 + 0.03 * Math.sin(phi * Math.PI));
-      const raRatio = odeSnapshot.vRa
-        ? Math.max(0.82, Math.min(1.16, Math.cbrt(odeSnapshot.vRa / 45.0) - fibQuiver))
-        : laRatio;
-
-      const applyCentroidScale = (mesh, s) => {
-        const c = mesh.userData.localCentroid;
-        const orig = mesh.userData.origPos;
-        if (!c || !orig) return;
-        mesh.scale.setScalar(s);
-        mesh.position.set(
-          orig.x + c.x * (1.0 - s),
-          orig.y + c.y * (1.0 - s),
-          orig.z + c.z * (1.0 - s)
-        );
-      };
-
-      for (const m of this.dynamicCardiac.lv) {
-        applyCentroidScale(m, vRatio);
-        // Phase-locked transmural repolarization highlight during inverted T-wave window (phi in [0.16, 0.40])
-        if (m !== this.hoveredMesh) {
-          const inRepol = odeSnapshot.tWaveInverted && phi >= 0.16 && phi <= 0.40;
-          if (inRepol) {
-            const pulse = Math.sin(((phi - 0.16) / 0.24) * Math.PI);
-            m.material.emissive.setHex(0x8c2414);
-            m.material.emissiveIntensity = Math.max(m.userData.baseEmissiveIntensity || 0, 0.42 * pulse);
-          } else {
-            m.material.emissive.setHex(m.userData.baseEmissiveHex ?? 0x000000);
-            m.material.emissiveIntensity = m.userData.baseEmissiveIntensity ?? 0.0;
-          }
-        }
+    if (this.phaseTint && snapshot && this.family === 'hra') {
+      for (const mesh of this.phaseMeshes) {
+        const isHeart = mesh.userData.organKey === 'heart';
+        const phase = isHeart ? Math.max(0, Math.sin(2 * Math.PI * snapshot.cyclePhi)) : Math.min(1, Math.max(0, snapshot.vAlv / 600));
+        mesh.material.emissive.setHex(isHeart ? 0xff4724 : 0x86e8de);
+        mesh.material.emissiveIntensity = (phase || 0) * (isHeart ? 0.28 : 0.16);
       }
-      for (const m of this.dynamicCardiac.rv) applyCentroidScale(m, rvRatio);
-      for (const m of this.dynamicCardiac.la) {
-        applyCentroidScale(m, laRatio);
-        if (m !== this.hoveredMesh) {
-          if (af > 0.25) {
-            const shimmer = 0.25 + 0.25 * Math.sin(tSim * 40.0);
-            m.material.emissive.setHex(0x8a3ab9);
-            m.material.emissiveIntensity = Math.max(m.userData.baseEmissiveIntensity || 0, af * shimmer);
-          } else {
-            m.material.emissive.setHex(m.userData.baseEmissiveHex ?? 0x000000);
-            m.material.emissiveIntensity = m.userData.baseEmissiveIntensity ?? 0.0;
-          }
-        }
-      }
-      for (const m of this.dynamicCardiac.ra) {
-        applyCentroidScale(m, raRatio);
-        if (m !== this.hoveredMesh) {
-          if (af > 0.25) {
-            const shimmer = 0.25 + 0.25 * Math.cos(tSim * 43.0);
-            m.material.emissive.setHex(0x8a3ab9);
-            m.material.emissiveIntensity = Math.max(m.userData.baseEmissiveIntensity || 0, af * shimmer);
-          } else {
-            m.material.emissive.setHex(m.userData.baseEmissiveHex ?? 0x000000);
-            m.material.emissiveIntensity = m.userData.baseEmissiveIntensity ?? 0.0;
-          }
-        }
-      }
-
-      // Pulmonary tidal expansion (0..600 mL -> subtle realistic 3.5% ribcage/parenchymal excursion)
-      const lungScale = 1.0 + Math.min(0.045, Math.max(0.0, (odeSnapshot.vAlv || 0) / 14000.0));
-      for (const m of this.dynamicLungs) applyCentroidScale(m, lungScale);
-      const respMuscScale = 1.0 + Math.min(0.022, Math.max(0.0, (odeSnapshot.vAlv || 0) / 28000.0));
-      for (const m of this.dynamicRespMuscles) applyCentroidScale(m, respMuscScale);
+      this.needsRender = true;
     }
-
     this.controls.update();
+    if (!this.needsRender) return;
+    this.needsRender = false;
     this.renderer.render(this.scene, this.camera);
+    this.onView(this.camera, this.controls.target);
   }
 }

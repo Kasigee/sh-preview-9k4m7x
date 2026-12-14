@@ -1,0 +1,110 @@
+The Human Project | Anatomy model credits
+
+Organ view
+Human Reference Atlas, HuBMAP Consortium
+CC BY 4.0   https://creativecommons.org/licenses/by/4.0/
+The viewer adds colour, labels, visibility controls and camera views.
+No source GLBs have been altered. Separate renal pelvis copies are suppressed.
+
+heart v1.3 | Kristen Browne
+https://cdn.humanatlas.io/digital-objects/ref-organ/heart-male/v1.3/assets/3d-vh-m-heart.glb
+
+blood vasculature v1.3 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/blood-vasculature-male/v1.3/assets/3d-vh-m-blood-vasculature.glb
+
+lung v1.4 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/lung-male/v1.4/assets/3d-vh-m-lung.glb
+
+trachea v1.1 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/trachea-male/v1.1/assets/3d-vh-m-trachea.glb
+
+main bronchus v1.1 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/main-bronchus-male/v1.1/assets/3d-vh-m-main-bronchus.glb
+
+larynx v1.1 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/larynx-male/v1.1/assets/3d-vh-m-larynx.glb
+
+brain v1.4 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/brain-male/v1.4/assets/3d-allen-m-brain.glb
+
+spinal cord v1.1 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/spinal-cord-male/v1.1/assets/3d-vh-m-spinal-cord.glb
+
+Left kidney v1.3 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/kidney-male-left/v1.3/assets/3d-vh-m-kidney-l.glb
+
+Right kidney v1.3 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/kidney-male-right/v1.3/assets/3d-vh-m-kidney-r.glb
+
+Left renal pelvis v1.0 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/renal-pelvis-male-left/v1.0/assets/3d-vh-m-renal-pelvis-l.glb
+
+Right renal pelvis v1.0 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/renal-pelvis-male-right/v1.0/assets/3d-vh-m-renal-pelvis-r.glb
+
+Left ureter v1.2 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/ureter-male-left/v1.2/assets/3d-vh-m-ureter-l.glb
+
+Right ureter v1.2 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/ureter-male-right/v1.2/assets/3d-vh-m-ureter-r.glb
+
+urinary bladder v1.2 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/urinary-bladder-male/v1.2/assets/3d-vh-m-urinary-bladder.glb
+
+liver v1.2 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/liver-male/v1.2/assets/3d-vh-m-liver.glb
+
+small intestine v1.2 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/small-intestine-male/v1.2/assets/3d-vh-m-small-intestine.glb
+
+large intestine v1.3 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/large-intestine-male/v1.3/assets/3d-sbu-m-large-intestine.glb
+
+omentum v1.0 | Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/omentum-male/v1.0/assets/3d-vh-m-omentum.glb
+
+pancreas v1.3 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/pancreas-male/v1.3/assets/3d-vh-m-pancreas.glb
+
+adipose v1.0 | Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/adipose-male/v1.0/assets/3d-vh-m-adipose.glb
+
+spleen v1.3 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/spleen-male/v1.3/assets/3d-vh-m-spleen.glb
+
+thymus v1.3 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/thymus-male/v1.3/assets/3d-vh-m-thymus.glb
+
+lymph node v1.4 | Li Yao, Kristen Browne
+https://cdn.humanatlas.io/digital-objects/ref-organ/lymph-node-male/v1.4/assets/3d-nih-m-lymph-node.glb
+
+Left palatine tonsil v1.2 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/palatine-tonsil-male-left/v1.2/assets/3d-vh-m-palatine-tonsil-l.glb
+
+Right palatine tonsil v1.2 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/palatine-tonsil-male-right/v1.2/assets/3d-vh-m-palatine-tonsil-r.glb
+
+pelvis v1.3 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/pelvis-male/v1.3/assets/3d-vh-m-pelvis.glb
+
+intervertebral disk v1.0 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/intervertebral-disk-male/v1.0/assets/3d-vh-m-intervertebral-disk.glb
+
+Left knee v1.2 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/knee-male-left/v1.2/assets/3d-vh-m-knee-l.glb
+
+Right knee v1.2 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/knee-male-right/v1.2/assets/3d-vh-m-knee-r.glb
+
+prostate v1.2 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/prostate-male/v1.2/assets/3d-vh-m-prostate.glb
+
+skin v1.4 | Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/skin-male/v1.4/assets/3d-vh-m-skin.glb
+
+Muscle, skeleton and movement views
+BodyParts3D, © The Database Center for Life Science (DBCLS), licensed under CC Attribution-ShareAlike 2.1 Japan
+https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en
+https://github.com/Kevin-Mattheus-Moerman/BodyParts3D at f0eeb6e843380cfe6b83797cf8c3e1af74de5e61
+Rigidly centered to meters (uniform scale 1:1, zero non-rigid warp), split into individual FMA per-side/per-head muscle meshes, and adaptively edge-refined (~4 mm edges).
+The movement view adds educational, pose-dependent deformation.

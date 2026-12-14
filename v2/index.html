@@ -2,15 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <meta name="app-version" content="2.4.0">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow, noarchive" />
-  <script src="js/v2_static_api_shim.js"></script>
+  <script src="js/v2_static_api_shim.js?v=2.4.0"></script>
   <meta name="theme-color" content="#f6f7f5" />
-  <title>Genesis Foundation Labs — 3D Human Reference Atlas, Coupled Biophysics &amp; Health Twin</title>
+  <title>The Human Project · 3D atlas | Genesis</title>
   <link rel="icon" href="assets/brand/favicon.ico" sizes="any" />
   <link rel="icon" type="image/png" sizes="32x32" href="assets/brand/favicon-32.png" />
   <link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png" />
-  <link rel="stylesheet" href="css/atlas_v2.css" />
+  <link rel="stylesheet" href="css/atlas_v2.css?v=2.4.0" />
   <script type="importmap">
   {
     "imports": {
@@ -22,33 +23,35 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#atlas" id="brand-home" aria-label="Genesis Foundation Labs">
-      <img class="brand-icon" src="assets/brand/app-icon-64.png" width="28" height="28" alt="" />
-      <span class="brand-lockup">
-        <img class="brand-wordmark brand-wordmark-light" src="assets/brand/logo-wordmark-light.png" alt="Genesis" />
-        <img class="brand-wordmark brand-wordmark-dark" src="assets/brand/logo-wordmark-dark.png" alt="Genesis" />
-        <span class="brand-sub">FOUNDATION LABS</span>
-      </span>
+    <a class="brand" href="#atlas" id="brand-home" aria-label="The Human Project · Genesis">
+      <img class="brand-icon" src="assets/brand/app-icon-64.png" width="34" height="34" alt="" />
+      <span>The Human Project</span>
     </a>
-
-    <nav class="nav-tabs" role="tablist" aria-label="Primary workspaces">
-      <button type="button" class="nav-tab active" role="tab" aria-selected="true" data-view="atlas">3D Body &amp; Biophysics</button>
-      <button type="button" class="nav-tab" role="tab" aria-selected="false" data-view="twin">Personal Health Twin (.FIT + Labs)</button>
-      <button type="button" class="nav-tab" role="tab" aria-selected="false" data-view="pilot">Genomics &times; Rhythm Pilot &amp; Multi-Agent</button>
-      <button type="button" class="nav-tab" role="tab" aria-selected="false" data-view="graph">Knowledge Graph</button>
-      <button type="button" class="nav-tab" role="tab" aria-selected="false" data-view="sql">SQLite &amp; Provenance</button>
+    <nav class="nav-tabs" aria-label="Primary workspaces">
+      <button type="button" class="nav-tab active" aria-pressed="true" data-view="atlas">3D atlas</button>
+      <button type="button" class="nav-tab" aria-pressed="false" data-view="twin">Health twin</button>
+      <button type="button" class="nav-tab" aria-pressed="false" data-view="pilot">Rhythm pilot</button>
+      <button type="button" class="nav-tab" aria-pressed="false" data-view="graph">Graph</button>
+      <button type="button" class="nav-tab" aria-pressed="false" data-view="sql">Data</button>
     </nav>
-
     <div class="search-wrap">
-      <input id="global-search" class="search-input" type="search" placeholder="Search 3,501 UBERON organs, genes, drugs, diseases..." autocomplete="off" aria-label="Search anatomical structures, genes, diseases, and drugs" />
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.7"/><path d="m15 15 6 6"/></svg>
+      <input id="global-search" class="search-input" type="search" placeholder="Search the atlas" autocomplete="off" aria-label="Search structures, genes and diseases" aria-controls="search-dropdown" />
       <div id="search-dropdown" class="search-results" hidden></div>
     </div>
-
-    <a href="anatomy/" class="btn" style="text-decoration:none;white-space:nowrap" title="Free Interactive 3D Muscle &amp; Movement Library">Free 3D Muscles</a>
-    <a href="labs/" class="btn" style="text-decoration:none;white-space:nowrap" title="Genesis Blood Intelligence — Blood Test Analysis MVP">Blood Labs MVP</a>
-    <a href="../" class="btn" style="text-decoration:none;white-space:nowrap" title="Back to Genesis Hub">&larr; Hub</a>
-    <a href="../mobile/" class="btn btn-accent" style="text-decoration:none;white-space:nowrap" title="Open Genesis Participant Phone App (Desktop Bezel &amp; Mobile PWA)">Phone App</a>
-    <button type="button" id="theme-btn" class="btn" title="Toggle light/dark mode">Theme</button>
+    <button type="button" id="theme-btn" class="icon-btn" title="Toggle light or dark theme" aria-label="Toggle light or dark theme">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.8"/><path fill="currentColor" stroke="none" d="M12 3a9 9 0 0 0 0 18z"/></svg>
+    </button>
+    <details class="app-menu">
+      <summary class="icon-btn" aria-label="Genesis apps" title="Genesis apps"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></summary>
+      <nav aria-label="Genesis apps">
+        <a href="anatomy/" class="btn">Movement library</a>
+        <a href="labs/" class="btn">Blood results</a>
+        <a href="labs-mobile/" class="btn">Blood results · phone</a>
+        <a href="../" class="btn" style="text-decoration:none;white-space:nowrap" title="Back to Genesis Hub">&larr; Hub</a>
+    <a href="../mobile/" class="btn btn-accent">Participant app</a>
+      </nav>
+    </details>
   </header>
 
   <!-- =====================================================================
@@ -57,85 +60,129 @@
   <main id="view-atlas" class="workspace-view">
     <div class="atlas-grid">
       <!-- Left Dissection & Organ Systems Rail -->
-      <aside class="left-rail" aria-label="Anatomical systems and dissection controls">
+      <button type="button" id="sheet-backdrop" tabindex="-1" aria-label="Close panel" hidden></button>
+      <aside class="left-rail" id="controls-pane" aria-label="Systems and layers">
+        <div class="sheet-top">Systems and layers<button type="button" class="btn" data-close-sheet>Done</button></div>
         <div>
-          <div class="rail-section-title">10 Human Organ Systems</div>
+          <div class="rail-section-title">Body systems</div>
           <div id="system-rail-list" class="sys-list"></div>
         </div>
 
         <div>
-          <div class="rail-section-title">Anatomical Tissue Layers</div>
+          <div class="rail-section-title">Visible layers</div>
           <div class="layer-toggles">
-            <button type="button" class="layer-pill" data-layer="organs" aria-pressed="true"><span>Visceral Organs</span><span class="mono" id="cnt-layer-organs">570</span></button>
-            <button type="button" class="layer-pill" data-layer="vasculature" aria-pressed="true"><span>Vasculature</span><span class="mono" id="cnt-layer-vasc">106</span></button>
-            <button type="button" class="layer-pill" data-layer="skeleton" aria-pressed="true"><span>Full Skeleton</span><span class="mono" id="cnt-layer-skel">313</span></button>
-            <button type="button" class="layer-pill" data-layer="musculature" aria-pressed="false" id="pill-layer-muscles"><span>Musculature</span><span class="mono" id="cnt-layer-musc">177</span></button>
-            <button type="button" class="layer-pill" data-layer="skin" aria-pressed="true" style="grid-column: 1 / -1"><span>Translucent Skin Shell (1.82m VHM)</span><span class="mono">ON</span></button>
+            <button type="button" class="layer-pill" data-layer="organs" aria-pressed="true">Organs</button>
+            <button type="button" class="layer-pill" data-layer="vasculature" aria-pressed="true">Vessels</button>
+            <button type="button" class="layer-pill" data-layer="skeleton" aria-pressed="true">Bones</button>
+            <button type="button" class="layer-pill" data-layer="musculature" aria-pressed="false" hidden>Muscles</button>
+            <button type="button" class="layer-pill" data-layer="skin" aria-pressed="true">Skin</button>
+            <button type="button" class="layer-pill" data-layer="adipose" aria-pressed="false">Fat</button>
+            <button type="button" class="layer-pill" data-layer="serosa" aria-pressed="false">Omentum</button>
           </div>
         </div>
 
         <div class="control-row">
-          <label for="explode-slider"><span>Exploded Dissection</span><span id="explode-val" class="mono">0%</span></label>
+          <label for="explode-slider"><span>Separate models</span><span id="explode-val" class="mono">0%</span></label>
           <input id="explode-slider" type="range" min="0" max="100" value="0" />
         </div>
 
         <div class="control-row">
-          <div class="rail-section-title" style="margin-bottom:2px">Surgical Cross-Section Plane</div>
+          <div class="rail-section-title" style="margin-bottom:2px">Section plane</div>
           <div class="seg-row" id="clip-axis-group">
             <button type="button" class="seg-btn active" data-axis="off">Off</button>
             <button type="button" class="seg-btn" data-axis="x">Sagittal</button>
             <button type="button" class="seg-btn" data-axis="z">Coronal</button>
             <button type="button" class="seg-btn" data-axis="y">Axial</button>
           </div>
-          <label for="clip-slider" style="margin-top:4px"><span>Slice Depth</span><span id="clip-val" class="mono">0.00</span></label>
-          <input id="clip-slider" type="range" min="-100" max="100" value="0" />
+          <label for="clip-slider" style="margin-top:4px"><span>Slice position</span><span id="clip-val" class="mono">Off</span></label>
+          <input id="clip-slider" type="range" disabled min="-100" max="100" step="0.1" value="0" />
         </div>
 
         <div>
-          <div class="rail-section-title">12 Experimental 3D PDB Proteins</div>
+          <div class="rail-section-title">Protein structures</div>
           <div id="rail-pdb-chips" class="chip-wrap"></div>
         </div>
       </aside>
 
       <!-- Center 3D WebGL Stage + Coupled RK4 Biophysical Telemetry Deck -->
       <section class="center-stage" aria-label="3D Human Reference Atlas and Live Biophysical Telemetry">
+        <div class="stage-header">
+          <div class="sheet-nav">
+            <button type="button" class="btn" id="open-controls" aria-controls="controls-pane" aria-expanded="false">Layers</button>
+            <span id="mobile-selection">Whole body</span>
+            <button type="button" class="btn" id="open-inspector" aria-controls="inspector-pane" aria-expanded="false">Inspect</button>
+          </div>
+          <div class="reference-switch" role="group" aria-label="Anatomical model">
+            <button type="button" data-reference="hra" aria-pressed="true">Organs</button>
+            <button type="button" data-reference="muscle" aria-pressed="false">Muscles</button>
+            <button type="button" data-reference="bone" aria-pressed="false">Skeleton</button>
+          </div>
+          <div class="cam-presets" role="group" aria-label="Camera presets">
+            <button type="button" data-cam="whole_body" aria-pressed="true">Full body</button>
+            <button type="button" data-cam="head">Head</button>
+            <button type="button" data-cam="thorax">Chest</button>
+            <button type="button" data-cam="heart">Heart</button>
+            <button type="button" data-cam="abdomen">Abdomen</button>
+            <button type="button" data-cam="knees">Knees</button>
+            <button type="button" data-cam="skull" hidden>Head</button>
+            <button type="button" data-cam="ribs" hidden>Chest</button>
+            <button type="button" data-cam="hand" title="Subject’s right hand" hidden>Hand</button>
+            <button type="button" data-cam="hips" hidden>Hips</button>
+            <button type="button" data-cam="joints" hidden>Knees</button>
+          </div>
+          <button type="button" class="stage-tool" id="label-toggle" aria-pressed="true" title="Toggle labels on front and back views">Labels</button>
+        </div>
         <div class="viewport-wrap">
           <div id="hra-canvas-host"></div>
-
-          <div class="viewport-hud-top">
-            <div class="hud-card" id="load-status-badge">
-              <span class="mono" id="glb-progress-text">Loading 34 3D Reference Organs &amp; Musculoskeletal Atlas...</span>
-            </div>
-            <div class="cam-presets">
-              <button type="button" class="btn btn-sm" data-cam="whole_body">Whole Body</button>
-              <button type="button" class="btn btn-sm" data-cam="thorax">Thorax &amp; Ribs</button>
-              <button type="button" class="btn btn-sm" data-cam="heart">Heart Valves</button>
-              <button type="button" class="btn btn-sm" data-cam="head">Skull &amp; Brain</button>
-              <button type="button" class="btn btn-sm" data-cam="abdomen">Abdomen &amp; Renal</button>
-              <button type="button" class="btn btn-sm" data-cam="knees">Pelvis &amp; Knees</button>
-              <button type="button" class="btn btn-sm" id="toggle-deck-size-btn" title="Expand or compact live ECG &amp; Wiggers telemetry dock">Expand ECG</button>
-            </div>
+          <div id="landmarks"></div>
+          <div class="view-orientation">
+            <select id="camera-side" aria-label="View from the subject’s front, back, left or right">
+              <option value="front">Anterior</option>
+              <option value="back">Posterior</option>
+              <option value="left">Left side</option>
+              <option value="right">Right side</option>
+              <option value="oblique" disabled>Oblique</option>
+            </select>
           </div>
+          <div id="side-labels" aria-label="Subject’s sides"><span>R</span><span>L</span></div>
+          <div id="focus-scale" hidden title="Scale at the camera target. Perspective changes the apparent size of nearer and more distant structures."><span></span><i aria-hidden="true"></i></div>
+          <div id="load-status-badge" role="status"><span id="glb-progress-text">Loading anatomy…</span> <button type="button" id="model-retry" hidden>Reload atlas</button></div>
+          <div class="stage-tools" role="group" aria-label="Zoom and frame">
+            <button type="button" data-zoom="0.8" title="Zoom in" aria-label="Zoom in">+</button>
+            <button type="button" data-zoom="1.25" title="Zoom out" aria-label="Zoom out">−</button>
+            <button type="button" id="reset-camera" aria-label="Fit selection" title="Fit selection"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg></button>
+          </div>
+          <button type="button" class="stage-tool" id="reset-view" title="Restore all default layers and reset camera">Reset view</button>
+          <button type="button" class="stage-tool" id="isolate" aria-pressed="false" hidden>Isolate</button>
+          <button type="button" class="stage-warning" id="clear-diagram" hidden></button>
+          <div class="stage-warning" id="empty-layers" hidden>Choose a visible layer or reset the view.</div>
         </div>
 
         <div class="biophysics-deck" id="biophysics-deck">
+          <div class="deck-bar">
+            <button type="button" id="toggle-traces" aria-expanded="true" aria-controls="traces">Simulation</button>
+            <span class="mono" id="sim-mode-badge">Baseline</span>
+            <button type="button" id="pause-sim" aria-pressed="false">Pause</button>
+            <button type="button" id="toggle-deck-size-btn" aria-pressed="false">Expand</button>
+          </div>
+          <div id="traces">
           <div class="vitals-grid" aria-live="off">
-            <div class="vital-box"><div class="vital-lbl">Heart Rate</div><div class="vital-val" id="v-hr">68 bpm</div></div>
-            <div class="vital-box"><div class="vital-lbl">Arterial BP</div><div class="vital-val" id="v-bp">119/76</div></div>
+            <div class="vital-box"><div class="vital-lbl">Heart rate</div><div class="vital-val" id="v-hr">68 bpm</div></div>
+            <div class="vital-box"><div class="vital-lbl">BP · mmHg</div><div class="vital-val" id="v-bp">119/76</div></div>
             <div class="vital-box"><div class="vital-lbl">SV · EF · CO</div><div class="vital-val" id="v-co">74mL · 60%</div></div>
             <div class="vital-box"><div class="vital-lbl">SpO₂ · CaO₂</div><div class="vital-val" id="v-spo2">98.1%</div></div>
-            <div class="vital-box"><div class="vital-lbl">Renal GFR</div><div class="vital-val" id="v-gfr">106 mL/m</div></div>
-            <div class="vital-box"><div class="vital-lbl">Plasma Glu</div><div class="vital-val" id="v-glu">86 mg/dL</div></div>
+            <div class="vital-box"><div class="vital-lbl">GFR</div><div class="vital-val" id="v-gfr">106 mL/m</div></div>
+            <div class="vital-box"><div class="vital-lbl">Glucose</div><div class="vital-val" id="v-glu">86 mg/dL</div></div>
           </div>
 
           <div class="ecg-panel">
             <div class="canvas-caption ecg-caption">
               <span><strong>Lead-II ECG</strong> <span id="ecg-rhythm-badge" class="mono">Sinus</span></span>
               <select id="ecg-twave-select" class="ecg-mode-select" aria-label="ECG T-Wave Morphology">
-                <option value="inverted_ischemic" selected>T&darr; Inverted (-0.45mV)</option>
+                <option value="inverted_ischemic">T&darr; Inverted (-0.45mV)</option>
                 <option value="inverted_strain">T&darr; LV Strain (-0.58mV)</option>
                 <option value="biphasic_wellens">T&plusmn; Biphasic Wellens</option>
-                <option value="upright">T&uarr; Normal Upright</option>
+                <option value="upright" selected>T&uarr; Normal Upright</option>
                 <option value="auto">Auto (ODE Coupled)</option>
               </select>
             </div>
@@ -144,43 +191,64 @@
 
           <div class="trace-panel">
             <div class="canvas-caption">
-              <span><strong>Wiggers ODE</strong> — P<sub>LV</sub>, P<sub>Ao</sub> &amp; P<sub>LA</sub></span>
-              <span class="mono" id="sim-mode-badge">Baseline</span>
+              <span><strong>Pressure</strong> · mmHg</span>
+              <span class="trace-key"><span>LV</span> <span>Ao</span> <span>LA</span></span>
             </div>
             <canvas id="wiggers-canvas"></canvas>
           </div>
 
           <div class="pv-panel">
             <div class="canvas-caption">
-              <span><strong id="pv-panel-title">Live LV P–V Loop</strong> <button type="button" id="pv-mode-toggle" class="btn btn-sm" style="padding:1px 6px;font-size:10px;margin-left:4px" title="Switch between Left Ventricle P-V Loop and Two-Component Left Atrial Figure-8 P-V Loop">LA Fig-8</button></span>
+              <span><strong id="pv-panel-title">LV P–V</strong> <button type="button" id="pv-mode-toggle" class="btn btn-sm" style="padding:1px 6px;font-size:10px;margin-left:4px" title="Switch between Left Ventricle P-V Loop and Two-Component Left Atrial Figure-8 P-V Loop">LA Fig-8</button></span>
               <span class="mono" id="pv-edv-esv">mmHg vs mL</span>
             </div>
             <canvas id="pv-loop-canvas"></canvas>
+          </div>
           </div>
         </div>
       </section>
 
       <!-- Right Multi-Scale Biological & Pharmacological Inspector -->
       <aside class="right-inspector" id="inspector-pane" aria-label="Selected structure multi-scale inspector">
+        <div class="sheet-top">Inspector<button type="button" class="btn" data-close-sheet>Done</button></div>
         <div class="ins-header">
-          <div class="ins-eyebrow" id="ins-ont-id">UBERON:0000948 · SYS:CARDIOVASCULAR</div>
-          <h2 class="ins-title" id="ins-title">Heart</h2>
-          <p class="ins-sub" id="ins-subtitle">Click any 3D sub-mesh (cardiac valves, chambers, papillary muscles, lung lobes, Allen brain regions, kidneys, vessels) to inspect its cellular &amp; molecular cascade.</p>
+          <div class="ins-eyebrow" id="ins-ont-id">Anatomical reference</div>
+          <h2 class="ins-title" id="ins-title">Whole body</h2>
+          <p class="ins-sub" id="ins-subtitle"></p>
+          <p class="ins-note" id="ins-note" hidden></p>
+          <a class="movement-link" href="anatomy/" id="movement-link" hidden>Explore joint movement ↗</a>
+          <details class="source-details">
+            <summary>Model and accuracy</summary>
+            <p id="source-info"></p>
+            <p class="source-name" id="source-name"></p>
+            <p>The organ view uses Human Reference Atlas models. Muscles and skeleton use a separate, unwarped BodyParts3D reference. Simulated readings never change the shape.</p>
+            <p>BodyParts3D © The Database Center for Life Science, CC BY-SA 2.1 Japan. The Human Reference Atlas organ models are licensed under CC BY 4.0.</p>
+            <a href="assets/brand/model-credits.txt" target="_blank" rel="noopener">Model credits</a> ·
+            <a href="assets/brand/illustrations.txt" target="_blank" rel="noopener">Illustration credits</a>
+          </details>
+        </div>
+        <div class="ins-structures">
+          <h3><span id="parts-title">Explore structures</span><span id="ins-mesh-count" class="mono"></span></h3>
+          <div class="part-tools">
+            <button type="button" class="btn btn-sm" id="parts-parent" hidden></button>
+            <input type="search" id="parts-search" class="search-input" placeholder="Filter structures" aria-label="Filter structures in the inspector" />
+          </div>
+          <div id="ins-submeshes"></div>
         </div>
 
         <!-- Disease & ChEMBL Pharmacology Simulator Card -->
         <div class="card-block">
           <h3>
-            <span>Pathophysiology &amp; ChEMBL Drug Rescue</span>
-            <button type="button" id="reset-sim-btn" class="btn btn-sm">Reset Healthy</button>
+            <span>Simulation</span>
+            <button type="button" id="reset-sim-btn" class="btn btn-sm">Reset</button>
           </h3>
           <div class="control-row">
-            <label for="inspector-twave-select"><span>Lead-II ECG Ventricular Repolarization (T-Wave)</span></label>
+            <label for="inspector-twave-select"><span>Lead II · T wave</span></label>
             <select id="inspector-twave-select" class="search-input">
-              <option value="inverted_ischemic" selected>Inverted T-Wave — Symmetric Ischemic / Wellens B (-0.45 mV)</option>
+              <option value="inverted_ischemic">Inverted T-Wave — Symmetric Ischemic / Wellens B (-0.45 mV)</option>
               <option value="inverted_strain">Inverted T-Wave — Deep LV Strain / Apical HCM (-0.58 mV)</option>
               <option value="biphasic_wellens">Biphasic T-Wave (+/-) — Wellens Type A (+0.19 / -0.38 mV)</option>
-              <option value="upright">Normal Upright T-Wave — Physiological (+0.34 mV)</option>
+              <option value="upright" selected>Normal Upright T-Wave — Physiological (+0.34 mV)</option>
               <option value="auto">Auto — Coupled to MONDO Disease &amp; ChEMBL Drug Rescue</option>
             </select>
             <div id="twave-mech-note" style="font-size:11.3px;color:var(--ink-2);line-height:1.38">
@@ -188,12 +256,12 @@
             </div>
           </div>
           <div class="control-row" style="margin-top:4px">
-            <label for="disease-select"><span>Perturb Organ with Mined MONDO Disease</span></label>
+            <label for="disease-select"><span>Disease model</span></label>
             <select id="disease-select" class="search-input"></select>
           </div>
           <p id="disease-desc" style="font-size:11.8px;color:var(--ink-2)"></p>
           <div class="control-row" id="drug-control-box" hidden>
-            <label for="drug-select"><span>Administer Target-Matched ChEMBL Drug</span></label>
+            <label for="drug-select"><span>Simulated drug response</span></label>
             <select id="drug-select" class="search-input"></select>
             <label for="drug-dose-slider" style="margin-top:4px">
               <span>Receptor Occupancy (&theta;)</span>
@@ -204,23 +272,20 @@
           </div>
         </div>
 
-        <div class="card-block">
-          <h3><span>3D Anatomical Sub-Meshes in Organ</span><span id="ins-mesh-count" class="mono">0</span></h3>
-          <div id="ins-submeshes" class="chip-wrap"></div>
-        </div>
-
-        <div class="card-block">
-          <h3><span>NIH ASCT+B Cell Types &amp; HGNC Biomarkers</span><span id="ins-cell-count" class="mono">0</span></h3>
+        <label class="tint-toggle"><input type="checkbox" id="phase-tint" /> Show simulated heart and breathing cycles with light</label>
+        <div class="card-block bio-detail">
+          <h3><span>Cell markers</span><span id="ins-cell-count" class="mono">0</span></h3>
+          <p id="cell-scope" class="ins-sub"></p>
           <div id="ins-cells" style="display:flex;flex-direction:column;gap:6px"></div>
         </div>
 
         <div class="card-block">
-          <h3><span>Open Targets Genes &amp; 3D PDB Structures</span><span id="ins-gene-count" class="mono">0</span></h3>
+          <h3><span>Genes in this system</span><span id="ins-gene-count" class="mono">0</span></h3>
           <div id="ins-genes" style="display:flex;flex-direction:column;gap:6px"></div>
         </div>
 
         <div class="card-block">
-          <h3><span>Enriched Reactome Pathways (FDR &lt; 0.05)</span><span id="ins-pw-count" class="mono">0</span></h3>
+          <h3><span>System pathways · FDR &lt; 0.05</span><span id="ins-pw-count" class="mono">0</span></h3>
           <div id="ins-pathways" style="display:flex;flex-direction:column;gap:5px"></div>
         </div>
       </aside>
@@ -234,12 +299,12 @@
     <div class="scroll-page">
       <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;margin-bottom:16px">
         <div>
-          <div class="ins-eyebrow">GARMIN .FIT BINARY PROTOCOL + CLINICAL LABS + PRECISION NUTRITION</div>
-          <h1 style="font-size:22px">Personal Health Twin v2 — Coupled to 3D Human Atlas &amp; Hemodynamic ODE</h1>
+          <div class="ins-eyebrow">Activity · Blood tests · Nutrition</div>
+          <h1>Health twin</h1>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <select id="twin-preset-select" class="search-input" style="width:auto"></select>
-          <button type="button" id="project-twin-to-3d-btn" class="btn btn-accent">Project My Twin into 3D Body &amp; ODE Simulator &rarr;</button>
+          <button type="button" id="project-twin-to-3d-btn" class="btn btn-accent">View simulation in 3D &rarr;</button>
         </div>
       </div>
 
@@ -247,7 +312,7 @@
         <!-- Left Ingestion Controls -->
         <div style="display:flex;flex-direction:column;gap:12px">
           <div class="card-block">
-            <h3><span>1. Garmin .FIT Binary, ECG &amp; API v2 Ingestion</span></h3>
+            <h3><span>1. Activity and ECG</span></h3>
             <p style="font-size:12px;color:var(--ink-2)">Upload any native binary <code>.fit</code> activity/HRV file from a Garmin watch or cycling computer (parsed via CRC-16 binary protocol), or log a wearable / 12-lead ECG repolarization pattern.</p>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               <label class="btn" style="cursor:pointer">
@@ -270,7 +335,7 @@
           </div>
 
           <div class="card-block">
-            <h3><span>2. Clinical Blood Panel CSV / JSON</span></h3>
+            <h3><span>2. Blood results</span></h3>
             <p style="font-size:12px;color:var(--ink-2)">Upload a clinical blood test <code>.csv</code>, <code>.tsv</code>, or <code>.json</code> (auto-converts SI mmol/L &harr; mg/dL across 18 organ-mapped biomarkers).</p>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               <label class="btn" style="cursor:pointer">
@@ -283,7 +348,7 @@
           </div>
 
           <div class="card-block">
-            <h3><span>3. Daily Diet &amp; Micronutrient Log CSV</span></h3>
+            <h3><span>3. Food and nutrient log</span></h3>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               <label class="btn" style="cursor:pointer">
                 Upload Meal Log <code>.csv</code>
@@ -294,7 +359,7 @@
           </div>
 
           <div class="card-block">
-            <h3><span>4. Biophysical ODE Parameterization Preview</span></h3>
+            <h3><span>4. Simulation settings</span></h3>
             <div id="twin-ode-preview" class="mono" style="font-size:11.5px;display:flex;flex-direction:column;gap:4px"></div>
           </div>
         </div>
@@ -303,20 +368,20 @@
         <div style="display:flex;flex-direction:column;gap:14px">
           <div class="card-block">
             <h3>
-              <span>10-Organ Readiness Matrix (Click any organ to inspect in 3D)</span>
+              <span>Readiness by system</span>
               <span id="twin-overall-badge" class="status-pill status-optimal" style="font-size:13px">Readiness: --/100</span>
             </h3>
             <div id="twin-organ-grid" class="organ-score-grid"></div>
           </div>
 
           <div class="card-block">
-            <h3><span>Cross-Modal Garmin &times; Blood &times; Diet Mechanistic Findings</span></h3>
+            <h3><span>Patterns across your data</span></h3>
             <div id="twin-insights-list" style="display:flex;flex-direction:column;gap:8px"></div>
           </div>
 
-          <div style="display:grid;grid-template-columns:1.25fr 1fr;gap:12px">
+          <div class="twin-results">
             <div class="card-block">
-              <h3><span>Evaluated Clinical Blood Biomarkers</span></h3>
+              <h3><span>Blood markers</span></h3>
               <div style="max-height:320px;overflow-y:auto">
                 <table class="data-table" id="twin-biomarker-table">
                   <thead><tr><th>Biomarker</th><th>Value</th><th>Optimal</th><th>Gene</th><th>Status</th></tr></thead>
@@ -325,7 +390,7 @@
               </div>
             </div>
             <div class="card-block">
-              <h3><span>Activity-Matched Precision Nutrition</span></h3>
+              <h3><span>Nutrition and activity</span></h3>
               <div id="twin-nutrition-bars" style="display:flex;flex-direction:column;gap:8px"></div>
             </div>
           </div>
@@ -341,8 +406,8 @@
     <div class="scroll-page">
       <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;margin-bottom:12px">
         <div>
-          <div class="ins-eyebrow">BASIC WEARABLE RHYTHMS + VCF/23ANDME GENOMICS + YU EPIGENETIC CLOCK + DS/DE/HC MULTI-AGENT</div>
-          <h1 style="font-size:21px">Genotype &times; Circadian Rhythm &times; Blood Pilot &amp; Dual-Engine ToS Firewall</h1>
+          <div class="ins-eyebrow">Research · Wearables and genomics</div>
+          <h1>Rhythm pilot</h1>
           <p id="pilot-preset-desc" style="font-size:12px;color:var(--ink-2);margin-top:3px"></p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -355,7 +420,7 @@
             <input id="pilot-commercial-check" type="checkbox" />
             <span>Test Commercial Firewall</span>
           </label>
-          <button type="button" id="project-pilot-to-3d-btn" class="btn btn-accent">Project Pilot Twin into 3D Body &amp; ODE &rarr;</button>
+          <button type="button" id="project-pilot-to-3d-btn" class="btn btn-accent">View simulation in 3D &rarr;</button>
         </div>
       </div>
 
@@ -367,7 +432,7 @@
         <div style="display:flex;flex-direction:column;gap:12px">
           <div class="card-block">
             <h3>
-              <span>1. Basic-Data Biological Rhythm Engine (No Genomics Needed)</span>
+              <span>1. Daily rhythms</span>
               <span id="pilot-rhythm-score" class="status-pill status-optimal">Rhythm: --/100</span>
             </h3>
             <p style="font-size:11.8px;color:var(--ink-2)">Captures 24h circadian + 12h ultradian Cosinor harmonics, nocturnal HR dipping, and Sleep Regularity Index purely from optical HR/HRV streams.</p>
@@ -391,8 +456,8 @@
           </div>
 
           <div class="card-block">
-            <h3><span>2. Personal Genome Parser (.VCF / 23andMe / AncestryDNA)</span></h3>
-            <p style="font-size:11.8px;color:var(--ink-2)">Upload a GRCh38 <code>.vcf</code> or consumer raw microarray <code>.txt</code> file (e.g., Dad's non-commercial pilot case study).</p>
+            <h3><span>2. Genetic data</span></h3>
+            <p style="font-size:11.8px;color:var(--ink-2)">Upload a GRCh38 <code>.vcf</code> or consumer raw microarray <code>.txt</code> file.</p>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               <label class="btn btn-accent" style="cursor:pointer">
                 Upload <code>.vcf</code> / <code>23andMe .txt</code>
@@ -405,12 +470,12 @@
           </div>
 
           <div class="card-block">
-            <h3><span>3. Yu Project CpG Epigenetic Clock Bridge</span></h3>
+            <h3><span>3. Yu epigenetic clock</span></h3>
             <div id="pilot-yu-epigenetics"></div>
           </div>
 
           <div class="card-block">
-            <h3><span>4. Coupled 0D Biophysics ODE Modifiers (Rhythm &times; Labs &times; DNA)</span></h3>
+            <h3><span>4. Simulation settings</span></h3>
             <div id="pilot-ode-mods" class="mono" style="font-size:11.3px;display:flex;flex-direction:column;gap:3px"></div>
           </div>
         </div>
@@ -419,10 +484,10 @@
         <div style="display:flex;flex-direction:column;gap:14px">
           <div class="card-block">
             <h3>
-              <span>Genetics vs. Modifiable Lifestyle Attribution Decomposition</span>
+              <span>Modelled contributions</span>
               <span id="pilot-lifestyle-headline" class="status-pill status-optimal"></span>
             </h3>
-            <div id="pilot-attribution-list" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:8px"></div>
+            <div id="pilot-attribution-list"></div>
           </div>
 
           <div class="card-block">
@@ -446,7 +511,7 @@
           </div>
 
           <div class="card-block">
-            <h3><span>Evaluated GRCh38 Panel, Open Constraints &amp; AlphaGenome Atlas Links</span></h3>
+            <h3><span>GRCh38 panel and AlphaGenome links</span></h3>
             <div style="overflow-x:auto">
               <table class="data-table" id="pilot-variants-table">
                 <thead>
@@ -471,16 +536,21 @@
        VIEW 3: MULTI-SCALE INTERACTIVE KNOWLEDGE GRAPH
        ===================================================================== -->
   <section id="view-graph" class="workspace-view" hidden>
-    <div style="display:grid;grid-template-rows:auto 1fr;height:100%">
-      <div style="padding:10px 18px;border-bottom:1px solid var(--rule);display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-        <strong>Multi-Scale Ontology Graph</strong>
-        <select id="graph-sys-select" class="search-input" style="width:auto"></select>
-        <span style="font-size:12px;color:var(--ink-2)">Columns: UBERON 3D Structures &rarr; CL Cell Types &rarr; HGNC/UniProt Genes &rarr; MONDO Diseases &rarr; ChEMBL Drugs &amp; 3D PDBs (Click any node to jump)</span>
+    <div class="graph-header">
+      <div>
+        <div class="ins-eyebrow">Selected links by body system</div>
+        <h1>Knowledge graph</h1>
       </div>
-      <div style="position:relative;width:100%;height:100%;background:var(--paper)">
-        <canvas id="kg-canvas" style="width:100%;height:100%;display:block"></canvas>
+      <select id="graph-sys-select" aria-label="Body system" class="search-input"></select>
+    </div>
+    <div class="graph-controls" role="group" aria-label="Go to graph column"></div>
+    <div class="graph-scroll" tabindex="0" role="region" aria-label="Scroll to explore connections">
+      <div id="kg-map">
+        <svg id="kg-links" aria-hidden="true"></svg>
+        <div id="kg-columns"></div>
       </div>
     </div>
+    <div id="kg-info" role="status"></div>
   </section>
 
   <!-- =====================================================================
@@ -489,17 +559,17 @@
   <section id="view-sql" class="workspace-view" hidden>
     <div class="scroll-page" style="display:flex;flex-direction:column;gap:16px">
       <div>
-        <div class="ins-eyebrow">READ-ONLY SQLITE 3 + FTS5 ENGINE · 4.71 MB LIVE DATABASE</div>
-        <h1 style="font-size:21px">Multi-Scale Human Physiology SQL Workbench &amp; Provenance</h1>
+        <div class="ins-eyebrow">Read-only database · SQLite and FTS5</div>
+        <h1>Data and sources</h1>
       </div>
 
       <div class="card-block">
-        <h3><span>Preset Analytical Queries</span></h3>
+        <h3><span>Explore the database</span></h3>
         <div id="sql-preset-chips" class="chip-wrap"></div>
         <textarea id="sql-editor" rows="5" class="search-input mono" style="width:100%;margin-top:6px"></textarea>
         <div style="display:flex;justify-content:space-between;align-items:center">
           <span id="sql-status" class="mono" style="font-size:12px;color:var(--ink-2)">Ready</span>
-          <button type="button" id="run-sql-btn" class="btn btn-accent">Execute SQL Query</button>
+          <button type="button" id="run-sql-btn" class="btn btn-accent">Run query</button>
         </div>
         <div style="max-height:340px;overflow:auto;border:1px solid var(--rule);border-radius:4px;background:var(--paper)">
           <table class="data-table" id="sql-result-table"><thead></thead><tbody></tbody></table>
@@ -507,11 +577,11 @@
       </div>
 
       <div class="card-block">
-        <h3><span>Live Data Mining Provenance &amp; Scientific Attributions</span></h3>
-        <table class="data-table" id="provenance-table">
+        <h3><span>Sources and licences</span></h3>
+        <div class="table-window" tabindex="0" role="region" aria-label="Sources and licences"><table class="data-table" id="provenance-table">
           <thead><tr><th>Source ID</th><th>Database / Ontology</th><th>Release</th><th>Records Mined</th><th>License</th></tr></thead>
           <tbody></tbody>
-        </table>
+        </table></div>
       </div>
     </div>
   </section>
@@ -547,6 +617,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/main.js?v=2.4.0"></script>
 </body>
 </html>

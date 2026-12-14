@@ -235,7 +235,7 @@ export async function parseAppleHealthStream(byteStream) {
 // ─── Garmin .FIT activities ──────────────────────────────────────────────────
 
 async function parseFitBuffer(buf) {
-  const { parseFitArrayBuffer } = await import("../../js/fit_parser_client.js");
+  const { parseFitArrayBuffer } = await import("../../js/fit_parser_client.js?v=2.4.0");
   const fit = parseFitArrayBuffer(buf);
   const ts = fit.records.find((r) => r.unix_ts)?.unix_ts;
   if (!ts) throw new Error("No timestamps in that .FIT file.");

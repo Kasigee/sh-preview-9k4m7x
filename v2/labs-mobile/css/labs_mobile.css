@@ -411,31 +411,12 @@ summary::-webkit-details-marker { display: none; }
 .tab-badge[data-pinned="true"] { background: var(--btn-fill); color: var(--btn-ink); }
 
 /* 6. Summary & Sections */
-.persona-scroll-wrap,
 .delta-strip-wrap { position: relative; }
-.persona-scroll {
-  display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px;
-  scrollbar-width: none; -webkit-overflow-scrolling: touch;
-}
-.persona-scroll::-webkit-scrollbar,
 .delta-strip::-webkit-scrollbar { display: none; }
-.persona-scroll.has-overflow-right,
 .delta-strip.has-overflow-right {
   -webkit-mask-image: linear-gradient(to right, var(--ink) calc(100% - 28px), transparent 100%);
   mask-image: linear-gradient(to right, var(--ink) calc(100% - 28px), transparent 100%);
 }
-.chip {
-  display: inline-flex; align-items: center; min-height: 44px; min-width: 44px;
-  padding: 5px 0; flex: none; border: 0; background: none;
-}
-.chip-face {
-  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 13px;
-  border: 1px solid var(--rule-strong); border-radius: 999px; background: transparent;
-  color: var(--ink-2); font-size: 12.5px; font-weight: 500; white-space: nowrap;
-}
-.chip[aria-pressed="true"] .chip-face { background: var(--ink); border-color: var(--ink); color: var(--page); }
-.chip-own .chip-face { border-style: dashed; }
-.chip-own[data-loaded="true"] .chip-face { border-style: solid; }
 .chip-lock-icon { width: 11px; height: 11px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; }
 
 .snapshot-bar {
@@ -1132,6 +1113,68 @@ a.tag:hover, a.source-badge:hover { border-color: var(--link); color: var(--link
 #unlock-form .status-line { margin-top: 8px; min-height: 18px; }
 .modal-foot { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--rule); }
 
+/* Phone summary and simulator. Size against the bezel, even on desktop. */
+@media screen {
+  .phone { container: handset / inline-size; }
+  .notes-brand { margin-bottom: 32px; }
+  .notes-brand .brand-logo { max-width: 186px; }
+  .notes-kicker { font: 600 11px/1.4 var(--ob-sans); color: var(--link); letter-spacing: .14em; }
+  .phone-preview-title { margin-top: 12px; font: 400 42px/1.05 var(--ob-display); letter-spacing: -.025em; text-wrap: balance; max-width: 12ch; }
+  .notes-copy { font: 400 15px/1.55 var(--ob-sans); color: var(--ink-2); }
+  .notes-share { margin-top: 26px; border-radius: 16px; padding: 18px; gap: 12px; border-color: var(--rule); }
+  .notes-share-label { font-size: 13px; color: var(--ink); }
+  .notes .btn, .notes .btn-sm { border-radius: 10px; min-height: 40px; }
+  .notes-fine { line-height: 1.6; }
+  .app-head { background: var(--surface); padding-block: calc(8px + env(safe-area-inset-top, 0px)) 8px; }
+  .app-sub { font: 400 11.5px/1.3 var(--ob-sans); }
+  .app-head h1 { font: 600 16px/1.25 var(--ob-sans); }
+  .app-head .icon { width: 18px; height: 18px; }
+  .app-head .pill-face { font-family: var(--ob-sans); border-radius: 10px; }
+  .screen { padding-top: 18px; }
+  .phone .cg-greeting > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; justify-content: space-between; width: 100%; }
+  .phone .cg-greeting-name { order: -1; font-size: 26px; margin-top: 0; letter-spacing: -.025em; overflow-wrap: anywhere; }
+  .phone .cg-greeting-date { color: var(--ink-3); font-size: 11.5px; }
+  .phone .profile-picker { margin-bottom: 12px; }
+  .phone .profile-picker summary, .phone .profile-list .chip { min-height: 44px; }
+  .phone .snapshot-bar { margin-bottom: 14px; }
+  .phone .cg-hero-card { padding: 20px 18px; gap: 9px 10px; }
+  .phone .cg-hero-cta { width: 100%; }
+  .phone .cg-hero-pills { justify-content: space-between; }
+  .phone .cg-kpi-grid { margin-top: 10px; gap: 10px; }
+  .phone .cg-kpi-tile { border-radius: 15px; }
+  .phone .clinical-notice, .phone .context-bar {
+    border: 0; border-radius: 0; border-bottom: 1px solid var(--rule); margin-top: 0; background: transparent;
+  }
+  .phone .clinical-notice > summary, .phone .context-bar > summary { padding-inline: 0; min-height: 46px; }
+  .phone .context-wrap { margin: 0; }
+  .phone .sec-head h3 { font: 400 22px/1.2 var(--ob-display); letter-spacing: -.015em; }
+  .phone .sec-meta { font: 500 12px/1.3 var(--ob-sans); }
+  .review-card { padding: 16px; border-radius: 16px; }
+  .review-val { font-weight: 400; }
+  .review-name { overflow-wrap: anywhere; }
+  .tabbar { gap: 2px; padding-inline: 6px; }
+  .tabbar button { font: 500 10.5px/1.2 var(--ob-sans); gap: 5px; border-radius: 12px; }
+  .tabbar button[aria-selected="true"] { background: var(--accent-soft); }
+  .tabbar button[data-pane="add"] svg { border-radius: 6px; background: var(--btn-fill); stroke: var(--btn-ink); }
+}
+@container handset (max-width: 384px) {
+  .head-actions { gap: 0; }
+  .app-head { padding-inline: 12px 6px; }
+  .app-head .icon-btn, .app-head .pill-btn { min-width: 40px; width: 40px; }
+  .app-head:has(#mob-lock-btn:not([hidden])) .app-icon { display: none; }
+}
+@container handset (max-width: 353px) {
+  .app-head .app-icon { display: none; }
+  .app-head h1 { font-size: 14px; }
+  .app-sub { font-size: 10.5px; }
+  .screen { padding-inline: 12px; }
+  .phone .cg-hero-card { padding: 16px 14px; }
+  .phone .cg-hero-pills { gap: 0 5px; }
+  .tabbar button { font-size: 9.5px; }
+  .phone .profile-picker summary { gap: 8px; }
+  .phone .cg-greeting-name { font-size: 23px; }
+}
+
 /* 11. Phone Fullscreen / Standalone PWA Mode */
 @media (max-width: 860px), (display-mode: standalone) {
   body { background: var(--page); }
@@ -1188,3 +1231,6 @@ a.tag:hover, a.source-badge:hover { border-color: var(--link); color: var(--link
   .brief-q-pin { padding: 0 3pt; font-size: 7.3pt; }
   .brief-disclaimer { font-size: 7.3pt; line-height: 1.26; padding-top: 4pt; }
 }
+
+#mob-critical:not([hidden]) { margin-bottom:12px; border-radius:15px; }
+.filter-row:has(#mob-status-clear:not([hidden])) { flex-wrap:wrap; }

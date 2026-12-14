@@ -922,9 +922,10 @@ export const MUSCLE_DETAILS = {
 };
 
 /**
- * Verified Per-Muscle 3D Origin (O) & Insertion (I) Bony-Surface Coordinates (v2.3)
- * Every [x, y, z] sits directly on the BodyParts3D skeletal mesh surface (rest meters)
- * and tracks its attached skeletal segment rigidly throughout every movement.
+ * Representative attachment locations, in unwarped reference metres.
+ * Broad or multi-digit insertions can be represented by one example site.
+ * A null position means the structure has no defensible bone-surface pin.
+ * See v2/ANATOMY_CHECKS.md. These are teaching landmarks, not measured footprints.
  */
 export const MUSCLE_ATTACHMENTS = {
   'abdominal-part-of-right-pectoralis-major': {
@@ -961,7 +962,7 @@ export const MUSCLE_ATTACHMENTS = {
   },
   'deep-head-of-right-flexor-pollicis-brevis': {
     origin: { pos: [-0.26698, -0.01428, 0.01498], seg: 'hand_r', bone: 'right-trapezoid', label: 'Trapezoid & Capitate' },
-    insertion: { pos: [-0.30001, -0.03844, 0.03764], seg: 'thumb_r', bone: 'right-first-metacarpal-bone', label: 'Thumb Prox. Phalanx' },
+    insertion: { pos: [-0.311353, -0.045113, 0.037694], seg: 'thumb_r', bone: 'right-thumb-proximal-phalanx', label: 'Thumb proximal phalanx · radial base', representative: true },
   },
   'descending-part-of-left-trapezius': {
     origin: { pos: [0.01652, 0.68778, -0.08297], seg: 'head_c1', bone: 'occipital-bone', label: 'Occiput & Nuchal Lig.' },
@@ -973,7 +974,7 @@ export const MUSCLE_ATTACHMENTS = {
   },
   'humeral-head-of-right-extensor-carpi-ulnaris': {
     origin: { pos: [-0.22650, 0.24291, -0.05935], seg: 'humerus_r', bone: 'right-humerus', label: 'Lateral Epicondyle' },
-    insertion: { pos: [-0.23558, -0.02510, 0.00803], seg: 'hand_r', bone: 'right-fifth-metacarpal-bone', label: 'Base of 5th Metacarpal' },
+    insertion: { pos: [-0.236727, -0.024753, 0.007773], seg: 'hand_r', bone: 'right-fifth-metacarpal-bone', label: '5th metacarpal · dorsal base', representative: true },
   },
   'humeral-head-of-right-flexor-carpi-ulnaris': {
     origin: { pos: [-0.18127, 0.23637, -0.04939], seg: 'humerus_r', bone: 'right-humerus', label: 'Medial Epicondyle' },
@@ -985,7 +986,7 @@ export const MUSCLE_ATTACHMENTS = {
   },
   'humeroulnar-head-of-right-flexor-digitorum-superficialis': {
     origin: { pos: [-0.18621, 0.23555, -0.04118], seg: 'humerus_r', bone: 'right-humerus', label: 'Medial Epicondyle & Ulna' },
-    insertion: { pos: [-0.27128, -0.11614, 0.04740], seg: 'hand_r', bone: 'right-middle-finger-proximal-phalanx', label: 'Middle Phalanges 2–5' },
+    insertion: { pos: [-0.278108, -0.131339, 0.054466], seg: 'hand_r', bone: 'right-middle-finger-middle-phalanx', label: 'Middle phalanges 2–5 · digit 3 shown', representative: true },
   },
   'lateral-head-of-left-triceps-brachii': {
     origin: { pos: [0.20205, 0.37071, -0.05358], seg: 'humerus_l', bone: 'left-humerus', label: 'Post. Humerus (Sup.)' },
@@ -1044,8 +1045,8 @@ export const MUSCLE_ATTACHMENTS = {
     insertion: { pos: [0.04014, 0.37622, -0.08494], seg: 'thorax', bone: 'left-ninth-rib', label: 'T1–T12 Transv. Proc. & Ribs' },
   },
   'left-multifidus': {
-    origin: { pos: [0.01938, 0.05573, -0.08742], seg: 'pelvis', bone: 'sacrum', label: 'Sacrum & Transv. Proc.' },
-    insertion: { pos: [0.01481, 0.43858, -0.08622], seg: 'thorax', bone: 'seventh-thoracic-vertebra-t7', label: 'Spinous Proc. (2–4 above)' },
+    origin: { pos: [0.01938, 0.05573, -0.08742], seg: 'pelvis', bone: 'sacrum', label: 'Posterior sacrum · lumbar example' },
+    insertion: { pos: [0.004109, 0.168072, -0.062677], seg: 'lumbar_l3', bone: 'third-lumbar-vertebra-l3', label: 'L3 spinous process · lumbar example', representative: true },
   },
   'left-obliquus-capitis-inferior': {
     origin: { pos: [0.00296, 0.63343, -0.05995], seg: 'cervical_c2', bone: 'axis-c2', label: 'Axis (C2) Spinous Process' },
@@ -1121,7 +1122,7 @@ export const MUSCLE_ATTACHMENTS = {
   },
   'left-transversus-abdominis': {
     origin: { pos: [0.10687, 0.10321, -0.00955], seg: 'pelvis', bone: 'left-hip-bone', label: 'Iliac Crest & TL Fascia' },
-    insertion: { pos: [0.12360, 0.26990, 0.00172], seg: 'thorax', bone: 'left-ninth-rib', label: 'Linea Alba & Costal Cart. 7–12' },
+    insertion: { pos: null, seg: 'thorax', bone: null, label: 'Linea alba via aponeurosis', representative: true },
   },
   'left-vastus-intermedius': {
     origin: { pos: [0.10977, -0.20019, -0.00933], seg: 'femur_l', bone: 'left-femur', label: 'Anterior Femoral Shaft' },
@@ -1173,15 +1174,15 @@ export const MUSCLE_ATTACHMENTS = {
   },
   'oblique-head-of-right-adductor-pollicis': {
     origin: { pos: [-0.26328, -0.02485, 0.01602], seg: 'hand_r', bone: 'right-second-metacarpal-bone', label: 'Capitate & Base of MC 2–3' },
-    insertion: { pos: [-0.29767, -0.04389, 0.03263], seg: 'thumb_r', bone: 'right-first-metacarpal-bone', label: 'Base of Thumb Prox. Phalanx' },
+    insertion: { pos: [-0.300975, -0.044977, 0.037456], seg: 'thumb_r', bone: 'right-thumb-proximal-phalanx', label: 'Thumb proximal phalanx · ulnar base', representative: true },
   },
   'radial-head-of-right-flexor-digitorum-superficialis': {
     origin: { pos: [-0.24442, 0.15472, -0.02466], seg: 'radius_r', bone: 'right-radius', label: 'Anterior Oblique Line (Radius)' },
-    insertion: { pos: [-0.24695, 0.00243, 0.01082], seg: 'hand_r', bone: 'right-lunate', label: 'Middle Phalanges 2–5' },
+    insertion: { pos: [-0.278108, -0.131339, 0.054466], seg: 'hand_r', bone: 'right-middle-finger-middle-phalanx', label: 'Middle phalanges 2–5 · digit 3 shown', representative: true },
   },
   'right-abductor-pollicis-brevis': {
     origin: { pos: [-0.26794, -0.00154, 0.01279], seg: 'hand_r', bone: 'right-scaphoid', label: 'Scaphoid & Trapezium' },
-    insertion: { pos: [-0.30128, -0.03583, 0.03697], seg: 'thumb_r', bone: 'right-first-metacarpal-bone', label: 'Thumb Prox. Phalanx' },
+    insertion: { pos: [-0.311353, -0.045113, 0.037694], seg: 'thumb_r', bone: 'right-thumb-proximal-phalanx', label: 'Thumb proximal phalanx · radial base', representative: true },
   },
   'right-abductor-pollicis-longus': {
     origin: { pos: [-0.24892, 0.10044, -0.02730], seg: 'radius_r', bone: 'right-radius', label: 'Post. Radius & Ulna' },
@@ -1212,7 +1213,7 @@ export const MUSCLE_ATTACHMENTS = {
     insertion: { pos: [-0.27078, 0.03186, -0.00312], seg: 'radius_r', bone: 'right-radius', label: 'Distal Lateral Radius' },
   },
   'right-calcaneal-tendon': {
-    origin: { pos: [-0.09006, -0.60483, -0.08892], seg: 'shank_r', bone: 'right-tibia', label: 'Gastroc-Soleus MTJ' },
+    origin: { pos: null, seg: 'shank_r', bone: null, label: 'Calf muscle–tendon junction', representative: true },
     insertion: { pos: [-0.07336, -0.78635, -0.09827], seg: 'foot_r', bone: 'right-calcaneus', label: 'Post. Calcaneal Tuberosity' },
   },
   'right-coracobrachialis': {
@@ -1221,27 +1222,27 @@ export const MUSCLE_ATTACHMENTS = {
   },
   'right-extensor-carpi-radialis-brevis': {
     origin: { pos: [-0.23488, 0.25932, -0.05831], seg: 'humerus_r', bone: 'right-humerus', label: 'Lateral Epicondyle' },
-    insertion: { pos: [-0.26520, -0.01759, 0.00105], seg: 'hand_r', bone: 'right-trapezoid', label: 'Dorsal 3rd Metacarpal' },
+    insertion: { pos: [-0.262065, -0.025954, -0.000610], seg: 'hand_r', bone: 'right-third-metacarpal-bone', label: '3rd metacarpal · dorsal base', representative: true },
   },
   'right-extensor-carpi-radialis-longus': {
     origin: { pos: [-0.23033, 0.27046, -0.05684], seg: 'humerus_r', bone: 'right-humerus', label: 'Lat. Supracondylar Ridge' },
-    insertion: { pos: [-0.27454, -0.01516, 0.00468], seg: 'hand_r', bone: 'right-trapezium', label: 'Dorsal 2nd Metacarpal' },
+    insertion: { pos: [-0.272538, -0.026115, 0.003676], seg: 'hand_r', bone: 'right-second-metacarpal-bone', label: '2nd metacarpal · dorsal base', representative: true },
   },
   'right-extensor-digitorum-longus': {
     origin: { pos: [-0.10835, -0.56364, -0.04952], seg: 'shank_r', bone: 'right-fibula', label: 'Lat. Tibia & Ant. Fibula' },
     insertion: { pos: [-0.12499, -0.81483, 0.08147], seg: 'foot_r', bone: 'right-fourth-toe-middle-phalanx', label: 'Dorsal Phalanges Toes 2–5' },
   },
   'right-extensor-hallucis-longus': {
-    origin: { pos: [-0.08830, -0.70160, -0.03797], seg: 'shank_r', bone: 'right-tibia', label: 'Mid. Anterior Fibula' },
-    insertion: { pos: [-0.07162, -0.79517, 0.05419], seg: 'foot_r', bone: 'right-first-metatarsal-bone', label: 'Distal Phalanx Hallux' },
+    origin: { pos: [-0.107851, -0.598754, -0.050691], seg: 'shank_r', bone: 'right-fibula', label: 'Anterior fibula · middle third', representative: true },
+    insertion: { pos: [-0.081383, -0.809556, 0.096253], seg: 'foot_r', bone: 'right-big-toe-distal-phalanx', label: 'Hallux distal phalanx · dorsal base', representative: true },
   },
   'right-extensor-pollicis-brevis': {
     origin: { pos: [-0.25349, 0.04827, -0.01478], seg: 'radius_r', bone: 'right-radius', label: 'Post. Distal Radius' },
-    insertion: { pos: [-0.30772, -0.04211, 0.02945], seg: 'thumb_r', bone: 'right-first-metacarpal-bone', label: 'Base of Thumb Prox. Phalanx' },
+    insertion: { pos: [-0.306549, -0.045613, 0.029591], seg: 'thumb_r', bone: 'right-thumb-proximal-phalanx', label: 'Thumb proximal phalanx · dorsal base', representative: true },
   },
   'right-extensor-pollicis-longus': {
     origin: { pos: [-0.22640, 0.10001, -0.02945], seg: 'ulna_r', bone: 'right-ulna', label: 'Mid-Posterior Ulna' },
-    insertion: { pos: [-0.31471, -0.06142, 0.04021], seg: 'thumb_r', bone: 'right-thumb-proximal-phalanx', label: 'Distal Phalanx of Thumb' },
+    insertion: { pos: [-0.316898, -0.068092, 0.044679], seg: 'thumb_r', bone: 'right-thumb-distal-phalanx', label: 'Thumb distal phalanx · dorsal base', representative: true },
   },
   'right-external-oblique': {
     origin: { pos: [-0.12373, 0.30579, 0.01272], seg: 'thorax', bone: 'right-eighth-rib', label: 'External Ribs 5–12' },
@@ -1249,27 +1250,27 @@ export const MUSCLE_ATTACHMENTS = {
   },
   'right-fibularis-brevis': {
     origin: { pos: [-0.11085, -0.64745, -0.06068], seg: 'shank_r', bone: 'right-fibula', label: 'Distal Lateral Fibula' },
-    insertion: { pos: [-0.09825, -0.78623, -0.05070], seg: 'foot_r', bone: 'right-calcaneus', label: 'Tuberosity 5th Metatarsal' },
+    insertion: { pos: [-0.117347, -0.806697, -0.020533], seg: 'foot_r', bone: 'right-fifth-metatarsal-bone', label: '5th metatarsal · tuberosity', representative: true },
   },
   'right-fibularis-longus': {
     origin: { pos: [-0.10826, -0.61589, -0.06404], seg: 'shank_r', bone: 'right-fibula', label: 'Proximal Lateral Fibula' },
-    insertion: { pos: [-0.09133, -0.79154, -0.03156], seg: 'foot_r', bone: 'right-cuboid', label: 'Plantar 1st MT & Med. Cun.' },
+    insertion: { pos: [-0.078399, -0.796652, 0.014281], seg: 'foot_r', bone: 'right-first-metatarsal-bone', label: '1st metatarsal · plantar base', representative: true },
   },
   'right-fibularis-tertius': {
-    origin: { pos: [-0.09396, -0.72616, -0.04018], seg: 'shank_r', bone: 'right-tibia', label: 'Distal Anterior Fibula' },
-    insertion: { pos: [-0.11166, -0.78968, -0.00559], seg: 'foot_r', bone: 'right-fourth-metatarsal-bone', label: 'Dorsal Base 5th Metatarsal' },
+    origin: { pos: [-0.105191, -0.697875, -0.052550], seg: 'shank_r', bone: 'right-fibula', label: 'Anterior fibula · distal third', representative: true },
+    insertion: { pos: [-0.112701, -0.791290, -0.009552], seg: 'foot_r', bone: 'right-fifth-metatarsal-bone', label: '5th metatarsal · dorsal base', representative: true },
   },
   'right-flexor-carpi-radialis': {
     origin: { pos: [-0.19278, 0.24095, -0.03790], seg: 'humerus_r', bone: 'right-humerus', label: 'Medial Epicondyle' },
-    insertion: { pos: [-0.26927, -0.01225, 0.01853], seg: 'hand_r', bone: 'right-trapezium', label: 'Base of 2nd Metacarpal' },
+    insertion: { pos: [-0.272293, -0.026407, 0.017605], seg: 'hand_r', bone: 'right-second-metacarpal-bone', label: '2nd metacarpal · palmar base', representative: true },
   },
   'right-flexor-digitorum-longus': {
-    origin: { pos: [-0.07795, -0.60423, -0.04509], seg: 'shank_r', bone: 'right-tibia', label: 'Post. Tibia (Distal)' },
-    insertion: { pos: [-0.11432, -0.81485, 0.08198], seg: 'foot_r', bone: 'right-third-toe-proximal-phalanx', label: 'Distal Phalanges Toes 2–5' },
+    origin: { pos: [-0.07795, -0.60423, -0.04509], seg: 'shank_r', bone: 'right-tibia', label: 'Posterior tibia below soleal line' },
+    insertion: { pos: [-0.118926, -0.820755, 0.104798], seg: 'foot_r', bone: 'right-third-toe-distal-phalanx', label: 'Distal phalanges 2–5 · toe 3 shown', representative: true },
   },
   'right-flexor-hallucis-longus': {
     origin: { pos: [-0.10552, -0.57887, -0.06128], seg: 'shank_r', bone: 'right-fibula', label: 'Distal Posterior Fibula' },
-    insertion: { pos: [-0.07272, -0.81638, 0.07850], seg: 'foot_r', bone: 'right-big-toe-proximal-phalanx', label: 'Distal Phalanx of Hallux' },
+    insertion: { pos: [-0.081011, -0.820070, 0.096586], seg: 'foot_r', bone: 'right-big-toe-distal-phalanx', label: 'Hallux distal phalanx · plantar base', representative: true },
   },
   'right-gluteus-maximus': {
     origin: { pos: [-0.03915, 0.05948, -0.08344], seg: 'pelvis', bone: 'sacrum', label: 'Post. Ilium & Sacrum' },
@@ -1320,8 +1321,8 @@ export const MUSCLE_ATTACHMENTS = {
     insertion: { pos: [-0.03993, 0.37684, -0.08337], seg: 'thorax', bone: 'right-ninth-rib', label: 'T1–T12 Transv. Proc. & Ribs' },
   },
   'right-multifidus': {
-    origin: { pos: [-0.01978, 0.05378, -0.08646], seg: 'pelvis', bone: 'sacrum', label: 'Sacrum & Transv. Proc.' },
-    insertion: { pos: [-0.00900, 0.42897, -0.08538], seg: 'thorax', bone: 'seventh-thoracic-vertebra-t7', label: 'Spinous Proc. (2–4 above)' },
+    origin: { pos: [-0.01978, 0.05378, -0.08646], seg: 'pelvis', bone: 'sacrum', label: 'Posterior sacrum · lumbar example' },
+    insertion: { pos: [-0.002240, 0.160137, -0.063911], seg: 'lumbar_l3', bone: 'third-lumbar-vertebra-l3', label: 'L3 spinous process · lumbar example', representative: true },
   },
   'right-obliquus-capitis-inferior': {
     origin: { pos: [-0.00386, 0.63436, -0.05978], seg: 'cervical_c2', bone: 'axis-c2', label: 'Axis (C2) Spinous Process' },
@@ -1333,7 +1334,7 @@ export const MUSCLE_ATTACHMENTS = {
   },
   'right-palmaris-longus': {
     origin: { pos: [-0.18208, 0.24010, -0.04078], seg: 'humerus_r', bone: 'right-humerus', label: 'Medial Epicondyle' },
-    insertion: { pos: [-0.23660, -0.06808, 0.02888], seg: 'hand_r', bone: 'right-fifth-metacarpal-bone', label: 'Palmar Aponeurosis' },
+    insertion: { pos: null, seg: 'hand_r', bone: null, label: 'Palmar aponeurosis', representative: true },
   },
   'right-pectineus': {
     origin: { pos: [-0.03170, -0.00596, 0.02973], seg: 'pelvis', bone: 'right-hip-bone', label: 'Pectineal Line (Pubis)' },
@@ -1433,7 +1434,7 @@ export const MUSCLE_ATTACHMENTS = {
   },
   'right-tensor-fasciae-latae': {
     origin: { pos: [-0.11715, 0.08762, 0.02582], seg: 'pelvis', bone: 'right-hip-bone', label: 'ASIS & Iliac Crest' },
-    insertion: { pos: [-0.12595, -0.01486, -0.00609], seg: 'femur_r', bone: 'right-femur', label: 'IT Band -> Gerdy\'s Tubercle' },
+    insertion: { pos: null, seg: 'femur_r', bone: null, label: 'Iliotibial tract', representative: true },
   },
   'right-teres-major': {
     origin: { pos: [-0.10372, 0.41706, -0.10504], seg: 'scapula_r', bone: 'right-scapula', label: 'Inf. Scapular Angle' },
@@ -1453,7 +1454,7 @@ export const MUSCLE_ATTACHMENTS = {
   },
   'right-transversus-abdominis': {
     origin: { pos: [-0.10027, 0.09302, -0.01111], seg: 'pelvis', bone: 'right-hip-bone', label: 'Iliac Crest & TL Fascia' },
-    insertion: { pos: [-0.12295, 0.26360, -0.00883], seg: 'thorax', bone: 'right-ninth-rib', label: 'Linea Alba & Costal Cart. 7–12' },
+    insertion: { pos: null, seg: 'thorax', bone: null, label: 'Linea alba via aponeurosis', representative: true },
   },
   'right-vastus-intermedius': {
     origin: { pos: [-0.11088, -0.19331, -0.01214], seg: 'femur_r', bone: 'right-femur', label: 'Anterior Femoral Shaft' },
@@ -1488,12 +1489,12 @@ export const MUSCLE_ATTACHMENTS = {
     insertion: { pos: [-0.18188, 0.45802, -0.02694], seg: 'humerus_r', bone: 'right-humerus', label: 'Lat. Lip Bicipital Groove' },
   },
   'superficial-head-of-right-flexor-pollicis-brevis': {
-    origin: { pos: [-0.26863, -0.00973, 0.02073], seg: 'hand_r', bone: 'right-trapezium', label: 'Flexor Retinaculum' },
-    insertion: { pos: [-0.30015, -0.03824, 0.03934], seg: 'thumb_r', bone: 'right-first-metacarpal-bone', label: 'Thumb Prox. Phalanx' },
+    origin: { pos: [-0.26863, -0.00973, 0.02073], seg: 'hand_r', bone: 'right-trapezium', label: 'Trapezium & flexor retinaculum' },
+    insertion: { pos: [-0.311353, -0.045113, 0.037694], seg: 'thumb_r', bone: 'right-thumb-proximal-phalanx', label: 'Thumb proximal phalanx · radial base', representative: true },
   },
   'transverse-head-of-right-adductor-pollicis': {
     origin: { pos: [-0.26251, -0.04283, 0.01209], seg: 'hand_r', bone: 'right-third-metacarpal-bone', label: '3rd Metacarpal Shaft' },
-    insertion: { pos: [-0.29834, -0.04565, 0.03197], seg: 'thumb_r', bone: 'right-first-metacarpal-bone', label: 'Base of Thumb Prox. Phalanx' },
+    insertion: { pos: [-0.300975, -0.044977, 0.037456], seg: 'thumb_r', bone: 'right-thumb-proximal-phalanx', label: 'Thumb proximal phalanx · ulnar base', representative: true },
   },
   'transverse-part-of-right-trapezius': {
     origin: { pos: [-0.00025, 0.51607, -0.10121], seg: 'thorax', bone: 'third-thoracic-vertebra-t3', label: 'T1–T5 Spinous Processes' },
@@ -1501,7 +1502,7 @@ export const MUSCLE_ATTACHMENTS = {
   },
   'ulnar-head-of-right-extensor-carpi-ulnaris': {
     origin: { pos: [-0.22508, 0.09809, -0.02975], seg: 'ulna_r', bone: 'right-ulna', label: 'Posterior Border of Ulna' },
-    insertion: { pos: [-0.23667, -0.02085, 0.00477], seg: 'hand_r', bone: 'right-hamate', label: 'Base of 5th Metacarpal' },
+    insertion: { pos: [-0.236727, -0.024753, 0.007773], seg: 'hand_r', bone: 'right-fifth-metacarpal-bone', label: '5th metacarpal · dorsal base', representative: true },
   },
   'ulnar-head-of-right-flexor-carpi-ulnaris': {
     origin: { pos: [-0.21839, 0.13758, -0.03607], seg: 'ulna_r', bone: 'right-ulna', label: 'Olecranon & Post. Ulna' },
@@ -1511,6 +1512,38 @@ export const MUSCLE_ATTACHMENTS = {
     origin: { pos: [-0.20856, 0.21324, -0.03871], seg: 'ulna_r', bone: 'right-ulna', label: 'Coronoid Process (Ulna)' },
     insertion: { pos: [-0.24661, 0.15349, -0.02537], seg: 'radius_r', bone: 'right-radius', label: 'Mid-Lateral Radius' },
   },
+};
+
+// Original fitting points retained only for the calibrated shortening model.
+// They must never be used as attachment labels or rendered as bone pins.
+export const SKINNING_POINTS = {
+  'right-transversus-abdominis': { insertion: [-0.12295, 0.26360, -0.00883] },
+  'right-multifidus': { insertion: [-0.00900, 0.42897, -0.08538], insertionSegment: 'thorax' },
+  'left-transversus-abdominis': { insertion: [0.12360, 0.26990, 0.00172] },
+  'left-multifidus': { insertion: [0.01481, 0.43858, -0.08622], insertionSegment: 'thorax' },
+  'deep-head-of-right-flexor-pollicis-brevis': { insertion: [-0.30001, -0.03844, 0.03764] },
+  'superficial-head-of-right-flexor-pollicis-brevis': { insertion: [-0.30015, -0.03824, 0.03934] },
+  'right-abductor-pollicis-brevis': { insertion: [-0.30128, -0.03583, 0.03697] },
+  'transverse-head-of-right-adductor-pollicis': { insertion: [-0.29834, -0.04565, 0.03197] },
+  'oblique-head-of-right-adductor-pollicis': { insertion: [-0.29767, -0.04389, 0.03263] },
+  'right-extensor-pollicis-brevis': { insertion: [-0.30772, -0.04211, 0.02945] },
+  'right-extensor-pollicis-longus': { insertion: [-0.31471, -0.06142, 0.04021] },
+  'right-extensor-carpi-radialis-brevis': { insertion: [-0.2652, -0.01759, 0.00105] },
+  'right-extensor-carpi-radialis-longus': { insertion: [-0.27454, -0.01516, 0.00468] },
+  'ulnar-head-of-right-extensor-carpi-ulnaris': { insertion: [-0.23667, -0.02085, 0.00477] },
+  'humeral-head-of-right-extensor-carpi-ulnaris': { insertion: [-0.23558, -0.0251, 0.00803] },
+  'right-flexor-carpi-radialis': { insertion: [-0.26927, -0.01225, 0.01853] },
+  'humeroulnar-head-of-right-flexor-digitorum-superficialis': { insertion: [-0.27128, -0.11614, 0.0474] },
+  'radial-head-of-right-flexor-digitorum-superficialis': { insertion: [-0.24695, 0.00243, 0.01082] },
+  'right-extensor-hallucis-longus': { origin: [-0.0883, -0.7016, -0.03797], insertion: [-0.07162, -0.79517, 0.05419] },
+  'right-flexor-hallucis-longus': { insertion: [-0.07272, -0.81638, 0.0785] },
+  'right-flexor-digitorum-longus': { insertion: [-0.11432, -0.81485, 0.08198] },
+  'right-fibularis-longus': { insertion: [-0.09133, -0.79154, -0.03156] },
+  'right-fibularis-brevis': { insertion: [-0.09825, -0.78623, -0.0507] },
+  'right-fibularis-tertius': { insertion: [-0.11166, -0.78968, -0.00559], origin: [-0.09396, -0.72616, -0.04018] },
+  'right-tensor-fasciae-latae': { insertion: [-0.12595, -0.01486, -0.00609] },
+  'right-palmaris-longus': { insertion: [-0.2366, -0.06808, 0.02888] },
+  'right-calcaneal-tendon': { origin: [-0.09006, -0.60483, -0.08892] },
 };
 
 /**

@@ -1,12 +1,13 @@
 // ============================================================================
 // Genesis Foundation Labs — Open Anatomy & Movement Library Controller (v2.3)
 // ============================================================================
-import { MOVEMENTS, JOINT_TYPES, MUSCLE_DETAILS, MUSCLE_ATTACHMENTS, evalTorqueFraction } from './anatomy_data.js';
-import { AnatomyScene } from './anatomy_scene.js';
+import { MOVEMENTS, JOINT_TYPES, MUSCLE_DETAILS, MUSCLE_ATTACHMENTS, evalTorqueFraction } from './anatomy_data.js?v=2.4.0';
+import { AnatomyScene } from './anatomy_scene.js?v=2.4.0';
 
 const prettyName = (slug) => String(slug || '')
   .replace(/-/g, ' ')
-  .replace(/\b\w/g, (c) => c.toUpperCase());
+  .replace(/\b\w/g, (c) => c.toUpperCase())
+  .replace(/\b(Of|And|The)\b/g, c => c.toLowerCase());
 
 const esc = (s) => String(s ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -101,18 +102,20 @@ async function init() {
   scene = new AnatomyScene(viewport, {
     calloutLayer: document.getElementById('attachment-callouts'),
     onProgress: (label, pct) => {
-      loadTxt.textContent = `Loading unwarped BodyParts3D ${label}... ${pct}%`;
+      loadTxt.textContent = `Loading ${label} · ${pct}%`;
     },
     onHover: (info) => {
       if (!info) { tip.hidden = true; return; }
       tip.hidden = false;
-      tip.style.left = `${info.x + 14}px`;
-      tip.style.top = `${info.y + 14}px`;
+
       const att = info.kind === 'muscle' ? MUSCLE_ATTACHMENTS[info.name] : null;
       const attHint = att ? `<br/><span class="mono" style="opacity:.82;font-size:10px">I · ${esc(att.insertion.label)}</span>` : '';
       tip.innerHTML = `<strong>${esc(prettyName(info.name))}</strong> <span class="mono" style="opacity:.75">(${esc(info.kind)})</span>${attHint}`;
+      tip.style.left = Math.max(4, Math.min(viewport.clientWidth - tip.offsetWidth - 6, info.x + 14)) + 'px';
+      tip.style.top = Math.max(4, Math.min(viewport.clientHeight - tip.offsetHeight - 6, info.y + 14)) + 'px';
     },
     onSelect: (info) => {
+      if (scene.options.isolatedHighlight) return;
       document.getElementById('picked-readout').textContent = `Selected ${info.kind}: ${prettyName(info.name)}`;
       if (info.kind === 'muscle') {
         if (info.fromCallout && scene && scene.focusedMuscle === info.name) {
@@ -127,11 +130,9 @@ async function init() {
       window.__anatomyScene = scene;
       window.__anatomyApp = { selectMovement, inspectMuscleHead, clearFocusedMuscle };
       const total = boneCount + muscleCount;
-      const grpCnt = manifest?.muscles?.groupCount || 177;
       document.getElementById('mesh-stats-badge').textContent =
-        `${boneCount} Skeletal Parts · ${muscleCount} Muscle Heads (${grpCnt} groups · Adult Male, Unwarped)`;
-      const tabBtn = document.getElementById('tab-dir-btn');
-      if (tabBtn) tabBtn.textContent = `3. All ${total} 3D Skeletal & Muscle Meshes`;
+        `BodyParts3D · ${boneCount} skeletal parts and ${muscleCount} muscle meshes${manifest?.muscles?.groupCount ? ' in ' + manifest.muscles.groupCount + ' groups' : ''}`;
+      document.getElementById('tab-dir-btn').textContent = `Directory · ${total}`;
       const btnAll = document.getElementById('dir-btn-all');
       const btnMusc = document.getElementById('dir-btn-muscle');
       const btnBone = document.getElementById('dir-btn-bone');
@@ -167,6 +168,10 @@ async function init() {
     requestAnimationFrame(tick);
     const dt = Math.min(0.05, (now - prev) / 1000);
     prev = now;
+    if (document.getElementById('tab-panel-lab').hidden) {
+      if (!prefersReduced && !document.getElementById('tab-panel-foundations').hidden) animateJointCards(now * 0.001);
+      return;
+    }
     if (isPlaying && !scene.options.isolatedHighlight) {
       animPhase += dt * 1.55;
       const u = 0.5 - 0.5 * Math.cos(animPhase);
@@ -175,13 +180,23 @@ async function init() {
       updateLiveKinematicsUI(u);
     }
     scene.renderFrame(dt, now * 0.001);
-    if (!document.getElementById('tab-panel-foundations').hidden) {
-      animateJointCards(now * 0.001);
-    }
+
   };
   requestAnimationFrame(tick);
 
-  await scene.loadModels('../assets/models/anatomy/');
+  try {
+    await scene.loadModels('../assets/models/anatomy/');
+  } catch (err) {
+    console.error('Could not load movement library', err);
+    loadEl.querySelector('.spinner').hidden = true;
+    loadTxt.textContent = 'The anatomy files could not load. Check your connection and try again.';
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'btn btn-accent';
+    retry.textContent = 'Reload movement library';
+    retry.onclick = () => location.reload();
+    loadEl.appendChild(retry);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -191,7 +206,10 @@ function bindTabs() {
   const btns = document.querySelectorAll('.tab-btn[data-tab]');
   const panels = ['lab', 'foundations', 'directory'];
   window.switchAnatomyTab = (target) => {
-    btns.forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === target)));
+    btns.forEach(b => {
+      b.setAttribute('aria-selected', String(b.dataset.tab === target));
+      b.tabIndex = b.dataset.tab === target ? 0 : -1;
+    });
     panels.forEach(p => {
       document.getElementById(`tab-panel-${p}`).hidden = (p !== target);
     });
@@ -199,9 +217,22 @@ function bindTabs() {
     if (target === 'foundations') {
       drawLeverSvg();
       drawFootArchSvg();
+      animateJointCards(0);
     }
   };
-  btns.forEach(b => b.addEventListener('click', () => window.switchAnatomyTab(b.dataset.tab)));
+  btns.forEach((b, i) => {
+    b.setAttribute('aria-controls', 'tab-panel-' + b.dataset.tab);
+    b.tabIndex = i ? -1 : 0;
+    b.addEventListener('click', () => window.switchAnatomyTab(b.dataset.tab));
+    b.addEventListener('keydown', e => {
+      const idx = { ArrowRight:i+1, ArrowLeft:i-1, Home:0, End:btns.length-1 }[e.key];
+      if (idx == null) return;
+      e.preventDefault();
+      const next = btns[(idx + btns.length) % btns.length];
+      next.focus();
+      next.click();
+    });
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -210,6 +241,11 @@ function bindTabs() {
 function renderMovementRail() {
   const host = document.getElementById('movement-rail-list');
   const regions = [...new Set(MOVEMENTS.map(m => m.region))];
+  const choice = document.getElementById('movement-choice');
+  choice.innerHTML = '<option value="" disabled>Choose a movement</option>' + regions.map(reg => `<optgroup label="${esc(reg)}">${
+    MOVEMENTS.filter(m => m.region === reg).map(m => `<option value="${esc(m.id)}">${esc(m.title)}</option>`).join('')
+  }</optgroup>`).join('');
+  choice.addEventListener('change', () => selectMovement(choice.value));
   host.innerHTML = regions.map(reg => {
     const items = MOVEMENTS.filter(m => m.region === reg);
     return `
@@ -228,17 +264,45 @@ function renderMovementRail() {
   });
 }
 
+function updateDiagram() {
+  const iso = scene.options.isolatedHighlight;
+  const hasPins = scene.options.showVectors && !iso;
+  const slug = scene.focusedMuscle || scene.primaryPinMuscle(activeMove);
+  const showSet = scene.options.showAllPins && !scene.focusedMuscle;
+  const att = MUSCLE_ATTACHMENTS[slug];
+  const labelled = hasPins && !showSet && att?.origin.pos && att?.insertion.pos;
+  document.getElementById('stage-tag').textContent = iso ? 'Structure study · ' + iso.kind :
+    labelled ? activeMove.title + ' · Attachments' : activeMove.region + ' · ' + activeMove.plane;
+  document.getElementById('pin-source').textContent = iso ? prettyName(iso.name) :
+    labelled || scene.focusedMuscle ? prettyName(slug) : activeMove.title;
+  document.getElementById('diagram-note').textContent = !hasPins ? 'Drag to rotate. Scroll or pinch to zoom. Select a muscle to inspect it.' :
+    (!labelled && !showSet) ? 'No paired bony landmarks are mapped for this structure.' :
+    'Pins show representative sites through tissue. The ring marks the modelled joint axis.';
+  document.getElementById('tog-all-pins').disabled = !hasPins || Boolean(scene.focusedMuscle);
+  document.getElementById('tog-force-lines').disabled = !hasPins;
+  document.querySelectorAll('.hud-legend span').forEach((el,i) => {
+    el.hidden = [false, !scene.options.showStabilizers, !scene.options.showAntagonists, !hasPins, !hasPins][i];
+  });
+  document.getElementById('movement-info').hidden = Boolean(iso);
+  document.getElementById('study-info').hidden = !iso;
+  document.querySelector('.controls-bar').hidden = Boolean(iso);
+  document.querySelector('.return-bar').hidden = !iso;
+  document.getElementById('movement-key').hidden = Boolean(iso);
+}
+
 function clearFocusedMuscle() {
   document.getElementById('focused-muscle-card').hidden = true;
   document.querySelectorAll('.muscle-chip, .oi-card').forEach(c => c.classList.remove('active'));
   if (scene) scene.setFocusedMuscle(null);
+  document.getElementById('picked-readout').textContent = activeMove.romNote || '';
+  updateDiagram();
 }
 
 function inspectMuscleHead(slug) {
   const card = document.getElementById('focused-muscle-card');
   const det = MUSCLE_DETAILS[slug];
   const att = MUSCLE_ATTACHMENTS[slug];
-  const km = scene && scene.kin && scene.kin.muscles && scene.kin.muscles[slug];
+
 
   document.getElementById('fm-name').textContent = prettyName(slug);
   const pinsEl = document.getElementById('fm-pins');
@@ -247,14 +311,9 @@ function inspectMuscleHead(slug) {
       ? `<span class="oi-pill o">O · ${esc(att.origin.label)}</span><span class="oi-pill i">I · ${esc(att.insertion.label)}</span>`
       : '';
   }
-  document.getElementById('fm-origin').textContent = det
-    ? det.origin
-    : (att ? `${att.origin.label} (${prettyName(att.origin.bone)})` : (km && km.originAnchor ? `Proximal bone contact: ${prettyName(km.originAnchor.bone)}` : 'See skeletal attachment'));
-  document.getElementById('fm-insertion').textContent = det
-    ? det.insertion
-    : (att ? `${att.insertion.label} (${prettyName(att.insertion.bone)})` : (km && km.insertionAnchor ? `Distal bone contact: ${prettyName(km.insertionAnchor.bone)}` : 'See skeletal attachment'));
-  document.getElementById('fm-nerve').textContent = det ? det.nerve : (activeMove ? activeMove.nerve : '—');
-  document.getElementById('fm-action').textContent = det ? det.action : 'Articulates across attached skeletal segments';
+  for (const key of ['origin', 'insertion', 'nerve', 'action']) {
+    document.getElementById('fm-' + key).textContent = det?.[key] || att?.[key]?.label || 'Not documented for this muscle';
+  }
   card.hidden = false;
 
   document.querySelectorAll('.muscle-chip, .oi-card').forEach(c => {
@@ -262,13 +321,16 @@ function inspectMuscleHead(slug) {
   });
   if (scene && !scene.options.isolatedHighlight) {
     scene.setFocusedMuscle(slug);
+    updateDiagram();
   }
 }
 
 function selectMovement(moveId, flyCam = true) {
   const m = MOVEMENTS.find(x => x.id === moveId) || MOVEMENTS[0];
   activeMove = m;
-  clearFocusedMuscle();
+  document.getElementById('movement-choice').value = m.id;
+  document.getElementById('focused-muscle-card').hidden = true;
+  document.querySelector('.inspector-col').scrollTop = 0;
   document.querySelectorAll('.move-btn').forEach(b => {
     b.setAttribute('aria-pressed', String(b.dataset.moveId === m.id));
   });
@@ -351,6 +413,7 @@ function selectMovement(moveId, flyCam = true) {
   animPhase = 0;
   manualU = 0;
   if (scene) scene.setMovement(m, flyCam);
+  updateDiagram();
   updateLiveKinematicsUI(0);
 }
 
@@ -440,7 +503,7 @@ function drawTorqueCurveCanvas(u) {
 
 function updatePlayBtn() {
   const btn = document.getElementById('play-pause-btn');
-  btn.textContent = isPlaying ? 'Pause' : 'Play Motion';
+  btn.textContent = isPlaying ? 'Pause' : 'Play';
   btn.setAttribute('aria-pressed', String(isPlaying));
 }
 
@@ -450,15 +513,13 @@ function bindPlaybackControls() {
   updatePlayBtn();
 
   playBtn.addEventListener('click', () => {
-    if (scene.options.isolatedHighlight) {
-      selectMovement(activeMove.id, false);
-    }
+    if (scene.options.isolatedHighlight) selectMovement(activeMove.id);
     isPlaying = !isPlaying;
     updatePlayBtn();
   });
 
   slider.addEventListener('input', () => {
-    if (scene.options.isolatedHighlight) selectMovement(activeMove.id, false);
+    if (scene.options.isolatedHighlight) selectMovement(activeMove.id);
     isPlaying = false;
     updatePlayBtn();
     manualU = Number(slider.value) / 100;
@@ -476,11 +537,27 @@ function bindPlaybackControls() {
       const next = el.getAttribute('aria-pressed') !== 'true';
       el.setAttribute('aria-pressed', String(next));
       scene.setOptions({ [key]: next });
+      updateDiagram();
+      updateLiveKinematicsUI(manualU);
     });
   };
   bindToggle('tog-stabilizers', 'showStabilizers');
   bindToggle('tog-antagonists', 'showAntagonists');
+  const layers = document.querySelector('.diagram-menu');
+  document.addEventListener('pointerdown', e => {
+    if (!layers.contains(e.target)) layers.open = false;
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && layers.open) {
+      layers.open = false;
+      layers.querySelector('summary').focus();
+    }
+  });
+  document.getElementById('resume-motion').addEventListener('click', () => selectMovement(activeMove.id));
+  document.getElementById('back-to-directory').addEventListener('click', () => window.switchAnatomyTab('directory'));
   bindToggle('tog-vectors', 'showVectors');
+  bindToggle('tog-all-pins', 'showAllPins');
+  bindToggle('tog-force-lines', 'showForceLines');
   bindToggle('tog-xray', 'showXrayMuscles');
   bindToggle('tog-ghost', 'showAllMusclesGhost');
 }
@@ -709,9 +786,9 @@ function renderDirectory() {
   }
   const filtered = q ? items.filter(it => it.name.includes(q) || prettyName(it.name).toLowerCase().includes(q)) : items;
   document.getElementById('dir-count').textContent =
-    `Showing ${Math.min(filtered.length, 240)} of ${filtered.length} matching meshes (${scene.allBoneNames.length} skeletal parts + ${scene.allMuscleNames.length} individual muscle/head meshes)`;
+    `${filtered.length} matching structure${filtered.length === 1 ? '' : 's'}`;
 
-  host.innerHTML = filtered.slice(0, 240).map(it => `
+  host.innerHTML = filtered.map(it => `
     <button type="button" class="dir-item" data-iso-kind="${esc(it.kind)}" data-iso-name="${esc(it.name)}">
       <span style="font-size:12.4px;font-weight:500">${esc(prettyName(it.name))}</span>
       <span class="dir-badge" style="color:${it.kind === 'muscle' ? 'var(--muscle)' : 'var(--accent)'}">${esc(it.kind)}</span>
@@ -723,9 +800,22 @@ function renderDirectory() {
       isPlaying = false;
       updatePlayBtn();
       window.switchAnatomyTab('lab');
-      scene.focusSingleStructure(btn.dataset.isoKind, btn.dataset.isoName);
-      document.getElementById('picked-readout').textContent =
-        `Isolated 3D ${prettyName(btn.dataset.isoKind)}: ${prettyName(btn.dataset.isoName)} (Select any movement on left to animate)`;
+      const { isoKind, isoName } = btn.dataset;
+      scene.focusSingleStructure(isoKind, isoName);
+      document.getElementById('study-kind').textContent = isoKind === 'muscle' ? 'Muscle or tendon' : 'Skeletal structure';
+      document.getElementById('study-name').textContent = prettyName(isoName);
+      const info = MUSCLE_DETAILS[isoName];
+      const att = MUSCLE_ATTACHMENTS[isoName];
+      document.getElementById('study-details').innerHTML = ['origin','insertion','nerve','action'].map(key => {
+        const description = info?.[key] || att?.[key]?.label;
+        return description ? `<strong>${prettyName(key)}</strong> ${esc(description)}` : '';
+      }).join('');
+      document.querySelector('.inspector-col').scrollTop = 0;
+      document.querySelectorAll('.move-btn').forEach(b => b.setAttribute('aria-pressed', 'false'));
+      document.getElementById('movement-choice').value = '';
+      updateDiagram();
+      window.scrollTo(0, 0);
+      document.getElementById('reset-cam-btn').focus({ preventScroll:true });
     });
   });
 }
@@ -760,142 +850,153 @@ function bindModalsAndShareCard() {
       const existing = JSON.parse(localStorage.getItem('gfl-waitlist-entries') || '[]');
       existing.push({ email, role, ts: new Date().toISOString(), move: activeMove.id });
       localStorage.setItem('gfl-waitlist-entries', JSON.stringify(existing));
-    } catch (_) {}
-    document.getElementById('waitlist-status').textContent =
-      `You're on the Genesis Foundation Labs early-access list (${email}). We'll notify you when Personal Health Twin beta opens!`;
-    document.getElementById('waitlist-email').value = '';
-  });
-
-  document.getElementById('copy-move-link-btn').addEventListener('click', (e) => {
-    const btn = e.currentTarget;
-    navigator.clipboard.writeText(window.location.href).then(() => {
-      btn.textContent = 'Copied Link!';
-      setTimeout(() => { btn.textContent = 'Copy Link'; }, 1800);
-    });
-  });
-
-  document.getElementById('export-card-btn').addEventListener('click', async () => {
-    const cardUrl = await renderBrandedSocialCard();
-    document.getElementById('share-card-preview').src = cardUrl;
-    document.getElementById('share-card-download').href = cardUrl;
-    document.getElementById('share-card-download').download = `genesis-anatomy-${activeMove.id}.png`;
-    shareDialog.showModal();
-  });
-}
-
-async function renderBrandedSocialCard() {
-  const W = 1200, H = 675;
-  const cvs = document.createElement('canvas');
-  cvs.width = W;
-  cvs.height = H;
-  const ctx = cvs.getContext('2d');
-
-  ctx.fillStyle = '#101418';
-  ctx.fillRect(0, 0, W, H);
-
-  const snapImg = await loadImage(scene.captureCanvasDataUrl());
-  const boxX = 34, boxY = 34, boxW = 630, boxH = 607;
-  ctx.save();
-  roundRectPath(ctx, boxX, boxY, boxW, boxH, 16);
-  ctx.clip();
-  const scale = Math.max(boxW / snapImg.width, boxH / snapImg.height);
-  const dw = snapImg.width * scale, dh = snapImg.height * scale;
-  ctx.drawImage(snapImg, boxX + (boxW - dw) / 2, boxY + (boxH - dh) / 2, dw, dh);
-  ctx.restore();
-  ctx.strokeStyle = '#25323b';
-  ctx.lineWidth = 2;
-  roundRectPath(ctx, boxX, boxY, boxW, boxH, 16);
-  ctx.stroke();
-
-  const rx = 700, rw = 466;
-  ctx.fillStyle = '#18a999';
-  ctx.font = '700 14px monospace';
-  ctx.fillText(`FREE 3D MOVEMENT LIBRARY · ${activeMove.region.toUpperCase()}`, rx, 70);
-
-  ctx.fillStyle = '#eef4f3';
-  ctx.font = '700 32px system-ui, -apple-system, sans-serif';
-  wrapText(ctx, activeMove.title, rx, 114, rw, 38);
-
-  ctx.fillStyle = '#9db0b7';
-  ctx.font = '400 16px system-ui, -apple-system, sans-serif';
-  wrapText(ctx, activeMove.subtitle, rx, 162, rw, 22);
-
-  const drawField = (y, label, color, val) => {
-    ctx.fillStyle = color;
-    ctx.font = '700 12px monospace';
-    ctx.fillText(label, rx, y);
-    ctx.fillStyle = '#e7efee';
-    ctx.font = '500 15px system-ui, -apple-system, sans-serif';
-    wrapText(ctx, val, rx, y + 20, rw, 20);
-  };
-
-  drawField(224, 'ORIGIN (PROXIMAL ANCHOR)', '#f5c542', activeMove.originLabel);
-  drawField(298, 'INSERTION (MOVING ATTACHMENT)', '#ff6b5e', activeMove.insertionLabel);
-  drawField(372, 'JOINT & LEVER MECHANICS', '#18a999', `${activeMove.jointName} · ${activeMove.leverClass}`);
-  drawField(452, 'PRIME MOVERS (AGONISTS)', '#ff6b5e', activeMove.agonists.slice(0, 5).map(prettyName).join(', '));
-
-  ctx.strokeStyle = '#25323b';
-  ctx.beginPath(); ctx.moveTo(rx, 534); ctx.lineTo(W - 34, 534); ctx.stroke();
-
-  try {
-    const wm = await loadImage('../assets/brand/logo-wordmark-dark.png');
-    const wmH = 20;
-    const wmW = wm.width * (wmH / wm.height);
-    ctx.drawImage(wm, rx, 548, wmW, wmH);
-  } catch (_) {}
-
-  // Required BodyParts3D CC BY-SA 2.1 JP attribution, license & modification notice!
-  ctx.fillStyle = '#8fa3aa';
-  ctx.font = '600 11px monospace';
-  ctx.fillText('GENESIS FOUNDATION LABS · FREE 3D OPEN ANATOMY', rx, 588);
-  ctx.fillStyle = '#7c8f96';
-  ctx.font = '400 10.5px system-ui, -apple-system, sans-serif';
-  wrapText(
-    ctx,
-    '3D meshes: BodyParts3D v3.0, © DBCLS (CC BY-SA 2.1 JP, creativecommons.org/licenses/by-sa/2.1/jp/). Modified: split per FMA head, edge-refined & articulated. Derived card: CC BY-SA 2.1 JP.',
-    rx,
-    608,
-    rw,
-    14
-  );
-
-  return cvs.toDataURL('image/png');
-}
-
-function loadImage(src) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = reject;
-    img.src = src;
-  });
-}
-
-function roundRectPath(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
-
-function wrapText(ctx, text, x, y, maxW, lineH) {
-  const words = String(text || '').split(' ');
-  let line = '';
-  let cy = y;
-  for (const w of words) {
-    const test = line ? `${line} ${w}` : w;
-    if (ctx.measureText(test).width > maxW && line) {
-      ctx.fillText(line, x, cy);
-      line = w;
-      cy += lineH;
-    } else {
-      line = test;
+      document.getElementById('waitlist-status').textContent = 'Saved on this device. This preview does not send registration emails.';
+      document.getElementById('waitlist-email').value = '';
+    } catch {
+      document.getElementById('waitlist-status').textContent = 'This browser could not save the entry.';
     }
+  });
+
+  document.getElementById('copy-move-link-btn').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      btn.textContent = 'Link copied';
+      setTimeout(() => { btn.textContent = 'Copy link'; }, 1800);
+    } catch {
+      window.prompt('Copy movement link', window.location.href);
+    }
+  });
+
+  document.getElementById('export-card-btn').addEventListener('click', async (e) => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    try {
+      await document.fonts.ready;
+      const { url, description } = renderBrandedSocialCard();
+      const preview = document.getElementById('share-card-preview');
+      preview.src = document.getElementById('share-card-download').href = url;
+      preview.alt = description;
+      document.getElementById('share-card-download').download = `genesis-anatomy-${activeMove.id}.png`;
+      shareDialog.showModal();
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
+// Fit complete text within its allocated rows. Avoid clipping a head, digit
+// or side suffix: each can materially change the attachment being described.
+function cardText(ctx, text, x, y, width, size, maxLines = 1, font = '500 Geist') {
+  const [weight, family] = font.split(' ');
+  let lines;
+  do {
+    ctx.font = `${weight} ${size}px ${family}, system-ui, sans-serif`;
+    lines = [''];
+    for (const word of text.split(' ')) {
+      const line = lines.at(-1);
+      const next = line ? line + ' ' + word : word;
+      if (line && ctx.measureText(next).width > width) lines.push(word);
+      else lines[lines.length - 1] = next;
+    }
+    if (lines.length <= maxLines) break;
+    size--;
+  } while (size > 10);
+  lines.forEach((line, index) => ctx.fillText(line, x, y + index * size * 1.09, width));
+}
+
+function renderBrandedSocialCard() {
+  const cvs = document.createElement('canvas');
+  cvs.width = 1200;
+  cvs.height = 675;
+  const ctx = cvs.getContext('2d');
+  const move = activeMove;
+  const slug = scene.focusedMuscle || scene.primaryPinMuscle(move);
+  const sites = MUSCLE_ATTACHMENTS[slug];
+  const role = move.agonists.includes(slug) ? 'Agonist' : move.stabilizers.includes(slug) ? 'Stabiliser' :
+    move.antagonists.includes(slug) ? 'Antagonist' : 'Selected structure';
+  const name = prettyName(slug);
+  const ink = '#10282a', teal = '#006e62', muted = '#435f5f';
+  const colours = ['#ffcf4d','#ff7768'];
+  const x = 660, width = 493;
+  ctx.fillStyle = ink;
+  ctx.fillRect(0, 0, 1200, 675);
+  const pins = scene.drawMovementFrame(ctx, 12, 30, 588, 575, slug);
+  const paired = pins.length === 2 && pins.every(Boolean);
+  if (paired) {
+    const separation = Math.hypot(pins[1][0]-pins[0][0], pins[1][1]-pins[0][1]);
+    const radius = Math.min(11, separation / 2.4);
+    if (radius > 3) pins.forEach(([px,py], i) => {
+      ctx.beginPath();
+      ctx.arc(px, py, radius, 0, Math.PI * 2);
+      ctx.fillStyle = colours[i];
+      ctx.fill();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = ink;
+      ctx.stroke();
+      if (radius >= 9) {
+        ctx.fillStyle = ink;
+        ctx.textAlign = 'center';
+        ctx.font = '700 13px Geist, sans-serif';
+        ctx.fillText(i ? 'I' : 'O', px, py + 4.5);
+        ctx.textAlign = 'left';
+      }
+    });
   }
-  if (line) ctx.fillText(line, x, cy);
+
+  // BodyParts3D attribution and licence travel with the exported PNG.
+  ctx.fillStyle = '#b1ccc8';
+  cardText(ctx, 'BodyParts3D v3.0 © DBCLS · Split, refined and articulated by Genesis Foundation Labs.', 30, 626, 554, 13);
+  cardText(ctx, 'Model and card CC BY-SA 2.1 JP · creativecommons.org/licenses/by-sa/2.1/jp/', 30, 648, 554, 13);
+
+  ctx.fillStyle = '#f6f8f5';
+  ctx.fillRect(612, 0, 588, 675);
+  ctx.fillStyle = teal;
+  const index = String(MOVEMENTS.indexOf(move) + 1).padStart(2,'0');
+  cardText(ctx, 'THE HUMAN PROJECT     /     MOVEMENT ' + index, x, 58, width, 15, 1, '600 Geist');
+  ctx.fillStyle = ink;
+  cardText(ctx, move.title, x, 124, width, 47, 2, '400 Jost');
+
+  ctx.fillStyle = '#c5d9d3';
+  ctx.fillRect(x, 208, width, 1);
+  ctx.fillStyle = teal;
+  cardText(ctx, role.toUpperCase(), x, 250, width, 15, 1, '600 Geist');
+  ctx.fillStyle = ink;
+  cardText(ctx, name, x, 287, width, 27, 2);
+  const description = [move.title, role + ' · ' + name];
+  if (sites) {
+    [sites.origin, sites.insertion].forEach((site, i) => {
+      const label = i === 0 ? 'Origin' : 'Insertion';
+      const top = 379 + 103 * i;
+      ctx.fillStyle = colours[i];
+      ctx.beginPath();
+      ctx.arc(x + 14, top - 6, 14, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.fillStyle = ink;
+      ctx.font = '700 17px Geist, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(label[0], x + 14, top);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = muted;
+      const bone = site.bone ? '   /   ' + prettyName(site.bone) : '';
+      cardText(ctx, label + bone, x + 43, top, width - 43, 17);
+      ctx.fillStyle = ink;
+      cardText(ctx, site.label, x + 43, top + 34, width - 43, 23);
+      description.push(label + ' · ' + site.label + bone);
+    });
+  } else {
+    ctx.fillStyle = muted;
+    cardText(ctx, 'Attachment detail is unavailable for this structure.', x, 390, width, 22, 2);
+  }
+  const note = paired ? 'Pins show representative attachment sites through tissue.' :
+    !sites?.origin.pos || !sites.insertion.pos ? 'No paired bone landmarks are mapped for this structure.' :
+    'The current view does not show both attachment pins.';
+  ctx.fillStyle = '#c5d9d3';
+  ctx.fillRect(x, 564, width, 1);
+  ctx.fillStyle = muted;
+  cardText(ctx, note, x, 602, width, 16);
+  cardText(ctx, 'Educational model  ·  Individual anatomy varies.', x, 630, width, 16);
+  return { url:cvs.toDataURL('image/png'), description:description.join('. ') + '. ' + note };
 }
 
 init();

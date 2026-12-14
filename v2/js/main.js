@@ -8,11 +8,15 @@
 //   5. Multi-Scale Knowledge Graph & Live SQLite FTS5 Workbench
 // ============================================================================
 
-import { HraSceneEngine } from './hra_scene_engine.js';
-import { CoupledBiophysicsSolver } from './biophysics_ode.js';
-import { PdbViewer3D } from './pdb_viewer_3d.js';
-import { parseFitArrayBuffer } from './fit_parser_client.js';
-import { initPilotWorkspace } from './pilot_workspace.js';
+import { buildAnatomy, referenceModels } from './atlas_anatomy.js?v=2.4.0';
+import { bindAtlasTools, createLandmarks, setSheet } from './atlas_view.js?v=2.4.0';
+import { createKnowledgeGraph } from './knowledge_graph.js?v=2.4.0';
+import { modelJson } from './model_loader.js?v=2.4.0';
+import { HraSceneEngine } from './hra_scene_engine.js?v=2.4.0';
+import { CoupledBiophysicsSolver } from './biophysics_ode.js?v=2.4.0';
+import { PdbViewer3D } from './pdb_viewer_3d.js?v=2.4.0';
+import { parseFitArrayBuffer } from './fit_parser_client.js?v=2.4.0';
+import { initPilotWorkspace } from './pilot_workspace.js?v=2.4.0';
 
 let BUNDLE = null;
 let sceneEngine = null;
@@ -23,11 +27,13 @@ let pilotCtrl = null;
 // Active UI state
 let currentView = 'atlas';
 let activeSystemId = 'WHOLE_BODY';
-let selectedOntologyId = 'UBERON:0000948';
-let selectedOrganKey = 'heart';
+let anatomy, clearDiagram, updateLandmarks;
+let paused = false;
+let snapshot = null;
+const $ = id => document.getElementById(id);
 let activeDisease = null;
 let pvLoopMode = 'lv'; // 'lv' | 'la' (Two-Component Left Atrial Figure-8 P-V loop)
-let userPinnedMuscles = false;
+let reference = "hra";
 let twinState = {
   profile: null,
   garmin: null,
@@ -35,7 +41,7 @@ let twinState = {
   diet: {},
   lastReport: null,
 };
-let kgNodes = [];
+let drawKnowledgeGraph;
 
 // ---------------------------------------------------------------------------
 // Boot
@@ -43,15 +49,18 @@ let kgNodes = [];
 async function init() {
   initThemeToggle();
 
-  const res = await fetch('assets/data/atlas_v2_bundle.json');
-  BUNDLE = await res.json();
+  const [bundle, native] = await Promise.all([
+    modelJson('assets/data/atlas_v2_bundle.json'),
+    modelJson('assets/models/anatomy/anatomy_manifest.json'),
+  ]);
+  BUNDLE = bundle;
+  const models = referenceModels(BUNDLE.hra_3d_organs, native);
 
   odeSolver = new CoupledBiophysicsSolver();
-  sceneEngine = new HraSceneEngine(document.getElementById('hra-canvas-host'), {
-    onSelectMesh: (meshData) => {
-      selectedOrganKey = meshData.organKey;
-      selectStructureUI(meshData.ontologyId, meshData.prefLabel, meshData.nodeName, false);
-    },
+  anatomy = buildAnatomy(models);
+  sceneEngine = new HraSceneEngine($('hra-canvas-host'), anatomy, {
+    onSelectMesh: mesh => selectEntry(mesh.entry),
+    onView: (camera, target) => updateLandmarks?.(camera, target),
     onHoverMesh: (hoverData) => {
       const tip = document.getElementById('mesh-hover-tooltip');
       if (!hoverData) {
@@ -59,27 +68,45 @@ async function init() {
         return;
       }
       tip.hidden = false;
-      tip.style.left = `${hoverData.x + 14}px`;
-      tip.style.top = `${hoverData.y + 14}px`;
-      tip.innerHTML = `<strong>${escapeHtml(hoverData.prefLabel)}</strong> <span class="mono" style="opacity:0.8">(${escapeHtml(hoverData.ontologyId)})</span><br/><span style="opacity:0.75">Organ: ${escapeHtml(hoverData.organLabel)}</span>`;
+      tip.innerHTML = `<strong>${escapeHtml(hoverData.prefLabel)}</strong><br>${escapeHtml(hoverData.organLabel)}`;
+      tip.style.left = Math.min(innerWidth - tip.offsetWidth - 8, hoverData.x + 14) + 'px';
+      tip.style.top = Math.min(innerHeight - tip.offsetHeight - 8, hoverData.y + 14) + 'px';
     },
-    onLoadProgress: (done, total, orgMeta) => {
-      const el = document.getElementById('glb-progress-text');
-      if (done < total) {
-        el.textContent = `Loading 3D Reference Organs & Musculoskeletal Atlas: ${done}/${total} (${orgMeta.label})...`;
-      } else {
-        const totTris = BUNDLE.hra_3d_organs.reduce((acc, o) => acc + (o.total_triangles || 0), 0);
-        el.textContent = `${total} 3D Organs & Musculoskeletal GLBs · ${BUNDLE.stats.hra_3d_meshes.toLocaleString()} Sub-Meshes · ${(totTris / 1e6).toFixed(2)}M Tris`;
+    onLoadProgress: (done, total) => {
+      const el = $('glb-progress-text');
+      el.textContent = `Loading anatomy · ${done}/${total}`;
+      if (done === total) {
+        const failed = [...sceneEngine.failed];
+        const names = failed.map(key => anatomy.organs.get(key).organ.title);
+        el.textContent = failed.length ? (failed.length > 2 ? `${failed.length} models unavailable` : `Unavailable · ${names.join(', ')}`)
+          : `${total} models · ${sceneEngine.meshes.length.toLocaleString()} parts`;
+        $('load-status-badge').classList.toggle('is-ready', !failed.length);
+        if (failed.length) {
+          el.title = names.join(', ');
+          $('model-retry').hidden = false;
+          if (sceneEngine.selection?.keys.some(key => sceneEngine.failed.has(key))) showInspector();
+        }
+        syncStage();
       }
     },
   });
-
+  updateLandmarks = createLandmarks(sceneEngine, selectEntry);
   bindNavigationAndControls();
   renderLeftRail();
   populateDiseaseSelector();
-  selectStructureUI('UBERON:0000948', 'Heart', null, false);
+  goToPreset('whole_body');
   initProvenanceAndSql();
-  initKnowledgeGraph();
+  drawKnowledgeGraph = createKnowledgeGraph(BUNDLE, anatomy, item => {
+    if (item.kind === 'pdb') return openPdbModal(item.gene);
+    if (item.kind === 'gene' && item.hasPdb) return openPdbModal(item.id);
+    switchView('atlas');
+    if (item.kind === 'structure') selectStructureUI(item.id, item.label);
+    if (item.kind === 'disease') {
+      $('disease-select').value = item.id;
+      applyDiseaseSelection(item.id);
+    }
+    if (item.kind === 'gene') setSystemFilterUI($('graph-sys-select').value);
+  });
   initHealthTwin();
   pilotCtrl = initPilotWorkspace({
     onProjectTo3D: (pm) => {
@@ -91,7 +118,7 @@ async function init() {
       setTwaveModeUI(pm.ecg_twave_mode || 'upright');
       updateSimBadge();
       switchView('atlas');
-      sceneEngine.flyToPreset('thorax');
+      goToPreset('thorax');
     },
     onJumpToOrgan: (uberonId, label) => {
       switchView('atlas');
@@ -99,25 +126,24 @@ async function init() {
     },
   });
 
-  // Start 60 fps Coupled ODE + 3D Biomechanics + ECG/Wiggers/P-V Loop loop
-  let prevTs = performance.now();
-  const animate = (now) => {
+  // Keep the numerical solver independent of how often the camera changes.
+  let prevTs = performance.now(), lastPlot = 0;
+  const animate = now => {
     requestAnimationFrame(animate);
     const dt = Math.min(0.05, (now - prevTs) / 1000);
     prevTs = now;
-    const snap = odeSolver.step(dt);
-    if (currentView === 'atlas') {
-      sceneEngine.updateBiomechanicsAndRender(snap);
-      drawEcgAndRespiration(snap.metrics);
+    if (!paused || !snapshot) snapshot = odeSolver.step(dt);
+    if (currentView !== 'atlas') return;
+    sceneEngine.updateBiomechanicsAndRender(paused ? null : snapshot);
+    if (!$('traces').hidden && now - lastPlot > (paused ? 250 : 32)) {
+      lastPlot = now;
+      drawEcgAndRespiration(snapshot.metrics);
       drawWiggersTelemetry();
       drawPvLoop();
-      updateVitalsReadout(snap.metrics);
+      updateVitalsReadout(snapshot.metrics);
     }
   };
   requestAnimationFrame(animate);
-
-  // Progressively load all 32 NIH HRA .glb models
-  await sceneEngine.loadAllHraOrgans(BUNDLE.hra_3d_organs);
 
   // Deep-link support from Participant Phone App (?view=twin|pilot or ?sys=...&struct=...&twave=...)
   const urlParams = new URLSearchParams(window.location.search);
@@ -135,8 +161,9 @@ async function init() {
     setSystemFilterUI(reqSys);
   }
   if (reqStruct) {
-    selectStructureUI(reqStruct, '', null, true);
+    selectStructureUI(reqStruct);
   }
+  await sceneEngine.loadAllHraOrgans(models);
 }
 
 // ---------------------------------------------------------------------------
@@ -152,17 +179,18 @@ function initThemeToggle() {
       : window.matchMedia('(prefers-color-scheme: dark)').matches;
     root.dataset.theme = darkNow ? 'light' : 'dark';
     localStorage.setItem('thp-v2-theme', root.dataset.theme);
-    if (sceneEngine) sceneEngine.applyTheme();
-    if (currentView === 'graph') drawKnowledgeGraph();
+
   });
 }
 
 function switchView(viewName) {
   currentView = viewName;
+  setSheet();
+  $('mesh-hover-tooltip').hidden = true;
   document.querySelectorAll('.nav-tab').forEach(btn => {
     const active = btn.dataset.view === viewName;
     btn.classList.toggle('active', active);
-    btn.setAttribute('aria-selected', String(active));
+    btn.setAttribute('aria-pressed', String(active));
   });
   for (const id of ['atlas', 'twin', 'pilot', 'graph', 'sql']) {
     document.getElementById(`view-${id}`).hidden = (id !== viewName);
@@ -185,77 +213,75 @@ function bindNavigationAndControls() {
     switchView('atlas');
   });
 
-  // Layer pills
+  clearDiagram = bindAtlasTools(sceneEngine, goToPreset, () => {
+    reference = "hra";
+    for (const layer of Object.keys(sceneEngine.layers)) {
+      sceneEngine.layers[layer] = ['organs', 'skeleton', 'vasculature', 'skin'].includes(layer);
+    }
+  });
   document.querySelectorAll('.layer-pill').forEach(pill => {
-    pill.addEventListener('click', () => {
-      const next = pill.getAttribute('aria-pressed') !== 'true';
-      pill.setAttribute('aria-pressed', String(next));
-      if (pill.dataset.layer === 'musculature') {
-        userPinnedMuscles = next;
+    pill.onclick = () => {
+      const layer = pill.dataset.layer;
+      const visible = !sceneEngine.layers[layer];
+      if (layer === 'musculature' && !sceneEngine.selection) {
+        reference = visible ? 'muscle' : 'bone';
+        showInspector();
       }
-      if (pill.dataset.layer === 'skin') {
-        const span = pill.querySelector('.mono');
-        if (span) span.textContent = next ? 'ON' : 'OFF';
+      sceneEngine.setLayerVisible(layer, visible);
+      syncStage();
+    };
+  });
+  document.querySelectorAll('[data-reference]').forEach(button => {
+    button.onclick = () => {
+      reference = button.dataset.reference;
+      clearDiagram();
+      sceneEngine.layers.skeleton = true;
+      if (reference === 'hra') {
+        sceneEngine.layers.skin = true;
+        sceneEngine.layers.organs = true;
       }
-      sceneEngine.setLayerVisible(pill.dataset.layer, next);
-    });
+      goToPreset('whole_body');
+    };
   });
+  $('pause-sim').onclick = e => {
+    paused = !paused;
+    e.currentTarget.setAttribute('aria-pressed', String(paused));
+    e.currentTarget.textContent = paused ? 'Resume' : 'Pause';
+    sceneEngine.needsRender = true;
+  };
 
-  // Expand / Compact Live ECG & Biophysics Deck
-  const deckBtn = document.getElementById('toggle-deck-size-btn');
-  if (deckBtn) {
-    deckBtn.addEventListener('click', () => {
-      const stg = document.querySelector('.center-stage');
-      const expanded = stg.classList.toggle('deck-expanded');
-      deckBtn.textContent = expanded ? 'Compact ECG' : 'Expand ECG';
-      requestAnimationFrame(() => sceneEngine.resize());
-    });
-  }
-
-  // Explode slider
-  const expSlider = document.getElementById('explode-slider');
-  expSlider.addEventListener('input', () => {
-    const v = Number(expSlider.value);
-    document.getElementById('explode-val').textContent = `${v}%`;
-    sceneEngine.setExplodeFactor(v / 100);
-  });
-
-  // Surgical Cross-Section Clipping
-  let clipAxis = 'off';
-  const clipSlider = document.getElementById('clip-slider');
-  document.querySelectorAll('#clip-axis-group .seg-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('#clip-axis-group .seg-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      clipAxis = btn.dataset.axis;
-      sceneEngine.setClipping(clipAxis, Number(clipSlider.value) / 100);
-    });
-  });
-  clipSlider.addEventListener('input', () => {
-    const norm = Number(clipSlider.value) / 100;
-    document.getElementById('clip-val').textContent = norm.toFixed(2);
-    if (clipAxis !== 'off') sceneEngine.setClipping(clipAxis, norm);
-  });
-
-  // Camera presets
-  document.querySelectorAll('[data-cam]').forEach(btn => {
-    btn.addEventListener('click', () => sceneEngine.flyToPreset(btn.dataset.cam));
-  });
-
-  // Global search (instant client-side + server SQLite FTS5)
+  // Search the display catalogue first. Only advertise a 3D match for rendered geometry.
   const searchInput = document.getElementById('global-search');
   const dropdown = document.getElementById('search-dropdown');
-  searchInput.addEventListener('input', async () => {
+  searchInput.addEventListener('keydown', e => {
+    if (dropdown.hidden) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); dropdown.firstElementChild?.focus(); }
+    if (e.key === 'Enter') dropdown.firstElementChild?.click();
+  });
+  dropdown.addEventListener('keydown', e => {
+    if (e.key === 'Escape') searchInput.focus();
+    if (!['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    if (e.key === 'ArrowUp') (e.target.previousElementSibling || searchInput).focus();
+    else (e.target.nextElementSibling || dropdown.firstElementChild).focus();
+  });
+  searchInput.addEventListener('input', () => {
     const q = searchInput.value.trim().toLowerCase();
     if (q.length < 2) {
       dropdown.hidden = true;
       return;
     }
-    const hits = [];
+    const hits = anatomy.search(q, sceneEngine.family).slice(0, 8).map(entry => ({
+      type: entry.nodeName ? anatomy.organs.get(entry.keys[0]).organ.title : '3D model',
+      title: entry.title, sub: entry.id || 'Reference mesh',
+      action: () => { switchView('atlas'); selectEntry(entry); },
+    }));
     for (const s of BUNDLE.anatomical_structures) {
-      if (s.name.toLowerCase().includes(q) || s.ontology_id.toLowerCase().includes(q)) {
-        hits.push({ type: '3D Structure', title: s.name, sub: s.ontology_id, action: () => { switchView('atlas'); selectStructureUI(s.ontology_id, s.name, null, true); } });
-        if (hits.length >= 6) break;
+      if (hits.length >= 8) break;
+      if (!anatomy.byId.has(s.ontology_id) && (s.name.toLowerCase().includes(q) || s.ontology_id.toLowerCase().includes(q))) {
+        hits.push({ type: 'Index', title: s.name, sub: s.ontology_id, action: () => {
+          switchView('atlas'); selectStructureUI(s.ontology_id, s.name);
+        } });
       }
     }
     for (const g of BUNDLE.genes) {
@@ -329,29 +355,18 @@ function renderLeftRail() {
     btn.type = 'button';
     btn.className = `sys-btn${activeSystemId === id ? ' active' : ''}`;
     btn.dataset.sys = id;
+    btn.title = `${count} reference model${count === 1 ? '' : 's'}`;
     btn.innerHTML = `<span class="sys-dot" style="background:${color}"></span><span>${escapeHtml(label)}</span><span class="sys-count">${count}</span>`;
     btn.addEventListener('click', () => setSystemFilterUI(id));
     return btn;
   };
 
   host.innerHTML = '';
-  host.appendChild(makeBtn('WHOLE_BODY', 'Whole Human Body', '#cc4b27', BUNDLE.stats.hra_3d_meshes));
+  host.appendChild(makeBtn('WHOLE_BODY', 'Whole body', '#09877b', BUNDLE.hra_3d_organs.length));
   for (const sys of BUNDLE.organ_systems) {
-    const meshCnt = BUNDLE.hra_3d_organs
-      .filter(o => o.organ_system_id === sys.id)
-      .reduce((acc, o) => acc + o.nodes.filter(n => n.has_mesh).length, 0);
-    host.appendChild(makeBtn(sys.id, sys.short_name, sys.color_hex, meshCnt));
+    const count = BUNDLE.hra_3d_organs.filter(o => o.organ_system_id === sys.id).length;
+    host.appendChild(makeBtn(sys.id, sys.short_name, sys.color_hex, count));
   }
-
-  // Update dynamic tissue layer badge counts
-  const countLayer = (lyr) => BUNDLE.hra_3d_organs
-    .filter(o => o.layer === lyr)
-    .reduce((acc, o) => acc + o.nodes.filter(n => n.has_mesh).length, 0);
-  const setTxt = (id, val) => { const e = document.getElementById(id); if (e) e.textContent = String(val); };
-  setTxt('cnt-layer-organs', countLayer('organs'));
-  setTxt('cnt-layer-vasc', countLayer('vasculature'));
-  setTxt('cnt-layer-skel', countLayer('skeleton'));
-  setTxt('cnt-layer-musc', countLayer('musculature'));
 
   const pdbChips = document.getElementById('rail-pdb-chips');
   pdbChips.innerHTML = '';
@@ -366,88 +381,205 @@ function renderLeftRail() {
   }
 }
 
-function setSystemFilterUI(sysId) {
-  activeSystemId = sysId;
-  document.querySelectorAll('#system-rail-list .sys-btn').forEach(b => {
-    b.classList.toggle('active', b.dataset.sys === sysId);
+function syncStage() {
+  const bodyParts = sceneEngine.family === 'bp3d';
+  $('movement-link').hidden = !bodyParts;
+  $('phase-tint').closest('label').hidden = bodyParts;
+  document.querySelectorAll('[data-reference]').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.reference === reference));
   });
+  document.querySelectorAll('[data-cam]').forEach(b => {
+    b.hidden = b.dataset.cam !== 'whole_body' && bodyParts !== !!nativeRegions[b.dataset.cam];
+  });
+  const { preset, selection, isolated, layers } = sceneEngine;
+  document.querySelectorAll('.layer-pill').forEach(b => {
+    const layer = b.dataset.layer;
+    b.hidden = bodyParts ? !['skeleton', 'musculature'].includes(layer) : layer === 'musculature';
+    b.setAttribute('aria-pressed', String(layers[layer]));
+    b.disabled = Boolean(sceneEngine.detailKnee && b.dataset.layer !== 'skeleton');
+  });
+  document.querySelectorAll('[data-cam]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cam === preset)));
+  document.querySelectorAll('[data-sys]').forEach(b => {
+    const selected = b.dataset.sys === activeSystemId;
+    b.classList.toggle('active', selected);
+    b.setAttribute('aria-pressed', String(selected));
+  });
+  $('isolate').hidden = (!selection && activeSystemId === 'WHOLE_BODY') || selection === anatomy.knees || (bodyParts && !selection);
+  $('isolate').setAttribute('aria-pressed', String(isolated));
+  $('isolate').textContent = isolated ? 'Show context' : 'Isolate';
+  $('empty-layers').hidden = sceneEngine.organGroups.size + sceneEngine.failed.size < anatomy.organs.size || sceneEngine.meshes.some(m =>
+    m.visible && sceneEngine.organGroups.get(m.userData.organKey)?.visible && (m.userData.pickable || m.userData.layer === 'skin' && !selection && activeSystemId === 'WHOLE_BODY'));
 
-  // Automatically reveal all 177 skeletal muscles + 313 bones when Musculoskeletal is selected!
-  const muscPill = document.getElementById('pill-layer-muscles');
-  if (sysId === 'SYS:MUSCULOSKELETAL') {
-    sceneEngine.layers.musculature = true;
-    sceneEngine.layers.skeleton = true;
-    if (muscPill) muscPill.setAttribute('aria-pressed', 'true');
-    const skelPill = document.querySelector('.layer-pill[data-layer="skeleton"]');
-    if (skelPill) skelPill.setAttribute('aria-pressed', 'true');
-  } else if (!userPinnedMuscles) {
-    sceneEngine.layers.musculature = false;
-    if (muscPill) muscPill.setAttribute('aria-pressed', 'false');
-  }
-
-  sceneEngine.setSystemFilter(sysId);
-  if (sysId !== 'WHOLE_BODY') {
-    const sys = BUNDLE.organ_systems.find(s => s.id === sysId);
-    if (sys) selectStructureUI(sys.primary_uberon, sys.short_name, null, false);
-  }
 }
 
-// ---------------------------------------------------------------------------
-// Multi-Scale Structure Selection & Right Inspector
-// ---------------------------------------------------------------------------
-function selectStructureUI(ontologyId, fallbackLabel = '', specificNodeName = null, fly = true) {
-  selectedOntologyId = ontologyId;
-  const struct = BUNDLE.anatomical_structures.find(s => s.ontology_id === ontologyId);
-  const sysId = struct?.organ_system_id || (activeSystemId !== 'WHOLE_BODY' ? activeSystemId : 'SYS:CARDIOVASCULAR');
-  if (struct?.organ_key) selectedOrganKey = struct.organ_key;
-  else {
-    const matchingOrg = BUNDLE.hra_3d_organs.find(o => o.primary_ontology_id === ontologyId || o.organ_system_id === sysId);
-    if (matchingOrg) selectedOrganKey = matchingOrg.key;
+const nativeRegions = {
+  skull: 'Head', ribs: 'Chest', hand: 'Right hand', hips: 'Hips', joints: 'Knees',
+};
+const regions = {
+  head: ['Head', 'brain', 'larynx', 'palatine_tonsil_left', 'palatine_tonsil_right', 'bp3d_skeleton_full'],
+  thorax: ['Chest', 'heart', 'lung', 'trachea', 'main_bronchus', 'thymus', 'blood_vasculature'],
+  abdomen: ['Abdomen', 'liver', 'kidney_left', 'kidney_right', 'pancreas', 'spleen', 'small_intestine', 'large_intestine', 'omentum'],
+};
+
+function goToPreset(preset) {
+  if (preset === 'heart') return selectEntry(anatomy.organs.get('heart').organ);
+  if (preset === 'knees') return selectEntry(anatomy.knees);
+  if (preset !== 'whole_body' && !nativeRegions[preset]) reference = 'hra';
+  sceneEngine.family = reference === 'hra' ? 'hra' : 'bp3d';
+  sceneEngine.layers.musculature = reference === 'muscle';
+  activeSystemId = 'WHOLE_BODY';
+  sceneEngine.show({ preset });
+  setSheet();
+  syncStage();
+  showInspector();
+}
+
+function setSystemFilterUI(sysId) {
+  clearDiagram();
+  const sys = BUNDLE.organ_systems.find(s => s.id === sysId);
+  if (!sys) { reference = 'hra'; return goToPreset('whole_body'); }
+  activeSystemId = sysId;
+  reference = sysId === 'SYS:MUSCULOSKELETAL' ? 'muscle' : 'hra';
+  sceneEngine.family = reference === 'hra' ? 'hra' : 'bp3d';
+  sceneEngine.layers.musculature = reference === 'muscle';
+  for (const { organ } of anatomy.organs.values()) {
+    if (organ.system === sysId) sceneEngine.layers[organ.layer] = true;
   }
+  sceneEngine.show({ system: sysId, preset: 'system' });
+  setSheet();
+  syncStage();
+  showInspector();
+}
 
-  sceneEngine.selectStructure(ontologyId, specificNodeName, fly);
+function selectEntry(entry) {
+  clearDiagram();
+  reference = entry.family === 'hra' ? 'hra' : entry.layer === 'musculature' ? 'muscle' : 'bone';
+  sceneEngine.layers.musculature = reference === 'muscle';
+  sceneEngine.layers[entry.layer] = true;
+  activeSystemId = entry.system;
+  let preset = 'focus';
+  if (entry === anatomy.knees || entry.keys[0].startsWith('knee_')) preset = 'knees';
+  if (entry === anatomy.organs.get('heart').organ) preset = 'heart';
+  sceneEngine.show({ system: entry.system, preset, selection: entry });
+  setSheet();
+  syncStage();
+  showInspector();
+}
 
-  document.getElementById('ins-ont-id').textContent = `${ontologyId} · ${sysId}`;
-  document.getElementById('ins-title').textContent = specificNodeName
-    ? fallbackLabel
-    : (struct?.name || fallbackLabel || ontologyId);
-  const sysObj = BUNDLE.organ_systems.find(s => s.id === sysId);
-  document.getElementById('ins-subtitle').textContent = sysObj ? sysObj.overview : '';
+// Deep links and the knowledge graph can refer to an ontology term for which
+// there is no local 3D object. Never fall through to an unrelated organ.
+function selectStructureUI(ontologyId, fallbackLabel = '') {
+  const entry = anatomy.byId.get(ontologyId);
+  if (entry) return selectEntry(entry);
+  const s = BUNDLE.anatomical_structures.find(v => v.ontology_id === ontologyId);
+  setSystemFilterUI(s?.organ_system_id);
+  $('ins-title').textContent = $('mobile-selection').textContent = s?.name || fallbackLabel || ontologyId;
+  $('ins-ont-id').textContent = 'Index · ' + ontologyId;
+  $('ins-subtitle').textContent = 'No separate 3D model is available for this term. The view shows the wider anatomical context.';
+}
 
-  // 1. Sub-meshes inside the active 3D HRA Organ
-  const orgMeta = BUNDLE.hra_3d_organs.find(o => o.key === selectedOrganKey) || BUNDLE.hra_3d_organs[0];
-  const meshNodes = (orgMeta?.nodes || []).filter(n => n.has_mesh);
-  document.getElementById('ins-mesh-count').textContent = `${meshNodes.length} in ${orgMeta?.label || 'organ'}`;
-  const submeshHost = document.getElementById('ins-submeshes');
-  submeshHost.innerHTML = '';
-  for (const n of meshNodes.slice(0, 36)) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = `chip${(specificNodeName === n.node_name || (!specificNodeName && n.ontology_id === ontologyId && meshNodes.length < 20)) ? ' active' : ''}`;
-    b.textContent = n.pref_label;
-    b.title = `${n.node_name} (${n.ontology_id}) · ${n.triangle_count.toLocaleString()} tris`;
-    b.addEventListener('click', () => {
-      selectStructureUI(n.ontology_id, n.pref_label, n.node_name, true);
-    });
-    submeshHost.appendChild(b);
+function showInspector() {
+  const { preset, selection: entry } = sceneEngine;
+  const sys = BUNDLE.organ_systems.find(v => v.id === activeSystemId);
+  const sysId = sys?.id;
+  const region = regions[preset];
+  const parent = entry && entry.keys.length === 1 ? anatomy.organs.get(entry.keys[0]) : null;
+  const orgMeta = parent?.group;
+  const native = sceneEngine.family === 'bp3d';
+  const title = entry?.title || region?.[0] || nativeRegions[preset] || sys?.short_name || (native ? reference === 'muscle' ? 'Muscles' : 'Skeleton' : 'Whole body');
+  $('inspector-pane').scrollTop = 0;
+  $('inspector-pane').querySelector('.source-details').open = false;
+  $('ins-ont-id').textContent = entry?.nodeName && parent ? parent.organ.title :
+    entry ? sys?.short_name : sys ? 'Body system' : native ? 'BodyParts3D' : 'Human Reference Atlas';
+  $('ins-title').textContent = $('mobile-selection').textContent = title;
+  let description = 'This view shows organs and selected bones. Choose Skeleton for the full limbs. Left and right refer to the subject.';
+  if (entry) {
+    description = 'Select a part below, or isolate the selection to hide surrounding anatomy.';
+    if (entry.nodeName || entry.parts) description = 'The coloured selection is visible through surrounding tissue. Use Isolate to see it on its own.';
+    if (sceneEngine.detailKnee) description = 'The HRA knee model includes the adjoining long bones. Use Skeleton to see the separate BodyParts3D reference.';
+    else if (entry.keys[0] === 'heart' && !entry.nodeName) description = 'This model shows the chambers and valves inside the heart. Select a label to inspect a part.';
+    else if (entry.keys[0] === 'blood_vasculature') description = 'Red marks arteries and blue marks veins. Colour represents vessel type, irrespective of oxygen content.';
+    else if (native && !entry.nodeName && !entry.parts) description = 'Muscles and bones share one reference body. Left and right refer to the subject.';
+    if (entry.keys.some(k => sceneEngine.failed.has(k))) description = 'This model could not be loaded. Its catalogue is available below.';
+  } else if (native) description = 'Select a part to inspect it. These bones and muscles come from the same reference body. Left and right refer to the subject.';
+  else if (sys) description = sys.overview;
+  else if (region) description = 'Select a structure or use the layer controls to reveal anatomy in this region.';
+  $('ins-subtitle').textContent = description;
+  if (entry?.keys[0] === 'intervertebral_disk' && !entry.nodeName) {
+    description = 'The HRA series ends at L4–L5. Switch to Skeleton for a reference that includes L5–S1.';
+    $('ins-subtitle').textContent = description;
   }
+  $('ins-note').hidden = !entry?.note;
+  $('ins-note').textContent = entry?.note || '';
+  $('source-info').textContent = orgMeta
+    ? `${orgMeta.key.startsWith('bp3d') ? 'BodyParts3D' : 'Human Reference Atlas'} ${orgMeta.version} · ${parent.organ.title}`
+    : native ? 'Single adult male MRI reference from BodyParts3D v3.0. This model is separate from the internal organ reference.'
+    : 'Male reference anatomy assembled from several individuals. Coverage is partial, particularly the limbs. Switch to Skeleton for the complete set of available bones.';
+  $('source-name').textContent = entry?.source
+    ? `Original mesh · ${entry.nodeName} (${entry.source.ontology_id || 'no term'})`
+    : entry?.id || '';
+  const nativeKey = reference === 'muscle' ? 'bp3d_muscles_full' : 'bp3d_skeleton_full';
+  const nativeOverview = native && !entry && !sys;
+  const nativeBox = nativeOverview && nativeRegions[preset] && sceneEngine.viewBounds();
+  const partList = entry?.parts || (parent || nativeOverview ? [...(parent || anatomy.organs.get(nativeKey)).nodes.values()].filter(part =>
+    !nativeBox || ['x', 'y', 'z'].every((axis, i) => part.source.bbox_max[i] >= nativeBox.min[axis] && part.source.bbox_min[i] <= nativeBox.max[axis])) :
+    [...anatomy.organs.values()].map(o => o.organ).filter(o => entry ? entry.keys.includes(o.keys[0]) :
+      region ? region.slice(1).includes(o.keys[0]) : !sys || o.system === sysId));
+  const parentBtn = $('parts-parent');
+  parentBtn.hidden = !entry;
+  parentBtn.textContent = entry?.nodeName && parent ? 'All parts' : 'All models';
+  parentBtn.onclick = () => entry?.nodeName && parent ? selectEntry(parent.organ) : setSystemFilterUI('WHOLE_BODY');
+  $('parts-title').textContent = parent || entry?.parts || nativeOverview ? 'Model parts' : 'Explore models';
+  $('ins-mesh-count').textContent = partList.length;
+  const filter = $('parts-search');
+  filter.value = '';
+  filter.hidden = partList.length <= 6;
+  const host = $('ins-submeshes');
+  const renderParts = () => {
+    const words = filter.value.toLowerCase().trim().split(/\s+/);
+    host.replaceChildren();
+    for (const part of partList) {
+      if (!words.every(word => part.title.toLowerCase().includes(word))) continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'part-item';
+      button.textContent = part.title;
+      button.title = part.note || part.title;
+      if (entry === part) button.setAttribute('aria-current', 'true');
+      if (!part.nodeName && part.family !== sceneEngine.family) {
+        const count = document.createElement('span');
+        count.textContent = part.family === 'hra' ? 'Organs' : 'BodyParts3D';
+        button.prepend(count);
+      }
+      button.onclick = () => selectEntry(part);
+      host.appendChild(button);
+    }
+    if (!host.children.length) host.textContent = 'No matching structures.';
+    const current = host.querySelector('[aria-current]');
+    host.scrollTop = current ? current.offsetTop - host.clientHeight / 2 : 0;
+  };
+  filter.oninput = renderParts;
+  renderParts();
 
-  // 2. NIH ASCT+B Cell Types & HGNC Biomarkers (exact structure match + organ system fallback)
-  let cells = BUNDLE.cell_markers_by_structure[ontologyId] || [];
-  if (!cells.length && orgMeta) {
-    cells = BUNDLE.cell_markers_by_structure[orgMeta.primary_ontology_id] || [];
+  for (const id of ['ins-cells', 'ins-genes', 'ins-pathways']) $(id).closest('.card-block').hidden = !sys;
+  if (!sys) return;
+  const ontologyId = entry?.id;
+  let cells = [...(BUNDLE.cell_markers_by_structure[ontologyId] || [])];
+  const parentTerm = orgMeta?.primary_ontology_id;
+  let scope = entry?.source && ontologyId !== parentTerm ? 'Markers for the linked ontology term' : 'Markers for this model’s reference term';
+  if (!cells.length && parentTerm) {
+    cells = [...(BUNDLE.cell_markers_by_structure[parentTerm] || [])];
+    scope = 'Markers for the parent model';
   }
   if (!cells.length) {
-    // Collect across structures in this organ system
-    const sysStructs = BUNDLE.anatomical_structures.filter(s => s.organ_system_id === sysId);
-    for (const ss of sysStructs) {
-      const cList = BUNDLE.cell_markers_by_structure[ss.ontology_id];
-      if (cList?.length) {
-        cells = cells.concat(cList);
-        if (cells.length >= 8) break;
-      }
+    scope = 'System-wide examples. These are not specific to the selected structure.';
+    for (const s of BUNDLE.anatomical_structures) {
+      if (s.organ_system_id !== sysId) continue;
+      cells.push(...(BUNDLE.cell_markers_by_structure[s.ontology_id] || []));
+      if (cells.length >= 8) break;
     }
   }
+  $('cell-scope').textContent = scope;
   document.getElementById('ins-cell-count').textContent = String(cells.length);
   const cellHost = document.getElementById('ins-cells');
   cellHost.innerHTML = cells.slice(0, 7).map(c => `
@@ -528,7 +660,7 @@ function populateDiseaseSelector() {
   const insSel = document.getElementById('inspector-twave-select');
   if (ecgSel) ecgSel.addEventListener('change', () => setTwaveModeUI(ecgSel.value));
   if (insSel) insSel.addEventListener('change', () => setTwaveModeUI(insSel.value));
-  setTwaveModeUI(odeSolver.ecgTwaveMode || 'inverted_ischemic');
+  setTwaveModeUI('upright'); // Match the reset baseline. A deep link can still select any waveform.
 
   const sel = document.getElementById('disease-select');
   // Ensure Persistent Atrial Fibrillation (MONDO_0004981, two-component biatrial elastance trial) is available
@@ -595,7 +727,7 @@ function populateDiseaseSelector() {
   if (pvToggle) {
     pvToggle.addEventListener('click', () => {
       pvLoopMode = pvLoopMode === 'lv' ? 'la' : 'lv';
-      document.getElementById('pv-panel-title').textContent = pvLoopMode === 'la' ? 'LA Figure-8 P–V Loop' : 'Live LV P–V Loop';
+      document.getElementById('pv-panel-title').textContent = pvLoopMode === 'la' ? 'LA P–V' : 'LV P–V';
       pvToggle.textContent = pvLoopMode === 'la' ? 'Show LV' : 'LA Fig-8';
     });
   }
@@ -697,9 +829,9 @@ function updateSimBadge() {
 function updateVitalsReadout(m) {
   document.getElementById('v-hr').textContent = `${m.hr} bpm`;
   document.getElementById('v-bp').textContent = `${m.sbp}/${m.dbp}`;
-  document.getElementById('v-co').textContent = `${m.sv}mL · ${m.ef}% · ${m.co}L`;
-  document.getElementById('v-spo2').textContent = `${m.spo2}% · ${m.caO2}`;
-  document.getElementById('v-gfr').textContent = `${m.gfr} mL/m`;
+  document.getElementById('v-co').textContent = `${m.sv} mL · ${m.ef}% · ${m.co} L/min`;
+  document.getElementById('v-spo2').textContent = `${m.spo2}% · ${m.caO2} mL/dL`;
+  document.getElementById('v-gfr').textContent = `${m.gfr} mL/min`;
   document.getElementById('v-glu').textContent = `${m.glucose} mg/dL`;
   if (pvLoopMode === 'la') {
     document.getElementById('pv-edv-esv').textContent = `LA EF ${m.laEf}% · Kick ${m.laBoosterSharePct}%`;
@@ -1210,7 +1342,7 @@ async function initHealthTwin() {
     setTwaveModeUI(pm.ecg_twave_mode || 'upright');
     updateSimBadge();
     switchView('atlas');
-    sceneEngine.flyToPreset(pm.ecg_twave_mode && pm.ecg_twave_mode !== 'upright' ? 'heart' : 'thorax');
+    goToPreset(pm.ecg_twave_mode && pm.ecg_twave_mode !== 'upright' ? 'heart' : 'thorax');
   });
 }
 
@@ -1306,123 +1438,6 @@ function renderTwinReport(rep) {
 }
 
 // ---------------------------------------------------------------------------
-// Multi-Scale Knowledge Graph Canvas (#view-graph)
-// ---------------------------------------------------------------------------
-function initKnowledgeGraph() {
-  const sel = document.getElementById('graph-sys-select');
-  sel.innerHTML = BUNDLE.organ_systems
-    .map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`)
-    .join('');
-  sel.addEventListener('change', () => drawKnowledgeGraph());
-
-  const canvas = document.getElementById('kg-canvas');
-  canvas.addEventListener('click', (e) => {
-    const rect = canvas.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
-    const hit = kgNodes.find(n => Math.hypot(mx - n.x, my - n.y) <= n.r + 6);
-    if (!hit) return;
-    if (hit.kind === 'pdb') openPdbModal(hit.gene);
-    else if (hit.kind === 'structure') { switchView('atlas'); selectStructureUI(hit.id, hit.label, null, true); }
-    else if (hit.kind === 'disease') { switchView('atlas'); document.getElementById('disease-select').value = hit.id; applyDiseaseSelection(hit.id); }
-    else if (hit.kind === 'gene') {
-      if (hit.hasPdb) openPdbModal(hit.id);
-      else { switchView('atlas'); setSystemFilterUI(sel.value); }
-    }
-  });
-  window.addEventListener('resize', () => { if (currentView === 'graph') drawKnowledgeGraph(); });
-}
-
-function drawKnowledgeGraph() {
-  const sysId = document.getElementById('graph-sys-select').value || 'SYS:CARDIOVASCULAR';
-  const canvas = document.getElementById('kg-canvas');
-  const { ctx, w, h } = fitCanvas(canvas);
-  ctx.clearRect(0, 0, w, h);
-
-  const structs = BUNDLE.anatomical_structures.filter(s => s.organ_system_id === sysId && s.has_3d_mesh).slice(0, 9);
-  const cells = [];
-  for (const s of structs) {
-    for (const c of (BUNDLE.cell_markers_by_structure[s.ontology_id] || []).slice(0, 2)) {
-      if (cells.length < 9) cells.push({ ...c, parentOnt: s.ontology_id });
-    }
-  }
-  const genes = BUNDLE.genes.filter(g => g.organ_system_id === sysId).slice(0, 10);
-  const diseases = BUNDLE.diseases.filter(d => d.organ_system_id === sysId);
-  const drugsAndPdbs = [
-    ...BUNDLE.pdb_structures.filter(p => p.organ_system_id === sysId).map(p => ({ id: p.pdb_id, label: `PDB ${p.pdb_id} (${p.gene_symbol})`, kind: 'pdb', gene: p.gene_symbol })),
-    ...diseases.flatMap(d => d.drugs.slice(0, 4).map(dr => ({ id: dr.chembl_id, label: dr.name, kind: 'drug', diseaseId: d.id }))),
-  ].slice(0, 10);
-
-  const cols = [
-    { title: '3D UBERON Structures', color: '#cc4b27', items: structs.map(s => ({ id: s.ontology_id, label: s.name, kind: 'structure' })) },
-    { title: 'NIH ASCT+B Cells', color: '#286480', items: cells.map(c => ({ id: c.id, label: c.name, kind: 'cell', parentOnt: c.parentOnt })) },
-    { title: 'HGNC / UniProt Genes', color: '#267855', items: genes.map(g => ({ id: g.gene_symbol, label: g.gene_symbol, kind: 'gene', hasPdb: g.has_local_3d_pdb })) },
-    { title: 'MONDO Diseases', color: '#b8352a', items: diseases.map(d => ({ id: d.id, label: d.name, kind: 'disease' })) },
-    { title: 'ChEMBL Drugs & 3D PDB', color: '#8a5cbf', items: drugsAndPdbs },
-  ];
-
-  kgNodes = [];
-  const nodeById = new Map();
-  const style = getComputedStyle(document.documentElement);
-  const ink = style.getPropertyValue('--ink').trim() || '#222';
-  const rule = style.getPropertyValue('--rule-strong').trim() || '#999';
-
-  cols.forEach((col, cIdx) => {
-    const x = (w * (cIdx + 0.6)) / cols.length;
-    ctx.fillStyle = ink;
-    ctx.font = '600 11.5px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(col.title, x, 24);
-
-    col.items.forEach((it, rIdx) => {
-      const y = 62 + ((h - 95) * (rIdx + 0.5)) / Math.max(1, col.items.length);
-      const node = { ...it, x, y, r: 7, color: col.color };
-      kgNodes.push(node);
-      nodeById.set(it.id, node);
-    });
-  });
-
-  // Draw curved edges
-  const drawEdge = (a, b) => {
-    if (!a || !b) return;
-    ctx.strokeStyle = rule;
-    ctx.globalAlpha = 0.42;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    const mx = (a.x + b.x) * 0.5;
-    ctx.moveTo(a.x, a.y);
-    ctx.bezierCurveTo(mx, a.y, mx, b.y, b.x, b.y);
-    ctx.stroke();
-    ctx.globalAlpha = 1.0;
-  };
-
-  for (const n of kgNodes) {
-    if (n.kind === 'cell' && n.parentOnt) drawEdge(nodeById.get(n.parentOnt), n);
-    if (n.kind === 'pdb' && n.gene) drawEdge(nodeById.get(n.gene), n);
-    if (n.kind === 'drug' && n.diseaseId) drawEdge(nodeById.get(n.diseaseId), n);
-  }
-  for (const d of diseases) {
-    const dn = nodeById.get(d.id);
-    drawEdge(nodeById.get(d.primary_uberon), dn);
-    for (const tg of d.targets) {
-      drawEdge(nodeById.get(tg.gene_symbol), dn);
-    }
-  }
-
-  // Draw nodes & labels
-  for (const n of kgNodes) {
-    ctx.fillStyle = n.color;
-    ctx.beginPath();
-    ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = ink;
-    ctx.font = '11.5px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(n.label.slice(0, 26), n.x + 11, n.y + 4);
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Live SQLite Workbench & Provenance Table (#view-sql)
 // ---------------------------------------------------------------------------
 function initProvenanceAndSql() {
@@ -1438,7 +1453,7 @@ function initProvenanceAndSql() {
 
   const presets = [
     {
-      label: '32 NIH HRA 3D Organs & Mesh Counts',
+      label: 'Source models in the original atlas database',
       sql: 'SELECT organ_key, label, organ_system_id, file_size_mb, total_triangles, primary_ontology_id FROM hra_3d_organs ORDER BY total_triangles DESC;',
     },
     {
@@ -1515,4 +1530,9 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-init();
+$('model-retry').onclick = () => location.reload();
+init().catch(error => {
+  console.error(error);
+  $('glb-progress-text').textContent = 'The atlas could not start. Check your connection and WebGL support.';
+  $('model-retry').hidden = false;
+});

@@ -1,0 +1,103 @@
+/* Genesis Blood Intelligence · insights.css
+   Account and devices dialog, Ages, Your watch. Loaded by the desktop and phone apps after their own sheet.
+   Reads only the shared tokens (--ink, --rule, --link ...); colour means status, as everywhere else. */
+
+/* ── Account button ── */
+.account-btn .account-avatar, .account-btn .account-initial { width: 22px; height: 22px; }
+.account-avatar { flex: none; border-radius: 999px; object-fit: cover; }
+.account-initial {
+  display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 999px;
+  background: var(--ink); color: var(--page); font-size: 11px; font-weight: 600; line-height: 1;
+}
+.icon-btn.account-btn .account-label { display: none; }
+
+/* ── Dialog ── */
+.insights-modal { width: min(560px, calc(100vw - 24px)); max-height: min(88dvh, 820px); }
+.insights-modal[open] { display: flex; flex-direction: column; }
+.insights-modal .modal-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.acct-body { display: grid; gap: 22px; align-content: start; }
+.acct-block { display: grid; gap: 10px; }
+.acct-h { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
+.acct-lede { font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.acct-fine { font-size: 12px; line-height: 1.45; color: var(--ink-3); }
+.acct-status:empty { display: none; }
+.acct-setting { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; }
+.acct-setting legend { padding: 0 0 4px; font-size: 13px; color: var(--ink-2); }
+.acct-setting label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; cursor: pointer; }
+.acct-setting input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
+.gsi-host { min-height: 44px; }
+.acct-who { display: flex; align-items: center; gap: 12px; }
+.acct-who .account-avatar, .acct-who .account-initial { width: 36px; height: 36px; font-size: 15px; }
+.acct-who-text { flex: 1; min-width: 0; }
+.acct-who + .acct-fine { margin-top: 8px; }
+.acct-name { font-size: 14px; font-weight: 600; }
+.acct-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12px var(--mono); color: var(--ink-3); }
+
+.device-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
+.device { padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.device-main { display: flex; align-items: center; gap: 12px; }
+.device-text { flex: 1; min-width: 0; }
+.device-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 14px; font-weight: 600; }
+.device-via { font: 400 11.5px var(--mono); color: var(--ink-3); }
+.device-provides { margin-top: 2px; font-size: 12.5px; line-height: 1.4; color: var(--ink-2); }
+.device-how { margin-top: 2px; }
+.device-how > summary { width: fit-content; min-height: 32px; font-size: 12.5px; font-weight: 500; color: var(--link); }
+.device-how p { max-width: 60ch; padding: 2px 0 4px; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
+.device-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; font-size: 12.5px; line-height: 1.45; color: var(--ink-3); }
+.device-status:empty { display: none; }
+.device-status[data-kind="ok"] { color: var(--optimal); }
+.device-status[data-kind="error"] { color: var(--attention); }
+
+/* ── Shared bits ── */
+.ins-link {
+  display: inline-block; padding: 4px 0; border: 0; background: none; color: var(--link);
+  font-size: 12.5px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px;
+}
+.ins-link:hover { color: var(--ink); }
+.ins-btn { height: auto; padding-block: 8px; white-space: normal; text-align: left; line-height: 1.25; }
+
+/* ── Ages and Your watch ── */
+.ins-wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 28px 40px; align-items: start; }
+.ins { min-width: 0; max-width: 620px; }
+.ins-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; padding-bottom: 8px; border-bottom: 1px solid var(--rule-strong); }
+.ins-title { font-size: 20px; line-height: 1.25; letter-spacing: -0.018em; }
+.ins-meta { font-size: 12.5px; color: var(--ink-3); }
+
+.age-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label value" "detail detail"; align-items: baseline; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.age-label { grid-area: label; font-size: 13.5px; font-weight: 500; }
+.age-value { grid-area: value; font: 500 22px/1 var(--mono); font-variant-numeric: tabular-nums; }
+.age-row:not([data-state="ready"]) .age-value { color: var(--ink-3); }
+.age-detail { grid-area: detail; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
+.age-row[data-state="locked"] .age-detail { color: var(--ink-3); }
+.age-sub { display: block; margin-top: 2px; font-weight: 500; color: var(--ink); }
+.age-unit { font: 400 11.5px var(--mono); color: var(--ink-3); }
+.age-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; margin-top: 8px; }
+.age-form label { display: grid; gap: 4px; font-size: 12px; font-weight: 500; color: var(--ink-2); }
+.age-form .input { width: 7.5rem; }
+.age-form > .age-unit { padding-bottom: 10px; }
+.age-form-error { flex-basis: 100%; font-size: 12px; color: var(--attention); }
+.age-form-error:empty { display: none; }
+.ins-how { margin-top: 4px; }
+.ins-how > summary { min-height: 40px; font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
+.ins-how-body { display: grid; gap: 8px; max-width: 68ch; padding-bottom: 6px; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
+.ins-how-body strong { color: var(--ink); font-weight: 600; }
+
+.draw-window { margin-top: 12px; padding: 12px 14px; border-radius: 8px; background: var(--sunken); }
+.draw-title { font-size: 13px; font-weight: 600; }
+.draw-list { margin: 6px 0 0; padding-left: 18px; list-style: disc; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
+.draw-notes { margin-top: 8px; font-size: 12px; line-height: 1.45; color: var(--ink-2); }
+.draw-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+.watch-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label value" "change spark"; align-items: baseline; gap: 2px 14px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.watch-label { grid-area: label; font-size: 13.5px; font-weight: 500; }
+.watch-value { grid-area: value; justify-self: end; font: 500 15px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.watch-unit { font: 400 11.5px var(--mono); color: var(--ink-3); }
+.watch-change { grid-area: change; font-size: 12px; color: var(--ink-3); }
+.spark { grid-area: spark; justify-self: end; align-self: center; width: 84px; height: 20px; overflow: visible; }
+.spark path { fill: none; stroke: var(--ink-2); stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+
+/* Phone app: sections sit in cards. */
+#mob-insights .ins { padding: 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); }
+#mob-insights .ins-title { font-size: 14px; }
+#mob-insights .ins-meta { font: 400 11px var(--mono); }
+#mob-insights .ins-wrap { gap: 20px; }

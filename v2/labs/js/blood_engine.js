@@ -1585,23 +1585,30 @@ export function extractCollectionDate(rawText) {
     const s = `${String(y).padStart(4, "0")}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     return isValidIsoDate(s) ? s : "";
   };
+  const expandYear = (yRaw) => {
+    const s = String(yRaw).trim();
+    const n = Number(s);
+    if (s.length === 4) return n;
+    if (s.length === 2) return n >= 50 ? 1900 + n : 2000 + n;
+    return 0;
+  };
   const parseDateFragment = (frag) => {
     const candidates = [];
     for (const m of frag.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)) {
       const iso = toIso(Number(m[1]), Number(m[2]), Number(m[3]));
       if (iso) candidates.push({ idx: m.index, iso });
     }
-    for (const m of frag.matchAll(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})\b/g)) {
+    for (const m of frag.matchAll(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4}|\d{2})\b/g)) {
       // AU/UK DD/MM/YYYY default; flip only if second slot > 12
       const a = Number(m[1]);
       const b = Number(m[2]);
-      const y = Number(m[3]);
+      const y = expandYear(m[3]);
       const iso = b > 12 ? toIso(y, a, b) : toIso(y, b, a);
       if (iso) candidates.push({ idx: m.index, iso });
     }
-    for (const m of frag.matchAll(/\b(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})\b/g)) {
+    for (const m of frag.matchAll(/\b(\d{1,2})[\s\-]+([A-Za-z]{3,9})[\s\-]+(\d{4}|\d{2})\b/g)) {
       if (monthMap[m[2].toLowerCase()]) {
-        const iso = toIso(Number(m[3]), monthMap[m[2].toLowerCase()], Number(m[1]));
+        const iso = toIso(expandYear(m[3]), monthMap[m[2].toLowerCase()], Number(m[1]));
         if (iso) candidates.push({ idx: m.index, iso });
       }
     }
@@ -1618,7 +1625,7 @@ export function extractCollectionDate(rawText) {
   };
 
   const lines = rawText.replace(/\r\n/g, "\n").split("\n").slice(0, 60);
-  const labelRe = /\b(?:collected|collection\s*date|sample\s*date|specimen\s*date|draw\s*date|date\s*collected|taken|test\s*date)\b/i;
+  const labelRe = /\b(?:collected|collect(?:ion)?\s*date|sample\s*date|specimen\s*date|draw\s*date|date\s*collected|taken|test\s*date)\b/i;
   const dobRe = /\b(?:dob|d\.o\.b|date\s*of\s*birth|born|birth\s*date)\b/i;
 
   for (const line of lines) {
@@ -2504,6 +2511,21 @@ export function prioritizeMarkers(evaluatedMarkers = [], comparison = null, opts
 
 // ─── INPUT PARSER (CSV, TSV, JSON, Australian & US Pasted Pathology) ────────
 
+// Additional Australian pathology / My Health Record aliases kept in engine code
+// so blood_knowledge.json provenance stays untouched while both paste and PDF imports improve.
+const EXTRA_AU_ALIASES = {
+  PLATELETS: ["plat", "platelet count", "platelets count"],
+  WBC: ["wcc", "white cell count", "white blood cell count"],
+  MCV: ["mean cell volume", "mean corpuscular volume"],
+  RDW: ["red cell distribution width"],
+  EGFR: ["gfr estimated", "estimated gfr", "egfr (ckd-epi)", "egfr ckd-epi"],
+  HBA1C: ["hb a1c", "hba1c- ngsp", "hba1c-ngsp", "hba1c (ngsp)", "hba1c- ifcc", "hba1c-ifcc", "si hb a1c"],
+  HS_CTNI: ["troponin i hs-beckman", "troponin i (hs beckman)", "troponin i", "hs-troponin i", "troponin i hs"],
+  HS_CRP: ["hscrp", "ultra sensitive crp", "c-reactive protein", "c-reactive"],
+  TRIGLYCERIDES: ["triglyceride"],
+  FASTING_GLUCOSE: ["serum glucose", "plasma glucose"],
+};
+
 function buildAliasLookup(knowledge) {
   const entries = [];
   const exactMap = new Map();
@@ -2519,6 +2541,7 @@ function buildAliasLookup(knowledge) {
     const allNames = new Set([
       ...exactNames,
       ...(meta.aliases || []).map((a) => a.toLowerCase().trim()),
+      ...(EXTRA_AU_ALIASES[meta.code] || []),
     ]);
     for (const alias of allNames) {
       if (!alias) continue;
@@ -2619,10 +2642,22 @@ function normalizeToCanonicalSI(meta, rawValue, rawUnitStr) {
     (siU === "u/l" && (u === "u/l" || u === "iu/l")) ||
     (siU === "fl" && u === "fl") ||
     (siU === "%" && (u === "%" || u === "%ngsp")) ||
-    (siU === "ml/min/1.73m2" && (u === "ml/min/1.73m2" || u === "ml/min/1.73m^2" || u === "ml/min")) ||
+    (siU === "ml/min/1.73m2" &&
+      (u === "ml/min/1.73m2" ||
+        u === "ml/min/1.73m^2" ||
+        u === "ml/min/1.73sqm" ||
+        u === "ml/min/1.73" ||
+        u === "ml/min")) ||
     (siU === "miu/l" && (u === "miu/l" || u === "mu/l" || u === "uiu/ml" || u === "uu/ml")) ||
     (siU === "10^9/l" &&
-      (u === "10^9/l" || u === "x10^9/l" || u === "x109/l" || u === "10*9/l" || u === "g/l"));
+      (u === "10^9/l" ||
+        u === "x10^9/l" ||
+        u === "x109/l" ||
+        u === "10*9/l" ||
+        u === "x10*9/l" ||
+        u === "10e9/l" ||
+        u === "x10e9/l" ||
+        u === "g/l"));
 
   if (isExplicitSI) {
     return { value: val, converted: false, note: "already SI" };

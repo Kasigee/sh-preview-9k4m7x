@@ -1,0 +1,35 @@
+Genesis Foundation Labs | The Human Project
+Illustration credits
+
+atlas-portrait.webp
+Point rendering of NIH Human Reference Atlas reference organ models, HuBMAP Consortium.
+Created from the male reference meshes by sampling surfaces, rotating and cropping
+the view and fading far-side surfaces according to their distance behind the visible
+skin. Anatomical coordinates are unchanged. Illustrative only.
+Original models are licensed under Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+
+heart — Kristen Browne
+https://cdn.humanatlas.io/digital-objects/ref-organ/heart-male/v1.3/assets/3d-vh-m-heart.glb
+
+blood vasculature — Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/blood-vasculature-male/v1.3/assets/3d-vh-m-blood-vasculature.glb
+
+lung — Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/lung-male/v1.4/assets/3d-vh-m-lung.glb
+
+trachea — Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/trachea-male/v1.1/assets/3d-vh-m-trachea.glb
+
+brain — Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/brain-male/v1.4/assets/3d-allen-m-brain.glb
+
+liver — Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/liver-male/v1.2/assets/3d-vh-m-liver.glb
+
+skin — Kristen Browne, Heidi Schlehlein
+https://cdn.humanatlas.io/digital-objects/ref-organ/skin-male/v1.4/assets/3d-vh-m-skin.glb
+
+blood-cells.webp, signal.webp, helix.webp
+Original mathematical illustrations of biconcave discs, a wave and a double helix.
+These graphics contain no patient measurements.

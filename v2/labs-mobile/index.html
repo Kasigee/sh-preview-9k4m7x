@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="en-AU" data-units="si">
+<html lang="en-AU" data-units="si" data-atlas-base="../">
 <head>
   <meta charset="utf-8">
-  <meta name="app-version" content="2.3.1">
+  <meta name="app-version" content="2.4.0">
   <meta name="robots" content="noindex, nofollow, noarchive" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f6f7f5" id="mob-theme-color">
@@ -15,11 +15,11 @@
   <link rel="icon" type="image/png" sizes="32x32" href="../assets/brand/favicon-32.png">
   <link rel="apple-touch-icon" href="../assets/brand/apple-touch-icon.png">
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="../labs/fonts/fonts.css?v=2.3.1">
+  <link rel="stylesheet" href="../labs/fonts/fonts.css?v=2.4.0">
   <script>try { const t = localStorage.getItem('thp-v2-theme'); if (t) document.documentElement.dataset.theme = t; const u = localStorage.getItem('thp-labs-units'); if (u === 'us' || u === 'si') document.documentElement.dataset.units = u; const isDark = t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = isDark ? '#101312' : '#f6f7f5'; } catch (_) {}</script>
-  <link rel="stylesheet" href="./css/labs_mobile.css?v=2.3.1">
-  <link rel="stylesheet" href="../labs/css/insights.css?v=2.3.1">
-  <link rel="stylesheet" href="../labs/css/onboarding.css?v=2.3.1">
+  <link rel="stylesheet" href="./css/labs_mobile.css?v=2.4.0">
+  <link rel="stylesheet" href="../labs/css/insights.css?v=2.4.0">
+  <link rel="stylesheet" href="../labs/css/onboarding.css?v=2.4.0">
 </head>
 <body>
 <div class="stage">
@@ -28,8 +28,9 @@
       <img class="brand-logo brand-logo-light" src="../assets/brand/logo-full-light.png" alt="Genesis Foundation Labs">
       <img class="brand-logo brand-logo-dark" src="../assets/brand/logo-full-dark.png" alt="Genesis Foundation Labs">
     </div>
-    <p class="notes-kicker">Blood Intelligence · Phone Edition</p>
-    <p class="notes-copy">Educational reading of blood panels sized for a phone screen. Everything parses, converts, and evaluates locally on your device.</p>
+    <p class="notes-kicker">Blood Intelligence</p>
+    <h2 class="phone-preview-title">Your results on the go.</h2>
+    <p class="notes-copy">Explore a sample panel or read your own report. The file stays on this device.</p>
 
     <div class="notes-share">
       <span class="notes-share-label">Open on iPhone or Android</span>
@@ -39,7 +40,7 @@
 
     <div class="notes-actions">
       <a class="btn btn-primary" href="../labs/">Open Desktop App</a>
-      <a class="btn" href="../">3D Body Atlas</a>
+      <a class="btn" id="atlas-link" href="../">3D Body Atlas</a>
       <button type="button" class="btn" id="notes-unit-btn">SI · AU / US</button>
       <button type="button" class="btn" id="notes-theme-btn">Light / Dark</button>
       <button type="button" class="btn" id="notes-intro-btn">Replay Intro &amp; Setup</button>
@@ -78,9 +79,21 @@
     <main class="screen" id="screen">
       <!-- 1. Summary -->
       <section class="pane active" id="pane-summary" data-pane="summary" aria-label="Summary">
-        <div class="persona-scroll-wrap">
-          <div class="persona-scroll" id="mob-persona-switch" role="group" aria-label="Profiles"></div>
+        <div class="cg-greeting" id="mob-greeting">
+          <div>
+            <span class="cg-greeting-date" id="mob-greeting-date"></span>
+            <h2 class="cg-greeting-name" id="mob-greeting-name">Your Health</h2>
+          </div>
         </div>
+
+        <details class="profile-picker">
+          <summary>
+            <span class="profile-kind">Sample</span>
+            <span class="profile-name">Choose a panel</span>
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+          </summary>
+          <div class="profile-list" id="mob-persona-switch" role="group" aria-label="Choose a panel"></div>
+        </details>
         <div class="snapshot-bar" id="mob-snapshot-bar" hidden>
           <div class="snapshot-controls">
             <div class="segmented segmented-compact" id="mob-snapshot-switch" role="group" aria-label="Panel date"></div>
@@ -92,15 +105,16 @@
           <span class="snapshot-context" id="mob-snapshot-context"></span>
         </div>
 
-        <div class="cg-greeting" id="mob-greeting">
-          <div>
-            <span class="cg-greeting-date" id="mob-greeting-date"></span>
-            <h2 class="cg-greeting-name" id="mob-greeting-name">Your Health</h2>
-          </div>
+        <div class="critical-alert-banner" id="mob-critical" role="alert" hidden>
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2 14.5 13.5h-13ZM8 6.5v3.5M8 11.8v.2"/></svg>
+          <p class="critical-title" id="mob-critical-title"></p>
+          <p class="critical-body" id="mob-critical-body"></p>
+          <div class="marker-links" id="mob-critical-links"></div>
         </div>
 
         <div class="cg-hero-card" id="mob-hero-card">
-          <p class="cg-hero-kicker" id="mob-hero-kicker">BLOOD INTELLIGENCE SUMMARY</p>
+          <div class="result-dial" hidden></div>
+        <p class="cg-hero-kicker" id="mob-hero-kicker">BLOOD INTELLIGENCE SUMMARY</p>
           <h2 class="cg-hero-headline mob-headline" id="mob-headline">Reading panel…</h2>
           <div class="cg-hero-pills mob-tallies" id="mob-tallies" role="group" aria-label="Filter markers by status"></div>
           <div class="cg-hero-actions">
@@ -110,22 +124,17 @@
 
         <div class="cg-kpi-grid" aria-label="Quick actions">
           <button type="button" class="cg-kpi-tile is-warm" id="mob-kpi-brief">
-            <span class="cg-kpi-tag">GP brief</span>
+            <span class="cg-kpi-tag"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M13 3v5h5M9 12h6M9 16h4"/></svg>GP brief</span>
+          <svg class="icon cg-kpi-go" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 12.5 12 4M4 4h8v8"/></svg>
             <span class="cg-kpi-num" id="mob-kpi-brief-num">0</span>
             <p class="cg-kpi-desc" id="mob-kpi-brief-desc">Brief is ready to review.</p>
           </button>
           <button type="button" class="cg-kpi-tile is-cool" id="mob-kpi-tests">
-            <span class="cg-kpi-tag">Tests due</span>
+            <span class="cg-kpi-tag"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="3"/><path d="M8 3v4m8-4v4M4 10h16M9 15.5h6M12 13v5"/></svg>Tests due</span>
+          <svg class="icon cg-kpi-go" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 12.5 12 4M4 4h8v8"/></svg>
             <span class="cg-kpi-num" id="mob-kpi-tests-num">0</span>
             <p class="cg-kpi-desc" id="mob-kpi-tests-desc">Add baseline BP, VO₂max or DXA.</p>
           </button>
-        </div>
-
-        <div class="critical-alert-banner" id="mob-critical" role="alert" hidden>
-          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2 14.5 13.5h-13ZM8 6.5v3.5M8 11.8v.2"/></svg>
-          <p class="critical-title" id="mob-critical-title"></p>
-          <p class="critical-body" id="mob-critical-body"></p>
-          <div class="marker-links" id="mob-critical-links"></div>
         </div>
 
         <details class="clinical-notice disclosure" id="mob-notice">
@@ -186,7 +195,7 @@
 
         <div class="mob-section" id="mob-review-section">
           <div class="mob-sec-head">
-            <h3>Needs review first</h3>
+            <h3>Results to review</h3>
             <span class="sec-meta" id="mob-review-meta"></span>
           </div>
           <div class="review-list" id="mob-review-list"></div>
@@ -247,6 +256,7 @@
               <button type="button" data-filter="optimal" aria-pressed="false">Optimal <span class="seg-count">0</span></button>
             </div>
             <button type="button" class="sys-clear-chip" id="mob-sys-clear" hidden></button>
+            <button type="button" class="sys-clear-chip" id="mob-status-clear" aria-label="Clear status filter" hidden></button>
           </div>
           <div class="sort-row">
             <span class="sort-label" id="mob-sort-label">Sort</span>
@@ -302,9 +312,9 @@
         <div class="input-panel" data-panel="upload">
           <label class="dropzone" id="mob-dropzone">
             <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 11V2.5M4.5 6 8 2.5 11.5 6M2.5 10.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"/></svg>
-            <span class="dropzone-title">Choose or drop CSV / JSON report</span>
-            <span class="dropzone-hint">Supports SI (AU/UK) and US units · up to 2 MB</span>
-            <input class="sr-only" type="file" id="mob-file-input" accept=".csv,.tsv,.txt,.json,text/csv,text/plain,application/json">
+            <span class="dropzone-title">Choose or drop PDF, CSV or JSON report</span>
+            <span class="dropzone-hint">Read locally on your device · My Health Record, Laverty, NSW Health, Vively</span>
+            <input class="sr-only" type="file" id="mob-file-input" accept=".pdf,.csv,.tsv,.txt,.json,application/pdf,text/csv,text/plain,application/json">
           </label>
           <div class="panel-actions">
             <button type="button" class="btn btn-sm" id="mob-load-sample-csv">Load sample CSV</button>
@@ -380,7 +390,7 @@
       </button>
       <button type="button" role="tab" data-pane="systems" aria-selected="false">
         <span class="tab-icon-wrap">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="8" r="3"/><circle cx="10" cy="18" r="3"/><path d="m9 6.5 6 1m1 3-4 5M7 9l2 6"/></svg>
         </span>
         <span>Systems</span>
       </button>
@@ -394,7 +404,7 @@
         <span class="tab-icon-wrap">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         </span>
-        <span>Add Labs</span>
+        <span>Add results</span>
       </button>
       <button type="button" role="tab" data-pane="brief" aria-selected="false">
         <span class="tab-icon-wrap">
@@ -469,6 +479,6 @@
   </footer>
 </dialog>
 
-<script type="module" src="./js/labs_mobile.js?v=2.3.1"></script>
+<script type="module" src="./js/labs_mobile.js?v=2.4.0"></script>
 </body>
 </html>
