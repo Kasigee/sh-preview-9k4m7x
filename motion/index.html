@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-yery0ARjHQSXI+ZZ9cf/JdGA0awXsopW0A95EYWGn68=' 'sha256-onVBg/VgMtbZcc8ESqm/2OtKCUar3lm6fRGmq+b/R9o=' 'sha256-bH33LQFRl+zrV7ArwpNzbmQ8mhT4XjskipZq2pNtLmw='; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; frame-src blob:; media-src blob:; connect-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#103b31">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 40 40' xmlns='http://www.w3.org/2000/svg'%3E%3Crect fill='%23103b31' width='40' height='40' rx='10'/%3E%3Cpath d='M4 26C11 25 8 9 18 8M11 30C20 29 14 8 26 9M18 33C27 32 22 10 33 12M26 32C33 29 29 22 36 19' stroke='%23a5f2c3' stroke-width='3' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+  <title>Genesis Motion · Private preview</title>
+  <style>:root{color-scheme:light;--ink:#10372e;--soft:#4c615a;--jade:#006451;--dark:#103b31;--mint:#b1f4cf;--paper:#fbfcf9}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#eff3ed;color:var(--ink);font:400 16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;font-weight:600;touch-action:manipulation;cursor:pointer}
+button:disabled{opacity:.72;cursor:progress}
+button:focus-visible{outline:3px solid #2279ae;outline-offset:3px}
+button svg,.detail svg{height:1.25em;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.9;flex:none}
+h1,h2,p{margin:0}
+#gate{min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:clamp(24px,5vw,72px)}
+.cover{width:min(100%,990px);background:var(--paper);border-radius:26px;display:grid;grid-template-columns:46fr 54fr;overflow:hidden;box-shadow:0 1px 2px #042a1f0a,0 16px 55px #11392d0e}
+.art{position:relative;isolation:isolate;overflow:hidden;padding:clamp(36px,4.5vw,54px);background:radial-gradient(ellipse at 105% 80%,#175849,transparent 70%),var(--dark);color:#fff}
+.signature{display:flex;align-items:center;gap:7px;font-size:25px;line-height:1;letter-spacing:-.045em;font-weight:500}
+.signature svg{width:39px;color:var(--mint)}
+h1{font-size:clamp(65px,8.5vw,104px);font-weight:400;line-height:1.02;letter-spacing:-.07em;margin:12px 0 0 -.04em}
+.ribbon{position:absolute;inset:0;width:100%;height:100%;z-index:-1;stroke:var(--mint);stroke-width:1;fill:none}
+.entry{padding:82px clamp(35px,6vw,80px);align-self:center}
+h2{font-size:clamp(30px,3.35vw,41px);font-weight:500;line-height:1.15;letter-spacing:-.05em}
+.entry>p,#detail{margin-top:14px;color:var(--soft)}
+#requirement{font-weight:600;margin:30px 0}
+form{margin-top:34px}
+label{display:block;font-size:14px;font-weight:600;margin-bottom:8px}
+.input{background:white;border:1px solid #96aaa1;display:flex;align-items:center;border-radius:11px}
+.input:focus-within{outline:3px solid #92d5b9;outline-offset:1px;border-color:var(--jade)}
+.input input{border:0;outline:none;background:none;min-width:0;width:100%;padding:0 4px 0 14px;line-height:1.25;min-height:54px;font-size:16px}
+.input input::-ms-reveal{display:none}
+#show{color:var(--jade);font-size:14px;min-width:64px;min-height:44px;border-radius:6px}
+#show:focus-visible{outline-offset:-4px}
+#error{margin-top:7px;font-size:14px;color:#9e3427}
+#error:empty{margin:0}
+#enter,#retry{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;border-radius:11px;background:var(--jade);color:white;min-height:53px;margin-top:19px}
+#enter:hover,#retry:hover{background:#004e40}
+.detail{display:flex;align-items:flex-start;gap:6px;margin-top:19px;color:var(--soft);font-size:13px;line-height:1.5}
+.detail svg{height:16px;margin-top:2px}
+#workspace{height:100vh;height:100dvh;display:flex;flex-direction:column;background:var(--paper)}
+nav{display:flex;flex:none;align-items:stretch;background:var(--dark);color:#f5fff9;gap:4px;padding:env(safe-area-inset-top) max(14px,env(safe-area-inset-right)) 0 max(14px,env(safe-area-inset-left))}
+nav button{color:inherit;padding:0 14px;min-height:44px;position:relative;font-size:14px;font-weight:500}
+nav button:hover,nav button[aria-pressed="true"]{background:#ffffff10}
+nav button[aria-pressed="true"]{color:var(--mint)}
+nav button[aria-pressed="true"]::after{content:"";position:absolute;bottom:0;left:12px;right:12px;height:3px;background:var(--mint)}
+nav button:focus-visible{outline:2px solid white;outline-offset:-4px}
+#lock{display:flex;gap:6px;align-items:center;margin-left:auto}
+#lock svg{height:16px}
+#stage{position:relative;flex:1;min-height:0;display:grid;grid-template:100%/100%;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#stage>*{grid-area:1/1}
+iframe,video{width:100%;height:100%;border:0;display:block}
+.movie{background:#10241e;color:var(--paper);display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;justify-items:center}
+.movie video{object-fit:contain;min-height:0}
+.movie a{padding:12px 16px;color:var(--mint);font-size:14px;text-underline-offset:3px}
+.movie a:focus-visible{outline:2px solid var(--mint);outline-offset:-3px}
+.movie-help{align-self:center;max-width:420px;padding:20px;text-align:center}
+.movie-help p{margin:14px 0}
+.movie:has(video[hidden]){grid-template-rows:auto auto;align-content:center;overflow:auto}
+.movie:has(video[hidden]) a{font-weight:600;border:1px solid #84c5ae;border-radius:10px;margin:0 0 18px}
+#notice{display:grid;place-items:center;padding:25px;text-align:center}
+#notice>div{max-width:365px}
+#notice h2{font-size:27px}
+#meter{display:block;margin:20px auto;accent-color:var(--jade);height:8px;width:100%}
+@media(max-width:760px){
+  #gate{padding:clamp(15px,5vw,34px)}
+  .cover{grid-template-columns:1fr;max-width:460px;border-radius:20px}
+  .art{padding:26px 29px 31px}
+  h1{font-size:clamp(49px,13vw,65px);margin-top:6px}
+  .signature{font-size:20px;gap:4px}
+  .signature svg{width:32px}
+  .ribbon{width:68%;left:43%;height:174%;top:-62%;transform:rotate(-14deg);transform-origin:center;opacity:.92}
+  .entry{padding:clamp(24px,7vw,35px)}
+  .entry>p{margin-top:9px;font-size:15px}
+  form{margin-top:24px}
+  nav{padding-left:max(4px,env(safe-area-inset-left));padding-right:max(4px,env(safe-area-inset-right));gap:0}
+  nav button{font-size:13px;padding:0 clamp(7px,2.6vw,14px)}
+  nav button[aria-pressed="true"]::after{left:7px;right:7px}
+  #lock{gap:4px}
+}
+@media(max-height:535px){
+  #gate{padding:0;background:var(--paper)}
+  .cover{border-radius:0;box-shadow:none}
+  .entry{padding:22px 26px}
+  .art{min-height:100%}
+  form{margin-top:18px}
+  h2{font-size:28px}
+  #enter,.detail{margin-top:13px}
+  .entry>p{margin-top:8px}
+}
+@media(max-width:760px) and (max-height:535px){
+  .art{display:flex;align-items:center;gap:7px;min-height:0;padding:10px 24px}
+  h1{font-size:20px;margin:0;letter-spacing:-.04em;color:var(--mint)}
+  .ribbon{display:none}
+}</style>
+</head>
+<body>
+  <main id="gate">
+    <div class="cover">
+      <div class="art">
+        <svg class="ribbon" id="ribbon" viewBox="0 0 480 560" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+        <div class="signature">
+          <svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.25" stroke-linecap="round">
+            <path d="M3 28C10 27 7 8 18 7M10 32C19 32 14 6 26 8M18 34C27 32 22 10 34 12M27 33C34 30 30 22 37 19"/>
+          </svg>Genesis
+        </div>
+        <h1>Motion</h1>
+      </div>
+      <section class="entry" aria-labelledby="welcome">
+        <h2 id="welcome">Private preview</h2>
+        <p>Enter the password from your invitation.</p>
+        <form id="unlock" hidden autocomplete="off" novalidate>
+          <label for="key">Preview password</label>
+          <div class="input">
+            <input id="key" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="128" required aria-describedby="error">
+            <button type="button" id="show" aria-controls="key">Show</button>
+          </div>
+          <p id="error" role="alert"></p>
+          <button type="submit" id="enter">
+            <span id="enter-label">Open Motion</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
+          </button>
+          <p class="detail">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>
+            Refreshing or closing this tab locks the preview.
+          </p>
+        </form>
+        <p id="requirement" role="status">Open this link in a current browser with JavaScript enabled.</p>
+      </section>
+    </div>
+  </main>
+  <div id="workspace" hidden>
+    <nav aria-label="Preview">
+      <button data-view="studio" aria-pressed="false">Studio</button>
+      <button data-view="film" aria-pressed="false">30s film</button>
+      <button data-view="host" aria-pressed="false">For hosts</button>
+      <button id="lock" title="Lock preview">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>Lock
+      </button>
+    </nav>
+    <main id="stage">
+      <template id="player-template">
+        <div class="movie">
+          <video controls muted playsinline preload="auto" aria-label="Silent introduction to Genesis Motion"></video>
+          <div class="movie-help" hidden role="status">
+            <h2>Watch on your device</h2>
+            <p>This browser couldn’t play the film here. Save the MP4 to open it in your video player.</p>
+          </div>
+          <a download="Genesis Motion - 30 seconds.mp4">Save film · MP4 · 5.5 MB</a>
+        </div>
+      </template>
+      <div id="notice" hidden>
+        <div>
+          <h2 id="message" role="status" tabindex="-1"></h2>
+          <p id="detail"></p>
+          <progress id="meter" aria-label="Opening preview"></progress>
+          <button id="retry" hidden>Try again</button>
+        </div>
+      </div>
+    </main>
+  </div>
+  <script>(() => {
+  'use strict';
+  const box={"salt":"z3fqngIUyODERWuEobEc+A==","iterations":600000,"prefix":"GenesisMotion/1/","manifest":"bHeiJOxAe/6MyvXG9FvBki4XZQAy/A3Aby+7x0YzmjUM/PLpUIf5qQLLUqUgallQoimFdgqU2F83CqFOYOik8NkdqdJOJ0T/+IR9BQj+ACkej5+6HsGRmfUhD+JX40SuKpdQR/oMdZy7VvRGVk+8QpO8evrnYwoktGTR12HhRUL2U9bOjs4vSrNczBU5jLfgqx60t/qBYESi8qrWpAIjDOKDzyKPyxOlrY5V9HCsKZoiwuikFSnBK38KyvDYb8o9YreZVjytndy34qFLDtiXaruWWR1qN1J5gUyE9xV/Or+LagKOwEN8xSulQnDUNXvjSVPiIs0r1JBL5c5gxn/1Uo6ZcQ6s8Wbim6KfRT4LXpFqeiy0hVgvRfwt3bCgC7AuhtHQ+iE5IW0wameehrn1BFBJR+EfXbRWrgcgfH7lZhAxa1ovdpylOLDK5CyMJvFDpDeWzC5K3s8OPvfR5TyfYK0ZA39yeAn65QXhgJktGqJ2+FapcJvvNXdBUk27+wHVe/alZViCvJ3+qghkFuixX+TernCtqAvo0Zm4Yz0lCQeJBOJY7kLkO3WPxukDixlZxdhfbdc+"};
+  const $=id=>document.getElementById(id);
+  const field=$('key'),form=$('unlock'),show=$('show'),enter=$('enter');
+  const switches=Array.from(document.querySelectorAll('[data-view]'));
+  const labels={studio:'Motion studio',host:'Facilitator sheet',film:'30-second film'};
+  // A simple family of paths, independent of the encrypted illustrations.
+  for(let i=0;i<=64;i++){
+    const u=i/64,line=document.createElementNS('http://www.w3.org/2000/svg','path');
+    const points=[-75,387+u*224,111,615-u*315,220,478-u*92,264+u*26,398+u*50,
+      328+u*28,275+u*240,350+u*8,313-u*190,557,266+u*198];
+    const p=points.map(x=>x.toFixed(1));
+    line.setAttribute('d','M'+p.slice(0,2).join(' ')+'C'+p.slice(2).join(' '));
+    line.setAttribute('opacity',String(.23+.59*Math.pow(1-u,2)));
+    $('ribbon').append(line);
+  }
+  if(window!==window.top||location.protocol!=='https:'){
+    $('requirement').textContent='Open the invitation link directly in a secure browser tab.';
+    return;
+  }
+  if(!window.crypto?.subtle||!window.TextDecoder){
+    $('requirement').textContent='Use a current browser that supports secure decryption.';
+    return;
+  }
+  $('requirement').hidden=true;
+  form.hidden=false;
+  const decode=value=>Uint8Array.from(atob(value),c=>c.charCodeAt(0));
+  const encoder=new TextEncoder();
+  const decipher=(key,name,data)=>crypto.subtle.decrypt({
+    name:'AES-GCM',iv:data.subarray(0,12),additionalData:encoder.encode(box.prefix+name),tagLength:128
+  },key,data.subarray(12));
+  let session=null,run=0,controller=null,selected=null;
+  const views=new Map();
+  function clearField(){
+    field.value='';
+    field.type='password';
+    show.textContent='Show';
+    field.removeAttribute('aria-invalid');
+    $('error').textContent='';
+  }
+  function busy(value){
+    field.disabled=show.disabled=enter.disabled=value;
+    $('enter-label').textContent=value?'Opening…':'Open Motion';
+  }
+  function lock(focus){
+    ++run;
+    controller?.abort();
+    controller=session=selected=null;
+    for(const el of views.values()){
+      const video=el.querySelector('video');
+      const src=video?video.src:el.src;
+      if(video){
+        video.onerror=null;
+        video.pause();video.removeAttribute('src');video.load();
+      }
+      el.remove();
+      URL.revokeObjectURL(src);
+    }
+    views.clear();
+    $('workspace').hidden=true;
+    $('gate').hidden=false;
+    $('notice').hidden=true;
+    document.title='Genesis Motion · Private preview';
+    clearField();busy(false);
+    if(focus)field.focus();
+  }
+  // Do not retain access across a history restore, including the back/forward cache.
+  window.addEventListener('pagehide',()=>lock(false));
+  window.addEventListener('pageshow',event=>{if(event.persisted)lock(false)});
+  $('lock').onclick=()=>{
+    if(views.has('host')&&!window.confirm('Lock the preview? Any unsaved choices on the host sheet will be lost.'))return;
+    lock(true);
+  };
+  show.onclick=()=>{
+    const reveal=field.type==='password';
+    field.type=reveal?'text':'password';
+    show.textContent=reveal?'Hide':'Show';
+    field.focus();
+  };
+  field.oninput=()=>{field.removeAttribute('aria-invalid');$('error').textContent=''};
+  function invalid(message){
+    field.setAttribute('aria-invalid','true');
+    $('error').textContent=message;
+    field.focus();
+  }
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(enter.disabled||session)return;
+    const password=field.value.trim().replace(/[\s\-\u2010-\u2015]/g,'').toUpperCase();
+    if(!password)return invalid('Enter your preview password.');
+    clearField();
+    busy(true);
+    const current=++run;
+    try{
+      const material=await crypto.subtle.importKey('raw',encoder.encode(password),'PBKDF2',false,['deriveKey']);
+      const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',iterations:box.iterations,
+        salt:decode(box.salt)},material,{name:'AES-GCM',length:256},false,['decrypt']);
+      const plain=await decipher(key,'manifest',decode(box.manifest));
+      const files=JSON.parse(new TextDecoder().decode(plain));
+      if(current!==run)return;
+      session={key,files};
+      $('gate').hidden=true;
+      $('workspace').hidden=false;
+      busy(false);
+      const initial=location.hash==='#film'?'film':location.hash==='#host'?'host':'studio';
+      switches.find(el=>el.dataset.view===initial).focus();
+      openView(initial);
+    }catch(error){
+      if(current!==run)return;
+      busy(false);
+      invalid(error.name==='OperationError'?'That password didn’t work. Check your invitation and try again.':
+        'This preview could not open. Refresh this page or try a current browser.');
+    }
+  });
+  async function asset(auth,name,signal){
+    const {file,hash,size}=auth.files[name];
+    const response=await fetch('./'+file,{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal});
+    if(!response.ok||!response.body)throw Error('Missing file');
+    const reader=response.body.getReader();
+    const data=new Uint8Array(size);
+    let offset=0;
+    while(true){
+      const {done,value}=await reader.read();
+      if(done)break;
+      if(signal.aborted||offset+value.length>size)throw Error('Interrupted transfer');
+      data.set(value,offset);
+      offset+=value.length;
+      $('meter').value=offset/size;
+    }
+    if(offset!==size)throw Error('Incomplete transfer');
+    const sha=await crypto.subtle.digest('SHA-256',data);
+    if(Array.from(new Uint8Array(sha),n=>n.toString(16).padStart(2,'0')).join('')!==hash)throw Error('Unexpected file');
+    const plain=await decipher(auth.key,name,data);
+    if(name==='film')return new Blob([plain],{type:'video/mp4'});
+    const stream=new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Response(stream,{headers:{'Content-Type':'text/html;charset=utf-8'}}).blob();
+  }
+  function createView(name,blob){
+    let view;
+    const src=URL.createObjectURL(blob);
+    if(name==='film'){
+      view=$('player-template').content.firstElementChild.cloneNode(true);
+      const video=view.querySelector('video');
+      video.muted=true;
+      video.onerror=()=>{
+        video.hidden=true;
+        view.querySelector('.movie-help').hidden=false;
+      };
+      view.querySelector('a').href=src;
+      video.src=src;
+    }else{
+      view=document.createElement('iframe');
+      view.title=labels[name];
+      view.referrerPolicy='no-referrer';
+      view.setAttribute('sandbox',name==='studio'?
+        'allow-scripts allow-downloads allow-popups allow-popups-to-escape-sandbox':
+        'allow-scripts allow-downloads allow-modals');
+      view.src=src;
+    }
+    view.id=name;
+    views.set(name,view);
+    $('stage').append(view);
+    return view;
+  }
+  async function openView(name){
+    if(!session||!Object.hasOwn(labels,name))return;
+    const current=++run;
+    selected=name;
+    controller?.abort();
+    controller=new AbortController();
+    const abort=controller;
+    for(const el of switches)el.setAttribute('aria-pressed',String(el.dataset.view===name));
+    document.title=labels[name]+' · Genesis Motion';
+    for(const [id,el] of views){
+      el.hidden=id!==name;
+      if(el.hidden&&id==='film')el.querySelector('video').pause();
+    }
+    $('notice').hidden=views.has(name);
+    if(!views.has(name)){
+      $('message').textContent='Opening '+labels[name].toLowerCase()+'…';
+      $('retry').hidden=true;
+      $('detail').textContent='';
+      $('meter').hidden=false;
+      $('meter').removeAttribute('value');
+      const timeout=setTimeout(()=>abort.abort(),90000);
+      try{
+        if(name!=='film'&&!window.DecompressionStream)throw Error('Update browser');
+        const blob=await asset(session,name,abort.signal);
+        if(current!==run)return;
+        createView(name,blob);
+        $('notice').hidden=true;
+      }catch{
+        if(current!==run)return;
+        $('meter').hidden=true;
+        $('message').textContent='Couldn’t open this view';
+        $('detail').textContent=name!=='film'&&!window.DecompressionStream?
+          'Use a current browser for this view. You can still watch the film.':
+          'Check your connection, then try again. You can also choose another view above.';
+        $('retry').hidden=false;
+        $('message').focus();
+        return;
+      }finally{clearTimeout(timeout)}
+    }
+    if(name==='film'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      const video=views.get(name).querySelector('video');
+      if(video.ended)video.currentTime=0;
+      video.play().catch(()=>{});
+    }
+  }
+  for(const el of switches)el.onclick=()=>openView(el.dataset.view);
+  $('retry').onclick=()=>openView(selected);
+})();</script>
+</body>
+</html>
