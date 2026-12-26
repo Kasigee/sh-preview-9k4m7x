@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ddZKqS2UJ5MWRHtH6YUETc20KujOe5i+PZ0v+YjJW8k=' 'sha256-B4KxStQaKSfCZA5m4mY3u2/klHw2rFj18fukbNJJpQ8=' 'sha256-d2OIAumlDTw4xc1oy2ZsXK8BEAt3NeOZnTlFu1pGJ0M='; style-src 'unsafe-inline'; img-src data: blob:; frame-src blob:; media-src blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0a1b24">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 40 40' xmlns='http://www.w3.org/2000/svg'%3E%3Crect fill='%230a1b24' width='40' height='40' rx='10'/%3E%3Cpath d='M4 26C11 25 8 9 18 8M11 30C20 29 14 8 26 9M18 33C27 32 22 10 33 12M26 32C33 29 29 22 36 19' stroke='%239ae3dc' stroke-width='3' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+  <title>Genesis Atlas · Private preview</title>
+  <style>:root{color-scheme:light;--ink:#10372e;--soft:#4c615a;--jade:#006451;--dark:#103b31;--mint:#b1f4cf;--paper:#fbfcf9}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#eff3ed;color:var(--ink);font:400 16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;font-weight:600;touch-action:manipulation;cursor:pointer}
+button:disabled{opacity:.72;cursor:progress}
+button:focus-visible{outline:3px solid #2279ae;outline-offset:3px}
+button svg,.detail svg{height:1.25em;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.9;flex:none}
+h1,h2,p{margin:0}
+#gate{min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:clamp(24px,5vw,72px)}
+.cover{width:min(100%,990px);background:var(--paper);border-radius:26px;display:grid;grid-template-columns:46fr 54fr;overflow:hidden;box-shadow:0 1px 2px #042a1f0a,0 16px 55px #11392d0e}
+.art{position:relative;isolation:isolate;overflow:hidden;padding:clamp(36px,4.5vw,54px);background:radial-gradient(ellipse at 105% 80%,#175849,transparent 70%),var(--dark);color:#fff}
+.signature{display:flex;align-items:center;gap:7px;font-size:25px;line-height:1;letter-spacing:-.045em;font-weight:500}
+.signature svg{width:39px;color:var(--mint)}
+h1{font-size:clamp(65px,8.5vw,104px);font-weight:400;line-height:1.02;letter-spacing:-.07em;margin:12px 0 0 -.04em}
+.ribbon{position:absolute;inset:0;width:100%;height:100%;z-index:-1;stroke:var(--mint);stroke-width:1;fill:none}
+.entry{padding:82px clamp(35px,6vw,80px);align-self:center}
+h2{font-size:clamp(30px,3.35vw,41px);font-weight:500;line-height:1.15;letter-spacing:-.05em}
+.entry>p,#detail{margin-top:14px;color:var(--soft)}
+#requirement{font-weight:600;margin:30px 0}
+form{margin-top:34px}
+label{display:block;font-size:14px;font-weight:600;margin-bottom:8px}
+.input{background:white;border:1px solid #96aaa1;display:flex;align-items:center;border-radius:11px}
+.input:focus-within{outline:3px solid #92d5b9;outline-offset:1px;border-color:var(--jade)}
+.input input{border:0;outline:none;background:none;min-width:0;width:100%;padding:0 4px 0 14px;line-height:1.25;min-height:54px;font-size:16px}
+.input input::-ms-reveal{display:none}
+#show{color:var(--jade);font-size:14px;min-width:64px;min-height:44px;border-radius:6px}
+#show:focus-visible{outline-offset:-4px}
+#error{margin-top:7px;font-size:14px;color:#9e3427}
+#error:empty{margin:0}
+#enter,#retry{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;border-radius:11px;background:var(--jade);color:white;min-height:53px;margin-top:19px}
+#enter:hover,#retry:hover{background:#004e40}
+.detail{display:flex;align-items:flex-start;gap:6px;margin-top:19px;color:var(--soft);font-size:13px;line-height:1.5}
+.detail svg{height:16px;margin-top:2px}
+#workspace{height:100vh;height:100dvh;display:flex;flex-direction:column;background:var(--paper)}
+nav{display:flex;flex:none;align-items:stretch;background:var(--dark);color:#f5fff9;gap:4px;padding:env(safe-area-inset-top) max(14px,env(safe-area-inset-right)) 0 max(14px,env(safe-area-inset-left))}
+nav button{color:inherit;padding:0 14px;min-height:44px;position:relative;font-size:14px;font-weight:500}
+nav button:hover,nav button[aria-pressed="true"]{background:#ffffff10}
+nav button[aria-pressed="true"]{color:var(--mint)}
+nav button[aria-pressed="true"]::after{content:"";position:absolute;bottom:0;left:12px;right:12px;height:3px;background:var(--mint)}
+nav button:focus-visible{outline:2px solid white;outline-offset:-4px}
+#lock{display:flex;gap:6px;align-items:center;margin-left:auto}
+#lock svg{height:16px}
+#stage{position:relative;flex:1;min-height:0;display:grid;grid-template:100%/100%;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#stage>*{grid-area:1/1}
+iframe,video{width:100%;height:100%;border:0;display:block}
+.movie{background:#10241e;color:var(--paper);display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;justify-items:center}
+.movie video{object-fit:contain;min-height:0}
+.movie a{padding:12px 16px;color:var(--mint);font-size:14px;text-underline-offset:3px}
+.movie a:focus-visible{outline:2px solid var(--mint);outline-offset:-3px}
+.movie-help{align-self:center;max-width:420px;padding:20px;text-align:center}
+.movie-help p{margin:14px 0}
+.movie:has(video[hidden]){grid-template-rows:auto auto;align-content:center;overflow:auto}
+.movie:has(video[hidden]) a{font-weight:600;border:1px solid #84c5ae;border-radius:10px;margin:0 0 18px}
+#notice{display:grid;place-items:center;padding:25px;text-align:center}
+#notice>div{max-width:365px}
+#notice h2{font-size:27px}
+#meter{display:block;margin:20px auto;accent-color:var(--jade);height:8px;width:100%}
+@media(max-width:760px){
+  #gate{padding:clamp(15px,5vw,34px)}
+  .cover{grid-template-columns:1fr;max-width:460px;border-radius:20px}
+  .art{padding:26px 29px 31px}
+  h1{font-size:clamp(49px,13vw,65px);margin-top:6px}
+  .signature{font-size:20px;gap:4px}
+  .signature svg{width:32px}
+  .ribbon{width:68%;left:43%;height:174%;top:-62%;transform:rotate(-14deg);transform-origin:center;opacity:.92}
+  .entry{padding:clamp(24px,7vw,35px)}
+  .entry>p{margin-top:9px;font-size:15px}
+  form{margin-top:24px}
+  nav{padding-left:max(4px,env(safe-area-inset-left));padding-right:max(4px,env(safe-area-inset-right));gap:0}
+  nav button{font-size:13px;padding:0 clamp(7px,2.6vw,14px)}
+  nav button[aria-pressed="true"]::after{left:7px;right:7px}
+  #lock{gap:4px}
+}
+@media(max-height:535px){
+  #gate{padding:0;background:var(--paper)}
+  .cover{border-radius:0;box-shadow:none}
+  .entry{padding:22px 26px}
+  .art{min-height:100%}
+  form{margin-top:18px}
+  h2{font-size:28px}
+  #enter,.detail{margin-top:13px}
+  .entry>p{margin-top:8px}
+}
+@media(max-width:760px) and (max-height:535px){
+  .art{display:flex;align-items:center;gap:7px;min-height:0;padding:10px 24px}
+  h1{font-size:20px;margin:0;letter-spacing:-.04em;color:var(--mint)}
+  .ribbon{display:none}
+}
+/* Extend Motion's invitation styles. Keep the viewer toolbar clear of phone cutouts. */
+:root{--ink:#122e38;--soft:#405e65;--jade:#00685f;--dark:#0a1b24;--mint:#9ae3dc;--paper:#fafcfb}
+body{background:#eaf0f0}
+.art{background:radial-gradient(ellipse at 65% 74%,#16424d,transparent 69%),var(--dark)}
+h1,h2{font-family:Georgia,'Times New Roman',serif;font-weight:400;letter-spacing:-.045em}
+h1{margin-top:16px}
+.entry{padding-inline:clamp(32px,5.1vw,72px)}
+#workspace,.movie{background:#081017;color:var(--paper);color-scheme:dark}
+#detail{color:#bfd2d4}
+#meter{accent-color:var(--mint)}
+nav{background:#0d202a;gap:clamp(16px,3vw,38px);box-shadow:inset 0 -1px #25414b}
+nav [role=group],nav button{display:flex;align-items:center;justify-content:center}
+nav button{gap:5px;min-width:48px}
+nav [data-view] svg{width:15px}
+nav [role=group]+[role=group]{position:relative}
+nav [role=group]+[role=group]:before{content:'';position:absolute;left:clamp(-19px,-1.5vw,-8px);height:18px;border-left:1px solid #47636c}
+#lock{color:#bfd2d4;min-width:44px}
+#stage{overflow:hidden}
+#stage iframe{min-height:0;min-width:0;background:#081017;color-scheme:dark}
+.movie{width:100%;grid-template-columns:minmax(0,1fr)}
+.movie video{min-width:0}
+.movie footer{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 19px;font-size:14px;color:#bfd2d4}
+.movie a{padding:12px 5px}
+.movie:has(video[hidden]) footer{flex-direction:column}
+.movie:has(video[hidden]) a{padding:12px}
+@media(max-width:760px){
+  .entry{padding:clamp(24px,7vw,35px)}
+  .ribbon{width:80%;height:215%;left:41%;top:-89%;transform:rotate(-16deg)}
+  h1{margin-top:6px}
+  nav{gap:16px}
+  nav button{min-width:44px}
+}
+@media(max-width:420px){
+  .movie footer{font-size:13px;gap:5px 10px}
+  .movie a{font-size:13px}
+  #lock span{display:none}
+}
+@media(max-width:360px){
+  nav{gap:14px}
+  nav button{padding:0 7px}
+  nav [data-view] svg{display:none}
+}
+@media(max-width:760px) and (max-height:535px){
+  h1{margin:0;font:500 20px/1 'Segoe UI',sans-serif}
+  .entry{padding:20px 24px}
+}</style>
+</head>
+<body>
+  <main id="gate">
+    <div class="cover">
+      <div class="art">
+        <svg class="ribbon" id="sections" viewBox="0 0 480 560" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+        <div class="signature">
+          <svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.25" stroke-linecap="round">
+            <path d="M3 28C10 27 7 8 18 7M10 32C19 32 14 6 26 8M18 34C27 32 22 10 34 12M27 33C34 30 30 22 37 19"/>
+          </svg>Genesis
+        </div>
+        <h1>Atlas</h1>
+      </div>
+      <section class="entry" aria-labelledby="welcome">
+        <h2 id="welcome">Anatomy in section</h2>
+        <p>Explore the shoulder and heart in 3D, or watch a short film of each.</p>
+        <form id="unlock" autocomplete="off" novalidate hidden>
+          <label for="key">Motion preview password</label>
+          <div class="input">
+            <input id="key" type="password" required maxlength="128" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="error">
+            <button type="button" id="show" aria-controls="key">Show</button>
+          </div>
+          <p id="error" role="alert"></p>
+          <button type="submit" id="enter">
+            <span id="enter-label">Open Atlas</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
+          </button>
+          <p class="detail">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>
+            Refreshing or closing this tab locks the preview.
+          </p>
+        </form>
+        <p id="requirement" role="status">Open this link in a current browser with JavaScript enabled.</p>
+      </section>
+    </div>
+  </main>
+  <div id="workspace" hidden>
+    <nav aria-label="Atlas preview">
+      <div role="group" aria-label="Study">
+        <button data-study="shoulder" aria-pressed="false">Shoulder</button>
+        <button data-study="heart" aria-pressed="false">Heart</button>
+      </div>
+      <div role="group" aria-label="View">
+        <button data-view="model" aria-pressed="false">3D</button>
+        <button data-view="film" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l13-8z"/></svg>Film
+        </button>
+      </div>
+      <button id="lock" aria-label="Lock preview" title="Lock preview">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg><span>Lock</span>
+      </button>
+    </nav>
+    <main id="stage">
+      <div id="notice" hidden>
+        <div>
+          <h2 id="message" role="status" tabindex="-1"></h2>
+          <p id="detail"></p>
+          <progress id="meter" aria-label="Loading"></progress>
+          <button id="retry" hidden>Try again</button>
+        </div>
+      </div>
+    </main>
+  </div>
+  <template id="player">
+    <div class="movie">
+      <video controls playsinline muted preload="auto"></video>
+      <div hidden class="movie-help" role="status">
+        <h2>Watch on your device</h2>
+        <p>This browser couldn’t play the film here. Save the MP4 to open it in your video player.</p>
+      </div>
+      <footer><span></span><a download>Save MP4</a></footer>
+    </div>
+  </template>
+  <script>(()=>{
+  'use strict';
+  const box={"salt":"8cxwgbQPqeEcArUEuGvx+g==","iterations":600000,"prefix":"GenesisSections/1/","manifest":"H8ngVcUXUSR/LQxBIm9eI18ksUanWvGlvEqCmpc2gFSPBOvYoatcsOdnYyjVMxTRGmrOVBvpCeSbIbUwQw7S5gy7kTuWTVkrhMO7SaZq/+RxHJwjZ6GnqHNVUNi/YPD566Fwr8plewm9Gxx7WyTJHMkJn88bejsv56QZ3PCSN8Xf0ClvvNIIOISzfegpVyEiEYYB0okGa8rITRYSTQgz+SiAjSA6cJdH5SK8T98cN2yl0igt1F8VJz9xKzh8A+zbXwbJ48Dw0+wq2tT1/NTwOiCRHFlNVFVXgUqJPR0Fa+BWJTHjMQVI97l6Y8tQygpdwVn3juUlNdigZbtDXCKzM8HoJhUZSBVKCFdUxLhnUMkibN0d+0Ir2glpXYzBmTgU7cTRk0K+NbnDjI3IGyHM5tHFU2rkmeaguBj2k2hL4hJ9vsh912CL6re0td5eKWHmiWE6oOmqRLJDsJi5kMkWwWv4IyNbE6GLuKish26foKuzm6N/+kLT9Lvzj8KNTxCaNEF3eLnsUATzsZedDw459JO3wKmYOLNHOAxgd5rgEW9PWeI7smv8taN35X2zoDmbBMbm6O3ptZHmZyIylOA7Cg9b6CustCYFiRU0Db0KsjDzp7jmYaYHuwrGwLYzjBXJaMRkmPmjWncn94yEU5rH5lrJ4KBx8NaCnVVrSx+RB5PnY/r/b9r4IxQGJTMKPkVFxw0wXc+VIQyLXl7li4/8Oip61+5CpuPOOX9PuDQi4RIU7NYlvvIhideIqu1X70KfFUmoHdPCcDKduToeu6nDSe8="};
+  const $=id=>document.getElementById(id);
+  const form=$('unlock'),field=$('key'),show=$('show'),enter=$('enter');
+  const studies=[...document.querySelectorAll('[data-study]')];
+  const views=[...document.querySelectorAll('[data-view]')];
+  const landing=document.title;
+  const names={heart:'Heart',shoulder:'Shoulder'};
+
+  // The public cover is line art. No study data is used here.
+  for(let i=0;i<=43;i++){
+    const u=i/43,path=document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d','M-158 5C-167-71-64-109 20-82S183-50 163 29S53 90-33 81S-152 73-158 5Z');
+    path.setAttribute('transform',`translate(${191+147*u} ${537-255*u}) rotate(${25-45*u}) scale(${1+.22*Math.sin(u*5)} .64)`);
+    path.setAttribute('opacity',String(.15+.58*u));
+    $('sections').append(path);
+  }
+  if(window!==window.top||location.protocol!=='https:'){
+    $('requirement').textContent='Open the invitation link directly in a secure browser tab.';
+    return;
+  }
+  if(!window.crypto?.subtle||!window.TextDecoder){
+    $('requirement').textContent='Use a current browser that supports secure decryption.';
+    return;
+  }
+  $('requirement').hidden=true;
+  form.hidden=false;
+  const decode=value=>Uint8Array.from(atob(value),c=>c.charCodeAt(0));
+  const encoder=new TextEncoder();
+  const decipher=(key,name,data)=>crypto.subtle.decrypt({
+    name:'AES-GCM',iv:data.subarray(0,12),additionalData:encoder.encode(box.prefix+name),tagLength:128
+  },key,data.subarray(12));
+  const panels=new Map();
+  let session=null,controller=null,generation=0;
+  function clearField(){
+    field.value='';
+    field.type='password';
+    show.textContent='Show';
+    field.removeAttribute('aria-invalid');
+    $('error').textContent='';
+  }
+  function busy(on){
+    field.disabled=show.disabled=enter.disabled=on;
+    $('enter-label').textContent=on?'Opening…':'Open Atlas';
+  }
+  function invalid(message){
+    field.setAttribute('aria-invalid','true');
+    $('error').textContent=message;
+    field.focus();
+  }
+  function lock(focus){
+    ++generation;
+    controller?.abort();
+    controller=session=null;
+    for(const {panel,url} of panels.values()){
+      const video=panel.querySelector('video');
+      if(video){
+        video.onerror=null;
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      }
+      panel.remove();
+      URL.revokeObjectURL(url);
+    }
+    panels.clear();
+    $('workspace').hidden=$('notice').hidden=true;
+    $('gate').hidden=false;
+    document.title=landing;
+    clearField();
+    busy(false);
+    if(focus)field.focus();
+  }
+  window.addEventListener('pagehide',()=>lock(false));
+  window.addEventListener('pageshow',e=>{if(e.persisted)lock(false)});
+  $('lock').onclick=()=>lock(true);
+  show.onclick=()=>{
+    const reveal=field.type==='password';
+    field.type=reveal?'text':'password';
+    show.textContent=reveal?'Hide':'Show';
+    field.focus();
+  };
+  field.oninput=()=>{field.removeAttribute('aria-invalid');$('error').textContent=''};
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(enter.disabled||session)return;
+    const password=field.value.trim().replace(/[\s\-\u2010-\u2015]/g,'').toUpperCase();
+    if(!password)return invalid('Enter your preview password.');
+    clearField();
+    busy(true);
+    const current=++generation;
+    try{
+      const material=await crypto.subtle.importKey('raw',encoder.encode(password),'PBKDF2',false,['deriveKey']);
+      const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:decode(box.salt),
+        iterations:box.iterations},material,{name:'AES-GCM',length:256},false,['decrypt']);
+      const plain=await decipher(key,'manifest',decode(box.manifest));
+      const files=JSON.parse(new TextDecoder().decode(plain));
+      if(current!==generation)return;
+      session={key,files};
+    }catch(error){
+      if(current!==generation)return;
+      busy(false);
+      invalid(error.name==='OperationError'?'That password didn’t work. Check your invitation and try again.':
+        'This preview could not open. Refresh this page or try a current browser.');
+      return;
+    }
+    busy(false);
+    $('gate').hidden=true;
+    $('workspace').hidden=false;
+    openView();
+    studies.find(el=>el.getAttribute('aria-pressed')==='true').focus();
+  });
+
+  async function asset({key,files},id,signal){
+    const {file,hash,size}=files[id];
+    const response=await fetch('./'+file,{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal});
+    if(!response.ok||!response.body)throw Error('Missing file');
+    const reader=response.body.getReader(),data=new Uint8Array(size);
+    let offset=0;
+    while(true){
+      const {done,value}=await reader.read();
+      if(done)break;
+      if(signal.aborted||offset+value.length>size)throw Error('Interrupted transfer');
+      data.set(value,offset);
+      offset+=value.length;
+      $('meter').value=offset/size;
+    }
+    if(offset!==size)throw Error('Incomplete transfer');
+    const sha=await crypto.subtle.digest('SHA-256',data);
+    if(Array.from(new Uint8Array(sha),n=>n.toString(16).padStart(2,'0')).join('')!==hash)throw Error('Unexpected file');
+    const plain=await decipher(key,id,data);
+    if(id.endsWith('-film'))return new Blob([plain],{type:'video/mp4'});
+    const stream=new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Response(stream,{headers:{'Content-Type':'text/html;charset=utf-8'}}).blob();
+  }
+  function mount(id,label,film,blob){
+    const url=URL.createObjectURL(blob);
+    let panel;
+    if(film){
+      panel=$('player').content.firstElementChild.cloneNode(true);
+      const video=panel.querySelector('video'),link=panel.querySelector('a');
+      panel.querySelector('span').textContent=label+' · 16 seconds';
+      link.href=url;
+      link.download=label+' in section.mp4';
+      link.textContent+=' · '+(blob.size/1e6).toFixed(1)+' MB';
+      video.setAttribute('aria-label',label+' in section, silent demonstration');
+      video.muted=true;
+      video.onerror=()=>{video.hidden=true;panel.querySelector('.movie-help').hidden=false};
+      video.src=url;
+    }else{
+      panel=document.createElement('iframe');
+      panel.title=label+' in section';
+      panel.referrerPolicy='no-referrer';
+      // The only outbound links are the cited sources, opened with noreferrer.
+      panel.setAttribute('sandbox','allow-scripts allow-popups allow-popups-to-escape-sandbox');
+      panel.src=url;
+    }
+    panel.id=id;
+    panels.set(id,{panel,url});
+    $('stage').append(panel);
+  }
+  function selection(){
+    const match=/^#(heart|shoulder)(-film)?$/.exec(location.hash);
+    return {study:match?.[1]||'shoulder',film:!!match?.[2]};
+  }
+  async function openView(){
+    if(!session)return;
+    const current=++generation;
+    controller?.abort();
+    const {study,film}=selection(),id=study+(film?'-film':'');
+    const label=names[study],title=label+(film?' film':' in section');
+    for(const el of studies)el.setAttribute('aria-pressed',String(el.dataset.study===study));
+    for(const el of views)el.setAttribute('aria-pressed',String(el.dataset.view===(film?'film':'model')));
+    document.title=title+' · Genesis Atlas';
+    for(const [key,{panel}] of panels){
+      if(key!==id&&!panel.hidden){
+        panel.querySelector('video')?.pause();
+        panel.contentWindow?.postMessage('atlas-pause','*');
+      }
+      panel.hidden=key!==id;
+    }
+    $('notice').hidden=panels.has(id);
+    if(!panels.has(id)){
+      controller=new AbortController();
+      const abort=controller;
+      $('message').textContent='Opening '+title+'…';
+      $('detail').textContent='';
+      $('retry').hidden=true;
+      $('meter').hidden=false;
+      $('meter').removeAttribute('value');
+      const timeout=setTimeout(()=>abort.abort(),90000);
+      try{
+        if(!film&&!window.DecompressionStream)throw Error('Update browser');
+        const blob=await asset(session,id,abort.signal);
+        if(current!==generation)return;
+        mount(id,label,film,blob);
+        $('notice').hidden=true;
+      }catch{
+        if(current!==generation)return;
+        $('meter').hidden=true;
+        $('message').textContent='Couldn’t open this view';
+        $('detail').textContent=!film&&!window.DecompressionStream?
+          'Choose Film above or open the link in a current browser for 3D.':
+          'Check your connection and try again, or choose another view above.';
+        $('retry').hidden=false;
+        $('message').focus();
+        return;
+      }finally{clearTimeout(timeout)}
+    }
+    if(film&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      const video=panels.get(id).panel.querySelector('video');
+      if(video.ended)video.currentTime=0;
+      video.play().catch(()=>{});
+    }
+  }
+  function choose(study,film){
+    if(!session)return;
+    history.replaceState(null,'','#'+study+(film?'-film':''));
+    openView();
+  }
+  for(const button of studies)button.onclick=()=>choose(button.dataset.study,selection().film);
+  for(const button of views)button.onclick=()=>choose(selection().study,button.dataset.view==='film');
+  window.addEventListener('hashchange',openView);
+  $('retry').onclick=openView;
+})();</script>
+</body>
+</html>
