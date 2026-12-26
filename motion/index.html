@@ -2,7 +2,7 @@
 <html lang="en-AU">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-yery0ARjHQSXI+ZZ9cf/JdGA0awXsopW0A95EYWGn68=' 'sha256-onVBg/VgMtbZcc8ESqm/2OtKCUar3lm6fRGmq+b/R9o=' 'sha256-bH33LQFRl+zrV7ArwpNzbmQ8mhT4XjskipZq2pNtLmw='; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; frame-src blob:; media-src blob:; connect-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-gXK9kkj707JoJkaDv9sutIVjOkdPpDumULE7ZhcvDVQ=' 'sha256-DkLu5q4gndeG1j1cAvKX20od+c088LBC/OvGTSxXv5w=' 'sha256-bH33LQFRl+zrV7ArwpNzbmQ8mhT4XjskipZq2pNtLmw='; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; frame-src blob:; media-src blob:; connect-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -152,7 +152,7 @@ iframe,video{width:100%;height:100%;border:0;display:block}
             <h2>Watch on your device</h2>
             <p>This browser couldn’t play the film here. Save the MP4 to open it in your video player.</p>
           </div>
-          <a download="Genesis Motion - 30 seconds.mp4">Save film · MP4 · 5.5 MB</a>
+          <a download="Genesis Motion - 30 seconds.mp4">Save film · MP4</a>
         </div>
       </template>
       <div id="notice" hidden>
@@ -167,7 +167,7 @@ iframe,video{width:100%;height:100%;border:0;display:block}
   </div>
   <script>(() => {
   'use strict';
-  const box={"salt":"z3fqngIUyODERWuEobEc+A==","iterations":600000,"prefix":"GenesisMotion/1/","manifest":"bHeiJOxAe/6MyvXG9FvBki4XZQAy/A3Aby+7x0YzmjUM/PLpUIf5qQLLUqUgallQoimFdgqU2F83CqFOYOik8NkdqdJOJ0T/+IR9BQj+ACkej5+6HsGRmfUhD+JX40SuKpdQR/oMdZy7VvRGVk+8QpO8evrnYwoktGTR12HhRUL2U9bOjs4vSrNczBU5jLfgqx60t/qBYESi8qrWpAIjDOKDzyKPyxOlrY5V9HCsKZoiwuikFSnBK38KyvDYb8o9YreZVjytndy34qFLDtiXaruWWR1qN1J5gUyE9xV/Or+LagKOwEN8xSulQnDUNXvjSVPiIs0r1JBL5c5gxn/1Uo6ZcQ6s8Wbim6KfRT4LXpFqeiy0hVgvRfwt3bCgC7AuhtHQ+iE5IW0wameehrn1BFBJR+EfXbRWrgcgfH7lZhAxa1ovdpylOLDK5CyMJvFDpDeWzC5K3s8OPvfR5TyfYK0ZA39yeAn65QXhgJktGqJ2+FapcJvvNXdBUk27+wHVe/alZViCvJ3+qghkFuixX+TernCtqAvo0Zm4Yz0lCQeJBOJY7kLkO3WPxukDixlZxdhfbdc+"};
+  const box={"salt":"4uOCPuEW2m2suN61Z5czxQ==","iterations":600000,"prefix":"GenesisMotion/1/","manifest":"eqsDKPpj24n14iO7T5Ep4w/DCYalUS7xixLPXrOE5tVW3aRGl7Nj+ll/LjMa7cWI+Mqhjr27Bby7QT0zsI43YGum0iHG5VCFzUYCQ8PT+wU7uHHpDnbgsnSKNAjV3J7KOTHXpZgUjiPZMr87FB/dVXUxk2y+e6p8lNMZsO8WzYcGWB7Np+XqfytncCWnbMEqC0JSISF679sWJ+HaFgOKd4PrE+SzAuEt69MzN4l/Aar2J8VfcpnYXEKf+vJMikLhdB/R/EFml+YB3ubQqLddYcR35EN27APigBs53UJVr4HGLlGb3abeokhAFjoxVzUqpwX/uF9HkztFeJ9SjwdG0AjdF5QhTVHn6TTzOtlpf46KifgE24lJHfjBVpWvAK5DnuaMHhTjadsuXLsicbX7N6JTglZYKJFkNIdGmXqzJ52uowCBlAG6GVKjVEUBQW0lLL5SKJCGsdjncYgpZYeSSv18FQ38nxvwaVl2wxU4Ax6VFUYQOjPks23Nh+cM3TsgO9Ue1S9XGEz/sb6T2nd1AWQs0OfS8IlSHbBV4o9MK0jaR8GP7nwhMkNJBCIXNw+PhYmHQ8k+"};
   const $=id=>document.getElementById(id);
   const field=$('key'),form=$('unlock'),show=$('show'),enter=$('enter');
   const switches=Array.from(document.querySelectorAll('[data-view]'));
@@ -314,7 +314,9 @@ iframe,video{width:100%;height:100%;border:0;display:block}
         video.hidden=true;
         view.querySelector('.movie-help').hidden=false;
       };
-      view.querySelector('a').href=src;
+      const link=view.querySelector('a');
+      link.href=src;
+      link.textContent+=' · '+(blob.size/1e6).toFixed(1)+' MB';
       video.src=src;
     }else{
       view=document.createElement('iframe');
