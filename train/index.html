@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f6f7f2">
 <meta name="robots" content="noindex,nofollow,noarchive">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CWW+GNyvQvRxRJ1A7yFXZBA0A5JD2QGM8Crwrym70uo=' 'sha256-kOvmnkXILmmGv4CoDIY8cCKbsxYq+ZHNA05342ix7m4='; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FnfPfQ8jSMgod4fWOOsKOzIFTe34DInJwnLYS+iI8Ks=' 'sha256-v1MEPsOhyZIZ1M0t7H48XrY9g2zzOe8rnqxWH7LksLc='; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:,">
 <title>Train · Genesis</title>
 <style id="coverStyle">
@@ -75,7 +75,7 @@ small{display:block;padding:15px 12px 0;color:#536862;text-align:center;font-siz
 </main>
 <script>(()=>{
   'use strict';
-  const box={"prefix":"GenesisTrain/1/","iterations":600000,"salt":"auLT60xmr+xqQgVDGqnShg==","manifest":"0UPkCPl/oD3NgDmChIDG0uPSX8sc8m/HiTKc0x0/YRINvYK657lion3vQEaICWnbf/GivpP4TAOv4k5m5syeaWPSge3u5zg1oOSq3L+ba9O3wjgn9O4s2ZlDt4ppXAVCxlf660jLmAxybNcAv9SecoPlFoaQiI8O2KHMDy+zVp821RCFJyMnoia4EotDN/NxT1jKf2UM/iO2C0OR"};
+  const box={"prefix":"GenesisTrain/1/","iterations":600000,"salt":"dyd9rNgpPMxgiWDBkfKzPQ==","manifest":"qSmmwHkyrlmbku/BBgYd/LZq2gROKqNIMD4Hsuvs1j6yjeczDpXjd1aWvpIOpbtdFqbSSb14r86ltT6aKTKjWlBJZnoUlZm23YmoUjixpBxsRbNLVX2ald9gwzt8RBhXusJA9q3rf/T+FYdUj9P5zB8N3yq/YA5vlYPAw1euSvwLRBX2Gvnl+q7JuvwejJAdBIoo4yTlHZr8RhzW"};
   const el=id=>document.getElementById(id);
   const form=el('unlock'),field=el('key'),button=el('enter'),show=el('show'),message=el('feedback');
   if(window!==window.top||location.protocol!=='https:'){
@@ -107,13 +107,15 @@ small{display:block;padding:15px 12px 0;color:#536862;text-align:center;font-siz
     const app=new DOMParser().parseFromString(html,'text/html');
     const script=app.querySelector('script:not([type])');
     const css=app.querySelector('style'),policy=app.querySelector('meta[http-equiv="Content-Security-Policy"]');
-    if(!script||!css||!policy||!app.getElementById('shell')||!policy.content.includes("connect-src 'none'"))throw Error();
+    const allowed=box.relay||"'none'";
+    if(!script||!css||!policy||!app.getElementById('shell')||!policy.content.includes('connect-src '+allowed+';'))throw Error();
+    if(box.relay&&JSON.parse(app.getElementById('assets').textContent).live?.url!==box.relay)throw Error();
     const run=document.createElement('script');run.textContent=script.textContent;
     script.remove();
     const body=document.createDocumentFragment();
     for(const node of app.body.childNodes)body.append(document.importNode(node,true));
-    // Once unlocked, the encrypted download is finished. Block all further
-    // network requests from the app, including same-origin connections.
+    // After unlock the app cannot fetch site files. A paired build allows
+    // only its explicit watch endpoint, and an ordinary build blocks both.
     document.head.append(document.importNode(policy,true));
     el('coverStyle').replaceWith(document.importNode(css,true));
     document.body.replaceChildren(body);
