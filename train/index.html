@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f6f7f2">
 <meta name="robots" content="noindex,nofollow,noarchive">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-9QJNDdujgbBB+RJjkMKTarCPj9XmO3mmMJ3s9swMYYE=' 'sha256-jnaYRxH+HIGl6T9xN+cc9vp0zhEsKsx3WmGRFBZjG4U='; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Kkp1xKnMTbMbXDSA69RNTPSNKzHDhC6A+ZdvobdrCW8=' 'sha256-pdkukuGU5dvBO9ZVM90tc/Wnfg58+9K09h32t/mav8A='; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Train">
 <link rel="icon" href="data:,">
@@ -41,6 +41,9 @@ input{background:#fbfcfa;border:1px solid #c5d1cb;height:53px;width:100%;min-wid
 #feedback,#requirement{margin:11px 0 0;color:#973127;font-size:14px}
 #feedback:empty{display:none}
 small{display:block;padding:15px 12px 0;color:#536862;text-align:center;font-size:13px;text-wrap:balance}
+.stay{display:flex;gap:11px;margin:14px 0 4px;font-weight:500;cursor:pointer}
+.stay input{flex:none;width:22px;height:22px;margin:0;padding:0;accent-color:#12574b}
+.stay small{padding:2px 0 0;text-align:left;font-weight:400}
 #older{margin:12px 0 0;font-size:14px;animation:appear .2s 4s both}
 #older a{display:block;padding:12px;text-align:center;font-weight:600;color:#12574b}
 @keyframes appear{from{visibility:hidden;opacity:0}}
@@ -73,6 +76,7 @@ small{display:block;padding:15px 12px 0;color:#536862;text-align:center;font-siz
           <input type="password" id="key" required maxlength="88" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="feedback">
           <button id="show" type="button" aria-pressed="false">Show</button>
         </div>
+        <label class="stay"><input type="checkbox" id="stay"><span>Stay unlocked on this device<small>For your own phone. Lock Train in Settings turns this off.</small></span></label>
         <button id="enter" type="submit">Open Train</button>
         <p id="feedback" role="status"></p>
         <p id="older" hidden><a href="?saved">Open the version saved on this device</a></p>
@@ -85,7 +89,7 @@ small{display:block;padding:15px 12px 0;color:#536862;text-align:center;font-siz
 </main>
 <script>(()=>{
   'use strict';
-  const box={"prefix":"GenesisTrain/1/","iterations":600000,"salt":"PrQm1ZDofag4Eml7Qxzvlg==","manifest":"08oi/twl43zrivaFktZpHyY/hymMFiNkPZPiE3gvZzvL4cg2xWwHrjnwifkjRTHWN+JDERFktdC95BdDhH6zs/VdmF5/UFtUz37yLBaiGWfT64MOTRFyjFkDcyqPN96+UX13hCEUeASQRxBw5TmE3+aP+YLJu9FKyhMIfesSXYUV8PfQkspXzj8CNSda6RTXNlQoeTR8BGhagq4A"};
+  const box={"prefix":"GenesisTrain/1/","iterations":600000,"salt":"b4bs0QTbls0l9/ltytnh6Q==","manifest":"SpEPug0DvONYdysZluRKaf1163NWOQUdJPgTyEpgbEeso7pipf9kItFb7eElU9lOpYnwjH8B+bgOp5uq/f/0xToUomXxfHA3OrCfO8QvPLrBrEQR0B816H0RpLVJd/BVDCk8QsxLW6TE/0Th1fxmMSJSZVOVEIuDxfgY5mI2oaIfQOm/W1uM0XKhNK+0YAH4GoXQ8sWnvMSYGFrP"};
   const el=id=>document.getElementById(id);
   const form=el('unlock'),field=el('key'),button=el('enter'),show=el('show'),message=el('feedback');
   if(window!==window.top||location.protocol!=='https:'){
@@ -104,6 +108,23 @@ small{display:block;padding:15px 12px 0;color:#536862;text-align:center;font-siz
   const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
   const decrypt=(key,id,content)=>crypto.subtle.decrypt({name:'AES-GCM',iv:content.subarray(0,12),
     additionalData:encoder.encode(box.prefix+id),tagLength:128},key,content.subarray(12));
+  // An unlocked key and a chosen sync file are objects. Only IndexedDB can hold
+  // them. The key cannot be read back out as a password.
+  const shelf=(mode,run)=>new Promise((done,fail)=>{
+    const open=indexedDB.open('genesis-train',1);
+    open.onupgradeneeded=()=>open.result.createObjectStore('keep');
+    open.onerror=()=>fail(open.error);
+    open.onsuccess=()=>{
+      const db=open.result,job=db.transaction('keep',mode),ask=run(job.objectStore('keep'));
+      job.oncomplete=()=>{db.close();done(ask.result)};
+      job.onabort=()=>{db.close();fail(job.error)};
+    };
+  });
+  const recall=async name=>{try{return await shelf('readonly',s=>s.get(name))}catch{/* Private windows can refuse. */}};
+  const remember=async(name,value)=>{try{await shelf('readwrite',s=>value===undefined?s.delete(name):s.put(value,name))}catch{/* As above. */}};
+  // Chrome offers installation once, often before the app has opened.
+  let offer=null;
+  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();offer=e});
   function reveal(on){
     field.type=on?'text':'password';
     show.textContent=on?'Hide':'Show';show.setAttribute('aria-pressed',String(on));
@@ -140,25 +161,25 @@ small{display:block;padding:15px 12px 0;color:#536862;text-align:center;font-siz
     document.head.append(document.importNode(policy,true));
     el('coverStyle').replaceWith(document.importNode(css,true));
     document.body.replaceChildren(body);
-    window.trainInvitation=material;
+    window.trainInvitation={key:material,recall,remember,install:()=>offer};
     document.body.append(run);
     delete window.trainInvitation;
   }
-  form.addEventListener('submit',async event=>{
-    event.preventDefault();
-    if(button.disabled)return;
-    const password=field.value.trim().replace(/[\s\-\u2010-\u2015]/g,'').toUpperCase();
-    clear();
-    if(!password)return cancel('Enter your Motion preview password.');
-    message.textContent='';button.textContent='Checking invitation…';
+  // Takes the password, or the key this device was asked to keep.
+  async function open(password,material){
+    message.textContent='';button.textContent=material?'Opening Train…':'Checking invitation…';
     field.disabled=show.disabled=button.disabled=true;
-    let key,material,manifest;
+    let key,manifest;
+    const typed=!material;
     try{
-      material=await crypto.subtle.importKey('raw',encoder.encode(password),'PBKDF2',false,['deriveKey']);
+      material??=await crypto.subtle.importKey('raw',encoder.encode(password),'PBKDF2',false,['deriveKey']);
       key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:bytes(box.salt),iterations:box.iterations},
         material,{name:'AES-GCM',length:256},false,['decrypt']);
       manifest=JSON.parse(decoder.decode(await decrypt(key,'manifest',bytes(box.manifest))));
-    }catch{return cancel('Check the Motion password and try again.')}
+    }catch{
+      if(!typed)await remember('key');
+      return cancel(typed?'Check the Motion password and try again.':'Enter the current Motion password.');
+    }
     let timeout;
     try{
       if(!/^[a-f0-9]{64}$/.test(manifest.hash)||manifest.file!==manifest.hash.slice(0,24)+'.bin'||manifest.size>12000000)throw Error();
@@ -184,11 +205,21 @@ small{display:block;padding:15px 12px 0;color:#536862;text-align:center;font-siz
       const inner=await decrypt(key,'app',data);
       const stream=new Blob([inner]).stream().pipeThrough(new DecompressionStream('gzip'));
       const html=decoder.decode(await new Response(stream).arrayBuffer());
+      if(typed&&el('stay').checked)await remember('key',material);
       mount(html,material);
     }catch{
       cancel('Couldn’t load the protected preview. Check your connection and reload.');
     }finally{clearTimeout(timeout)}
+  }
+  form.addEventListener('submit',event=>{
+    event.preventDefault();
+    if(button.disabled)return;
+    const password=field.value.trim().replace(/[\s\-\u2010-\u2015]/g,'').toUpperCase();
+    clear();
+    if(!password)return cancel('Enter your Motion preview password.');
+    open(password);
   });
+  recall('key').then(key=>{if(key&&!button.disabled)open('',key)});
 })();
 </script>
 </body>
