@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f6f7f2">
 <meta name="robots" content="noindex,nofollow,noarchive">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-B0gX6MIzc5OtkB5/PgQzG2ZtlWsA5SZVVNYmtCdbQo4=' 'sha256-DtLG+keKKDGBBme+TXaKIKLEibI+O3lEiCxjnAqVLY0='; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IH3L1AqlIjIgZ2rJZnnEbUqTmKfPqEDAc6Imd0u3dbE=' 'sha256-85prFAjf+jTwaMKBwtjsT62r7nnD8G5eo03nhU9c02k='; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Train">
 <link rel="icon" href="data:,">
@@ -89,7 +89,7 @@ small{display:block;padding:15px 12px 0;color:#536862;text-align:center;font-siz
 </main>
 <script>(()=>{
   'use strict';
-  const box={"prefix":"GenesisTrain/1/","iterations":600000,"salt":"QhxMDGe+9vCkaRebsnqCBw==","manifest":"vXtUTX/tN2WFmt82lcSS0Lq8Ghs/GgrRr3UynpgWHravE1wMmUu1yjPhC5GrDcRjVtWnITbgR8M46MMosZitC7LhHdd3cUT5XDN30lzNb2h/jlWN1CZKOPvp7L8KGbwSyJuwvqk3FX5UJrIwXkMM8lQFPDrBm7aGUAhH3KaQX14Om1TVgniQQkTiD1BENS1RKrjqxxqNP1or3jg+"};
+  const box={"prefix":"GenesisTrain/1/","iterations":600000,"salt":"DwZIKw99MtZ+2DO6qSc4ZA==","manifest":"IyJGm0OvmsX3bRrTEOqoS2oAZABO4Uxe3cGT1BgTn0OM9OsPcBVyi8ahiTKklvmZZTI2tZpuHFp8+GD1BkG1WSUE4SBZtq6N6Ibhpcvy1Ka/k/Fu4r6sjGg8j7+RSTPWqoknaKik40lCz5Hb3gI2qC7EWgWu7d1w/lHuxEZMPUhSdEzfarekvXyZSXyBwxp44Pt6P4eTj1AiLS+c"};
   const el=id=>document.getElementById(id);
   const form=el('unlock'),field=el('key'),button=el('enter'),show=el('show'),message=el('feedback');
   if(window!==window.top||location.protocol!=='https:'){
@@ -151,13 +151,16 @@ small{display:block;padding:15px 12px 0;color:#536862;text-align:center;font-siz
     const css=app.querySelector('style'),policy=app.querySelector('meta[http-equiv="Content-Security-Policy"]');
     const allowed=box.relay||"'none'";
     if(!script||!css||!policy||!app.getElementById('shell')||!policy.content.includes('connect-src '+allowed+';'))throw Error();
-    if(box.relay&&JSON.parse(app.getElementById('assets').textContent).live?.url!==box.relay)throw Error();
+    if(box.relay){
+      const {live,garmin}=JSON.parse(app.getElementById('assets').textContent);
+      if([live?.url,garmin].filter(Boolean).join(' ')!==box.relay)throw Error();
+    }
     const run=document.createElement('script');run.textContent=script.textContent;
     script.remove();
     const body=document.createDocumentFragment();
     for(const node of app.body.childNodes)body.append(document.importNode(node,true));
-    // After unlock the app cannot fetch site files. A paired build allows
-    // only its explicit watch endpoint, and an ordinary build blocks both.
+    // After unlock the app cannot fetch site files. A linked build allows
+    // only its explicit watch and Garmin endpoints. An ordinary build blocks all.
     document.head.append(document.importNode(policy,true));
     el('coverStyle').replaceWith(document.importNode(css,true));
     document.body.replaceChildren(body);
